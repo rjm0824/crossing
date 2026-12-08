@@ -314,3 +314,30 @@ the new time).
 
 **Not done:** a second review round on revision 2. The arrival rule (D11) is
 new since the review and no reviewer has seen it.
+
+---
+
+# Review round 2 (Dec 7, 2026): Revision 3, Live screen rework
+
+Reviewer: one fresh Fable 5.2 reviewer, checked against the beta code and
+the tracker service rules. **Verdict: ready after fixes.** Findings 1 and 3
+were confirmed by hand against `tracker-service/src/index.js` (items are read
+only while a trip is underway) and `rules.js` `shapeRead` (an ended answer
+carries the Start destination and route, nothing else).
+
+| # | Severity | Finding | Resolution |
+| --- | --- | --- | --- |
+| 1 | High | R3 can't work: ended trips return no items, so `#replaced` is never seen. | Waiting on RJ (service change or fixed wording on stopped pages). |
+| 2 | High | R3 doesn't fix Nov 30: the other door has no saved trip to end; `started()` clears the queue, so the old trip's end can be lost. | "Continue on another device" becomes core to piece 1; a small outbox keeps an old trip's end. |
+| 3 | High | After a destination change, the arrived page shows the old place and parks the boat there. | Waiting on RJ (service change, or generic "RJ has arrived"). Change destination moves last. |
+| 4 | High | Late arrival on one reading can end a trip that isn't in. | Keep two readings 5 s apart, speed under about 5 kt, accuracy under half the circle, Resume for the full 2 hours. |
+| 5 | Medium | "I've arrived" far from the destination says "home!". | Outside about 1 nm the confirm shows the distance and ends the trip as stopped. |
+| 6 | Medium | Just tracking: type unreadable after the end; "Home port" vs "Home"; the gate is a longitude line for RJ's routes only. | Distance-only gate for Just tracking; dest "Home"; detect the type from the route; needs a home port. |
+| 7 | Medium | "Left at" can make Start fail (planned arrival must be in the future); old positions are refused. | Planned arrival from distance left at the current position; "Left at" is display only. |
+| 8 | Medium | Read order is arrival order, not time order. | Compare `#paused`/`#back` by time. |
+| 9 | Medium | iOS fires `visibilitychange`, not reliably `pagehide`; best effort only. | Hook the existing visibility listener; keep the 20-min fallback with "may be out of signal" wording. |
+| 10 | Medium | Panels can load a second Live inside the frame (two GPS watchers). | Framed pages detect framing; `live.html` refuses to run framed; frame built on open, unloaded on close. |
+| 11 | Medium | L10's "your trip is running in Safari" can't be known. | Always show the door label and hint. |
+| 12 | Medium | Privacy: exact `#dest` coordinates, continue link, circle setting, address lookup. | Round destination, block picks inside the home circle, keys after `#`, `privacy.html` lines. |
+| 13 | Low | Raw labels in the list; notes count to the item cap; first read can beat `#type`; Lake Worth Inlet is Palm Beach Inlet; state priority unstated. | Fix in the doc revision. |
+| 14 | Medium | Piece 1 too big; about 5 sessions. | Re-planned into 6 smaller pieces. |
