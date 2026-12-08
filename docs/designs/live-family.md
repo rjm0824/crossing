@@ -67,8 +67,8 @@ touched; the crossing freeze is still on.
     `#paused` and `#back` (they need no service change and are display-only).
 *   **R2. While the captain's phone is paused, the overdue notice is held
     back (RJ: hold back).** The family page instead shows "RJ's phone stopped
-    sharing at 10:16 AM" in amber, with the overdue time under it. **Open
-    safety net (Claude's recommendation, waiting on RJ):** if the phone is
+    sharing at 10:16 AM" in amber, with the overdue time under it. **Safety net
+    (RJ: yes, Dec 7):** if the phone is
     still paused one hour after the overdue time, the overdue notice shows
     anyway, worded "RJ's phone stopped sharing at 10:16 AM and he has not
     arrived by 5:17 PM." Without it, a phone that dies offshore never raises
