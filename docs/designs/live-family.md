@@ -50,49 +50,80 @@ touched; the crossing freeze is still on.
 *   Points passed, interval choice, radar on Live and the other Sprint 2 items
     below: unchanged, still later.
 
-### Decisions for RJ (recommendations; nothing here is decided until RJ says so)
+### Decisions (RJ, Dec 7, 2026, after review round 2)
 
-*   **R1. No tracker service changes this round.** Everything new rides on
-    what the preview tracker already accepts: `waypoint` items carry a short
-    label, and `resumed` and `ended` already exist. New labels are machine
-    notes the family page reads and never shows raw, all starting with `#`
-    (see "Event labels"). **Recommended**, because the freeze is still on, it
-    needs no deploy from RJ, and it is all in two beta files, so moving to
-    proper service fields later (before friends at scale, or with the App
-    Store version) touches one helper file. **Other option:** add proper
-    fields to the preview service now (trip type, real departure, new
-    destination). Cleaner, but it lifts the freeze on the service and needs
-    a deploy and its own review; about one extra session.
-*   **R2. Overdue still shows when the phone is paused.** A paused phone near
-    the overdue time is exactly when family should check. The notice says
-    both things: "RJ's phone stopped sharing at 10:16 AM. He has not arrived
-    by the overdue time, 5:17 PM." The false overdue from Nov 30 came from an
-    abandoned trip; that is fixed by R3, not by hiding overdue.
-    **Recommended.** Other option: hold overdue back while paused (not
-    recommended: it can hide a real emergency).
-*   **R3. A replaced link forwards followers to the new one.** If the captain
-    starts a new trip while an old one is still open on that device, the old
-    trip is ended as "replaced" and carries the new family link, so the old
-    link shows "RJ started a new trip" with an "Open the new trip" button.
-    **Recommended**: the old link only ever went to the same family. Other
-    option: the old link says "This trip was replaced. Ask RJ for the new
-    link" with no button.
-*   **R4. "Hide my trail" hides it on the family page only.** Positions still
-    go to the tracker (the overdue notice needs the last one), so someone who
-    pulls the raw data could see them. Fine for family; true privacy needs a
-    service change (later, with R1's other option). **Recommended** with that
-    line in `privacy.html`.
-*   **R5. Arrival circle: 500 yards by default, with 250 and 1,000 to pick
-    from.** The same circle is the privacy zone (nothing recorded inside it).
-*   **R6. Panels over Live are the real pages opened inside a sheet** (an
-    in-page frame), not rewrites. Plan, the checklist, Family and Menu slide
-    up over Live and close back to it; Live keeps running underneath.
-    **Recommended**: about a tenth of the work of rebuilding four pages, and
-    they stay the same pages people know. Other option: rebuild them as true
-    parts of the Live page (several sessions).
-*   **R7. A new destination's distance is as the crow flies,** unless it is a
-    named point on the current route, in which case it follows the route.
-    The family page says "about 12 nm (straight line)".
+*   **R1. One small tracker service change (RJ: yes).** The freeze is lifted
+    for the preview tracker only, for one change: (a) `/v1/start` accepts an
+    optional `type` (`crossing` or `track`) and `leftAt`; (b) a new item kind
+    `dest` (`lat`, `lon`, `label` = place name) that updates the trip's
+    destination; (c) ended answers carry the latest destination (name and
+    point), `type`, `leftAt` and, for a stopped trip, `replacedBy` (a new
+    item kind `replaced` with the new family key in `value`). Just tracking
+    trips may start with no route points. Its own short section in
+    `tracker-service.md`, tests in the service's test file, a review check
+    with the reviewer's findings 1, 3 and 6 as the test cases, and one deploy
+    command RJ runs (written out in the pull request). `next/`, the live page
+    and `tracker/Code.gs` stay frozen. Machine-note labels are dropped except
+    `#paused` and `#back` (they need no service change and are display-only).
+*   **R2. While the captain's phone is paused, the overdue notice is held
+    back (RJ: hold back).** The family page instead shows "RJ's phone stopped
+    sharing at 10:16 AM" in amber, with the overdue time under it. **Open
+    safety net (Claude's recommendation, waiting on RJ):** if the phone is
+    still paused one hour after the overdue time, the overdue notice shows
+    anyway, worded "RJ's phone stopped sharing at 10:16 AM and he has not
+    arrived by 5:17 PM." Without it, a phone that dies offshore never raises
+    the notice.
+*   **R3. A replaced link forwards followers (with R1).** Starting a trip
+    while an old one is still saved on this device sends `replaced` to the
+    old trip first; the old link then reads "RJ started a new trip" with
+    "Open the new trip". The old trip's end is kept in a small outbox, so it
+    still goes if there is no signal. Every stopped page also says "If RJ is
+    still out, ask him for the new link." This does not cover a trip started
+    from the other door: "Continue on another device" (piece 2) does.
+*   **R4. "Hide my trail" hides it on the family page only** (positions
+    still reach the tracker for the overdue notice). `privacy.html` says so.
+*   **R5. Arrival circle: 500 yards by default, 250 or 1,000 to pick from.**
+    The same circle is the privacy zone; `GATE_NM` becomes this setting.
+*   **R6. Panels over Live are the real pages in a frame** (see the panel
+    rules under "Review fixes").
+*   **R7. A new destination's distance is as the crow flies** unless it is a
+    named point on the route. **Exact point (RJ: exact):** the chosen spot is
+    sent and shown to everyone with the family link, as is; the change
+    screen says so ("Family will see this exact spot"). Picks inside the
+    home-port circle are still refused (privacy of the dock).
+*   **R8. Just tracking shares from 500 yards off the dock (RJ).** A
+    distance-only gate, not the longitude line; needs a home port set (it is
+    where the trip ends), and the Ready screen asks for one first.
+
+### Review fixes (round 2, adopted)
+
+*   **Late arrival:** two good readings at least 5 s apart, speed under about
+    5 kt, accuracy under half the circle, trip older than 30 minutes; Resume
+    stays available for the full 2 hours the family page stays open.
+*   **"I've arrived" more than about 1 nm from the destination or home port:**
+    the confirm shows the distance ("You're 3.2 nm from Palm Beach Inlet.
+    End sharing?") and the trip ends as stopped, not arrived.
+*   **"Left at" is display only.** The planned arrival sent at Start is "now
+    + distance left from here at cruise speed", so the service never refuses
+    it; positions are never back-dated.
+*   **Pause notes** go out from the existing visibility listener (not
+    `pagehide`) as a best-effort send that skips the queue; the family page
+    compares `#paused` and `#back` by time, never by arrival order, and
+    never shows a `#` label raw. With no note, 20 quiet minutes keep today's
+    "may be out of signal" wording; "isn't sharing right now" is only for a
+    real `#paused`.
+*   **Panels:** framed pages detect `window.self !== window.top` and hide
+    their bar; `live.html` refuses to run inside a frame; the frame is built
+    when the sheet opens and removed when it closes; links that would leave
+    the app ask "Sharing pauses" from inside the panel too.
+*   **Door label:** the Ready screen always says "Opened from your Home
+    Screen" or "Opened in Safari", with "Start and track from the same icon."
+*   **Continue on another device** is core (piece 2): keys after `#`, shown
+    behind "Yes, this is my device", never in the family text.
+*   **State priority on the family page:** arrived > replaced > stopped >
+    overdue > paused > plans changed > underway.
+*   L15's example place is Lake Worth Inlet, which is Palm Beach Inlet; the
+    example becomes "Riviera Beach Marina".
 
 ### Critical User Journeys (revision 3)
 
@@ -129,12 +160,12 @@ Numbered L9 to L16, after revision 2's L1 to L8.
     dock. *Then:* the first good reading inside the arrival circle (home port
     or destination) ends the trip as arrived, with the time of that reading,
     and family sees it at once.
-*   **L15: Change destination.** RJ taps "Change destination", picks Lake
-    Worth Inlet from saved places (or drags the map under the crosshair and
+*   **L15: Change destination.** RJ taps "Change destination", picks Riviera
+    Beach Marina from saved places (or drags the map under the crosshair and
     taps Save, the pattern that works on the iPad), and sets a new overdue
     time (default: new estimate + his usual overdue margin). *Then:* the
-    family page shows "Plans changed 3:56 PM: now heading to Lake Worth
-    Inlet, about 4:40 PM", the new destination on the map, and the arrival
+    family page shows "Plans changed 3:56 PM: now heading to Riviera
+    Beach Marina, about 4:40 PM", the new destination on the map, and the arrival
     circle moves there (or stays on the home port if that is within 15 nm of
     the new destination, as today's rule).
 *   **L16: Just tracking (fishing).** On the Ready screen, "Trip type:
@@ -148,7 +179,7 @@ Numbered L9 to L16, after revision 2's L1 to L8.
 
 ### Technical Plan (revision 3)
 
-#### Event labels (R1)
+#### Event labels (superseded by R1 on Dec 7: only `#paused` and `#back` stay; the rest become proper tracker fields)
 
 A small new file, `beta/js/trip-events.js`, is the only place that writes
 or reads them. Both `live.js` and `family.js` load it. Labels are at most 60
@@ -235,21 +266,23 @@ RJ picks R1's other option later.
     before that, cruise speed from "Left at". The service's `startedAt` stays
     the service's own time; "Left at" is display only.
 
-### Build Pieces (revision 3)
+### Build Pieces (revision 3, re-planned after review round 2)
 
-Each piece is one pull request in `beta/`, checked with `/pr-check`, with a
-5-minute iPhone test in its description. Opus 5.5 builds; $0.
+Each piece is one pull request in `beta/` (piece 0 in `tracker-service/`),
+checked with `/pr-check`, with a 5-minute iPhone test in its description.
+Opus 5.5 builds; $0.
 
-| # | Piece | Notes | Session |
+| # | Piece | Notes | About |
 | --- | --- | --- | --- |
-| 1 | Trip survives leaving: find the Nov 30 cause on RJ's iPhone, panels over Live, `#paused`/`#back`, family "not sharing right now", replaced link (R3); stretch: continue on another device | 1, 4 | 1 |
-| 2 | "Left at", live ETA on both screens, Change destination | 5, 11 | 2 |
-| 3 | "I've arrived", late arrival, home port by location/address/crosshair with the circle, `privacy.html` | 13 | 2 to 3 |
-| 4 | Just tracking: trip type, Back by, hide trail, fishing layout on both screens | 12 | 3 |
+| 1 | Never lose a trip: find the Nov 30 cause on RJ's iPhone; door label; `#paused`/`#back`; family "isn't sharing right now"; "I've arrived" | 4, 13 | 1 session |
+| 0 | Tracker change (R1), with its tests and deploy steps | 11, 12 | half a session |
+| 2 | Continue on another device; replaced link with outbox (R3) | 4 | 1 session |
+| 3 | Panels over Live | 1 | 1 session |
+| 4 | Arrival always lands: late arrival, home port by location/address/crosshair, circle choice, `privacy.html` | 13 | 1 session |
+| 5 | "Left at" and live ETA on both screens | 5 | half a session |
+| 6 | Just tracking and Change destination | 11, 12 | 1 session |
 
-About **3 build sessions**. Each piece adds its calculations to
-`beta/test/trip.test.js` and a practice-mode run, and is tried at iPhone
-size with touch emulation before the pull request.
+About **5 to 6 sessions** in all.
 
 ### Risks (revision 3)
 
