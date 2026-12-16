@@ -597,6 +597,14 @@
     eq(TE.replacedBy({ replacedBy: 'bad' }, []), null);
   });
 
+  // ---- Sending more often (RJ, Dec 16) ----
+  check('Positions: every minute while moving, every 5 minutes when stopped', function () {
+    eq(TE.recordEveryMs(24), 60e3);
+    eq(TE.recordEveryMs(2), 60e3);
+    eq(TE.recordEveryMs(1.5), 300e3, 'drifting on a spot');
+    eq(TE.recordEveryMs(null), 300e3, 'no speed yet');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

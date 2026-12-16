@@ -259,6 +259,10 @@
       var pos = positions();
       map.setTrail(TripEvents.hidesTrail(items) ? [] : pos);    // "Hide my trail" (R4)
       if (nd) {
+        if (!destMk && held.last) {
+          // Show both the boat and the new place the first time (RJ, Dec 16).
+          try { map.map.fitBounds(L.latLngBounds([[held.last.lat, held.last.lon], [nd.lat, nd.lon]]).pad(0.25), { animate: false, maxZoom: 11 }); } catch (e) {}
+        }
         if (!destMk) {
           destMk = L.circleMarker([nd.lat, nd.lon], { radius: 8, color: '#fff', weight: 2, fillColor: '#f2b33d', fillOpacity: 1 }).addTo(map.map);
           var dl = document.createElement('b'); dl.textContent = nd.name; destMk.bindTooltip(dl);

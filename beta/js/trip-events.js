@@ -185,12 +185,20 @@ var TripEvents = (function () {
     return best ? best.value : null;
   }
 
+  // How often a position is sent (RJ, Dec 16, option 1): every minute while
+  // moving (2 kt or more), every 5 minutes when stopped or drifting, so a
+  // boat sitting on a fishing spot doesn't send for nothing.
+  var MOVING_KT = 2;
+  function recordEveryMs(speedKt) {
+    return isNum(speedKt) && speedKt >= MOVING_KT ? 60e3 : 5 * 60e3;
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
+    names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
