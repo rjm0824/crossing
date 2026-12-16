@@ -1,0 +1,70 @@
+// ---------- Trip events: pause notes, the door, the family wording ----------
+// Live screen rework, piece 1 (live-family.md revision 3 and 4). The only
+// place that writes or reads the machine notes "#paused" and "#back". They
+// travel as waypoint items (labels up to 60 characters, no tracker change)
+// and the family page never shows a label that starts with "#".
+// Pure functions are loaded by Node for tests; door() needs a browser.
+var TripEvents = (function () {
+  'use strict';
+  var PAUSED = '#paused', BACK = '#back';
+  var HOUR = 3600e3;
+  var isNum = function (v) { return typeof v === 'number' && isFinite(v); };
+
+  // A label the app writes for itself, never shown to followers as text.
+  function isMachine(label) { return typeof label === 'string' && label.charAt(0) === '#'; }
+
+  // The newest of "#paused" and "#back", by the time on the item (never by the
+  // order the tracker received them: a pause note can arrive after "back").
+  // Returns { paused: bool, at: ms or null }.
+  function pauseState(items) {
+    var newest = null;
+    (items || []).forEach(function (it) {
+      if (!it || it.kind !== 'waypoint' || (it.label !== PAUSED && it.label !== BACK) || !isNum(it.t)) return;
+      if (!newest || it.t > newest.t) newest = it;
+    });
+    return newest && newest.label === PAUSED ? { paused: true, at: newest.t } : { paused: false, at: null };
+  }
+
+  // R2 (RJ, Dec 7): while the captain's phone is paused, the overdue notice is
+  // held back. Safety net: one hour past the overdue time it shows anyway.
+  // Returns 'none' | 'held' | 'overdue'.
+  function overdueShown(isOverdue, pause, overdueAt, nowMs) {
+    if (!isOverdue) return 'none';
+    if (!pause || !pause.paused) return 'overdue';
+    if (isNum(overdueAt) && nowMs >= overdueAt + HOUR) return 'overdue';
+    return 'held';
+  }
+
+  // "I've arrived" (L13 and review round 2): within about 1 nm of where the
+  // trip ends it is an arrival; further away it ends as stopped, and the
+  // confirm says how far. No reading: trust the captain.
+  var ARRIVE_NM = 1;
+  function arriveCheck(distNm) {
+    if (!isNum(distNm)) return { how: 'arrived', far: false };
+    return distNm <= ARRIVE_NM ? { how: 'arrived', far: false } : { how: 'stopped', far: true };
+  }
+
+  // Which door the page was opened from. A Home Screen icon and a Safari tab
+  // keep separate saved data on iPhone and iPad, so a trip started from one
+  // can't be seen from the other (the likely cause of Nov 30, note 4).
+  function door() {
+    try {
+      if (window.navigator.standalone === true) return 'home';
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return 'home';
+    } catch (e) {}
+    return 'browser';
+  }
+  function doorText(d) {
+    return d === 'home' ? 'Opened from your Home Screen icon.' : 'Opened in Safari (or your browser).';
+  }
+
+  // The calm line on the family page while the phone is quiet (A1, Dec 15).
+  var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
+
+  return {
+    PAUSED: PAUSED, BACK: BACK, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
+    isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,
+    arriveCheck: arriveCheck, door: door, doorText: doorText
+  };
+})();
+if (typeof module !== 'undefined') module.exports = TripEvents;

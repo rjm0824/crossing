@@ -2,6 +2,18 @@
 
 Everything a new build session needs, pulled from the planning chats. Decisions here are RJ's unless marked as a recommendation. The Google project doc ("Crossing App — Project Doc (shared)") has the full dated history.
 
+## Update: Dec 16, 2026: Live rework piece 1 in beta (draft PR)
+
+Built from `docs/designs/live-family.md` revision 3 (+ revision 4's A1):
+door label on Ready and Live (Home Screen icon vs Safari keep separate saved
+data: the likely Nov 30 cause, RJ to confirm), `#paused`/`#back` notes
+(new `beta/js/trip-events.js`, the only reader/writer; sent as waypoint
+labels, no tracker change), the family page's "isn't sharing right now"
+state with the calm line, R2's overdue hold-back with the one-hour safety
+net, and "I've arrived" (within 1 nm arrives, further ends as stopped).
+Machine labels starting with `#` are never shown to followers. Next: piece 0
+(tracker change), then the zoom fix.
+
 ## Start here: Nov 26, 2026, late night (wrap-up; next session is Dec 1)
 
 **Where things stand.** `/next/` (amber PREVIEW) is frozen exactly as the

@@ -96,6 +96,7 @@
       ? 'On: your position is hidden until you are ' + DIRS[DIR].gatePlace + '. Off: shared from the dock, for test runs away from home.'
       : 'Off: your position is shared from the dock. For test runs away from home only.');
     renderHome();
+    renderDoor();
     var saved = store.get('invite');
     show('inviteBox', !saved);
     show('inviteChange', !!saved);
@@ -107,6 +108,14 @@
     odSteps = 0;
     renderReady();
   }
+  // ---- Which door (piece 1): Home Screen icon or Safari keep separate saved data ----
+  var DOOR = TripEvents.door();
+  function renderDoor() {
+    var other = DOOR === 'home' ? 'in Safari' : 'from your Home Screen icon';
+    $('doorNote').textContent = TripEvents.doorText(DOOR) + ' Start and track your trip from the same place every time.' +
+      (store.get('startedHere') ? '' : ' If a trip is already running ' + other + ', open it there instead of starting a new one.');
+  }
+
   // ---- Home port (D15): saved on this device only ----
   function homePort() { var h = store.get('homeport'); return h && typeof h.lat === 'number' && typeof h.lon === 'number' ? h : null; }
   function renderHome() {
@@ -236,6 +245,7 @@
   function started(data, body, reading, hideStart, sentAt) {
     var gotAt = Date.now();
     store.set('invite', body.invite);
+    store.set('startedHere', true);
     Queue.clear();
     store.remove('trail');
     trip = {
@@ -387,6 +397,9 @@
     show('practiceTag', !!trip.practice);
     text('started', 'Trip started ' + tz(trip.startedAt) + (trip.practice ? ' · practice run, the boat is made up' : ''));
     text('every', trip.practice ? 'every 5 seconds (practice)' : 'every 5 min');
+    text('doorLive', DOOR === 'home' ? 'Tracking from your Home Screen icon: come back to the trip through the same icon.'
+      : 'Tracking in Safari: come back to the trip through this Safari tab, not the Home Screen icon.');
+    sendBack();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'home'
       ? 'Stops by itself within about 500 yards of your home port.' : 'Stops by itself at ' + DEST + '.');
     ensureMap();
@@ -585,6 +598,30 @@
     } else shown();
   };
 
+  // "I've arrived" (L13). Within about 1 nm of where the trip ends: arrived.
+  // Further away: the confirm says how far and the trip ends as stopped.
+  var arrHow = 'arrived';
+  function endPoint() {
+    var rule = trip.endRule || { kind: 'route' };
+    return rule.kind === 'home' ? { lat: rule.lat, lon: rule.lon, name: 'your home port' }
+      : { lat: RULES.arrive.lat, lon: RULES.arrive.lon, name: DEST };
+  }
+  $('arrBtn').onclick = function () {
+    if (!trip || trip.status !== 'underway') return;
+    var p = endPoint();
+    var d = cur && TripMath.isGood(cur) ? TripMath.distNm(cur, p) : null;
+    var c = TripEvents.arriveCheck(d);
+    arrHow = c.how;
+    text('arrQ', c.far ? 'End sharing?' : 'You\'re in?');
+    text('arrText', c.far
+      ? 'You\'re ' + (Math.round(d * 10) / 10) + ' nm from ' + p.name + '. Followers will see that sharing stopped, not that you arrived.'
+      : 'Your followers will see that you arrived, and sharing stops.');
+    text('arrYes', c.far ? 'End sharing' : 'Yes, I\'m in');
+    show('arrDialog', true); $('arrNo').focus();
+  };
+  $('arrNo').onclick = function () { show('arrDialog', false); };
+  $('arrYes').onclick = function () { show('arrDialog', false); endTrip(arrHow); };
+
   $('stopBtn').onclick = function () { show('stopDialog', true); $('stopNo').focus(); };
   $('stopNo').onclick = function () { show('stopDialog', false); };
   $('stopYes').onclick = function () { show('stopDialog', false); endTrip('stopped'); };
@@ -592,7 +629,7 @@
   function endTrip(how) {
     if (!trip || trip.status !== 'underway') return;
     var now = svcNow();
-    trip.status = 'ended'; trip.endedAt = now; trip.endedHow = how;
+    trip.status = 'ended'; trip.endedAt = now; trip.endedHow = how; trip.pausedAt = null;
     trip.endId = QueueRules.eventId();
     saveTrip();
     stopGps();
@@ -700,8 +737,24 @@
     askOnce();
   }
   document.addEventListener('click', function () { if (underway() && (!wakeLock || wakeLock.released)) keepAwake(); });
+  // Pause notes (piece 1): going to the background tells followers at once
+  // ("#paused", best effort, skips the queue: a late copy would land after
+  // "back"); coming back sends "#back" through the queue so it always lands.
+  function sendPaused() {
+    if (!underway()) return;
+    var now = svcNow();
+    trip.pausedAt = now; saveTrip();
+    Tracker.sendNow('/v1/add', { tripKey: trip.tripKey, items: [{ id: QueueRules.eventId(), t: now, kind: 'waypoint', label: TripEvents.PAUSED }] });
+  }
+  function sendBack() {
+    if (!underway() || !trip.pausedAt) return;
+    var now = Math.max(svcNow(), trip.pausedAt + 1);
+    trip.pausedAt = null; saveTrip();
+    Queue.enqueue({ id: QueueRules.eventId(), t: now, kind: 'waypoint', label: TripEvents.BACK });
+  }
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') { var g = Date.now() - lastTick; lastTick = Date.now(); resumed(g); render(); }
+    if (document.visibilityState === 'hidden') { sendPaused(); return; }
+    if (document.visibilityState === 'visible') { sendBack(); var g = Date.now() - lastTick; lastTick = Date.now(); resumed(g); render(); }
   });
   setInterval(function () {
     var now = Date.now(), g = now - lastTick; lastTick = now;

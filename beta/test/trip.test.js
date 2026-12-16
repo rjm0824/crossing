@@ -7,6 +7,7 @@
   var TM = inNode ? require('../js/trip-math.js') : window.TripMath;
   var QR = inNode ? require('../js/queue.js') : window.QueueRules;
   var CF = inNode ? require('../js/calendar.js') : window.CalendarFile;
+  var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
 
   var checks = [];
   function check(name, fn) { checks.push({ name: name, fn: fn }); }
@@ -449,6 +450,46 @@
   });
   check('Reminder: the file opens and closes properly', function () {
     ok(ics.indexOf('BEGIN:VCALENDAR\r\n') === 0 && /END:VEVENT\r\nEND:VCALENDAR\r\n$/.test(ics));
+  });
+
+  // ---- Trip events (Live rework piece 1) ----
+  var wp = function (t, label) { return { kind: 'waypoint', t: t, label: label }; };
+  check('Pause: no notes means not paused', function () {
+    eq(TE.pauseState([]).paused, false);
+    eq(TE.pauseState([wp(5, 'Passed Green Turtle Cay')]).paused, false);
+  });
+  check('Pause: the newest note wins, by its own time, not arrival order', function () {
+    var s1 = TE.pauseState([wp(100, '#paused')]);
+    ok(s1.paused && s1.at === 100, 'paused at 100');
+    eq(TE.pauseState([wp(100, '#paused'), wp(200, '#back')]).paused, false, 'back after pause');
+    eq(TE.pauseState([wp(200, '#back'), wp(100, '#paused')]).paused, false, 'late pause note arriving after back');
+    eq(TE.pauseState([wp(100, '#back'), wp(200, '#paused')]).paused, true, 'paused again');
+  });
+  check('Pause: other kinds and odd labels are ignored', function () {
+    eq(TE.pauseState([{ kind: 'checkin', t: 300, label: '#paused' }]).paused, false);
+    eq(TE.pauseState([wp(300, '#pausedX')]).paused, false);
+  });
+  check('Machine labels start with # and are never shown', function () {
+    ok(TE.isMachine('#paused') && TE.isMachine('#back'));
+    ok(!TE.isMachine('Passed Green Turtle Cay') && !TE.isMachine(null));
+  });
+  var H = 3600e3, ODT = 1000 * H;
+  check('Overdue (R2): not overdue shows nothing', function () {
+    eq(TE.overdueShown(false, { paused: true, at: 1 }, ODT, ODT + 5), 'none');
+  });
+  check('Overdue (R2): overdue and sharing shows the notice', function () {
+    eq(TE.overdueShown(true, { paused: false }, ODT, ODT + 5), 'overdue');
+  });
+  check('Overdue (R2): paused holds it back for one hour, then shows it', function () {
+    eq(TE.overdueShown(true, { paused: true, at: ODT - H }, ODT, ODT + 59 * 60e3), 'held');
+    eq(TE.overdueShown(true, { paused: true, at: ODT - H }, ODT, ODT + H), 'overdue');
+  });
+  check("I've arrived: within 1 nm is an arrival, further is stopped", function () {
+    eq(TE.arriveCheck(0.3).how, 'arrived');
+    eq(TE.arriveCheck(1).how, 'arrived');
+    var far = TE.arriveCheck(3.2);
+    ok(far.how === 'stopped' && far.far, 'far away');
+    eq(TE.arriveCheck(null).how, 'arrived', 'no GPS: trust the captain');
   });
 
   // ---- Run ----
