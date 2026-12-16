@@ -14,8 +14,13 @@ export const FUTURE_SLACK = 10 * MINUTE;
 export const EARLY_SLACK = 10 * MINUTE;
 export const MAX_AHEAD = 14 * DAY;
 
-const KINDS = new Set(['pos', 'checkin', 'waypoint', 'overdue', 'ended', 'resumed']);
-const CAPPED_KINDS = new Set(['pos', 'checkin', 'waypoint']);
+const KINDS = new Set(['pos', 'checkin', 'waypoint', 'overdue', 'ended', 'resumed', 'dest', 'replaced']);
+const CAPPED_KINDS = new Set(['pos', 'checkin', 'waypoint', 'dest']);
+// R1 (Dec 7, 2026): a trip is a crossing (a route) or "Just tracking" (no route).
+const TRIP_TYPES = new Set(['crossing', 'track']);
+export const LEFT_AT_MAX_AGO = 12 * HOUR;
+// A family key, as made by keys.js (32 hex characters).
+const FAMILY_KEY = /^[0-9a-f]{32}$/;
 const STATE_KINDS = new Set(['ended', 'resumed']);
 const ITEM_ID = /^[A-Za-z0-9_-]{1,40}$/;
 // Control characters, and invisible direction-changing characters.
@@ -54,7 +59,14 @@ export function validateStart(body, now) {
   const name = cleanText(r.name, 40);
   const dest = cleanText(r.dest, 40);
   if (!name || !dest) return bad;
-  if (!Array.isArray(r.points) || r.points.length < 2 || r.points.length > 30) return bad;
+  let type = 'crossing';
+  if (body.type !== undefined && body.type !== null) {
+    if (!TRIP_TYPES.has(body.type)) return bad;
+    type = body.type;
+  }
+  // Just tracking may start with no route points at all (R1).
+  const minPoints = type === 'track' ? 0 : 2;
+  if (!Array.isArray(r.points) || r.points.length < minPoints || r.points.length > 30) return bad;
   const points = [];
   for (const p of r.points) {
     if (!p || typeof p !== 'object') return bad;
@@ -74,6 +86,13 @@ export function validateStart(body, now) {
   if (pa <= now || od <= now || pa > now + MAX_AHEAD || od > now + MAX_AHEAD) return bad;
   if (od < pa) return bad;
 
+  // "Left at": when the boat really left (can be earlier today). Display only.
+  let leftAt = null;
+  if (body.leftAt !== undefined && body.leftAt !== null) {
+    if (!isWhole(body.leftAt) || body.leftAt < now - LEFT_AT_MAX_AGO || body.leftAt > now + FUTURE_SLACK) return bad;
+    leftAt = body.leftAt;
+  }
+
   return {
     ok: true,
     fields: {
@@ -82,6 +101,8 @@ export function validateStart(body, now) {
       route_json: JSON.stringify(route),
       planned_arrival: pa,
       overdue_at: od,
+      trip_type: type,
+      left_at: leftAt,
     },
   };
 }
@@ -127,6 +148,20 @@ export function checkItem(item, trip, now) {
       break;
     case 'ended':
       if (item.value !== 'arrived' && item.value !== 'stopped') return invalid;
+      row.value = item.value;
+      break;
+    case 'dest': {
+      // A new destination underway (R1, R7): the exact spot and its name.
+      const label = cleanText(item.label, 40);
+      if (!label || !inRange(item.lat, -90, 90) || !inRange(item.lon, -180, 180)) return invalid;
+      row.lat = item.lat;
+      row.lon = item.lon;
+      row.label = label;
+      break;
+    }
+    case 'replaced':
+      // A new trip replaced this one (R3): the new trip's family key.
+      if (typeof item.value !== 'string' || !FAMILY_KEY.test(item.value)) return invalid;
       row.value = item.value;
       break;
     default: // checkin, resumed: nothing else
@@ -202,6 +237,26 @@ export function applyItems(trip, rows, now, storedCount = 0) {
     }
   }
 
+  // Newest destination and replacement, by device time (R1).
+  let destT = 0;
+  let destJson = null;
+  let curDestT = trip.dest_t || 0;
+  let replacedT = 0;
+  let replacedBy = null;
+  let curReplacedT = trip.replaced_t || 0;
+  for (const r of ordered) {
+    if (r.kind === 'dest' && r.t > curDestT) {
+      curDestT = r.t;
+      destT = r.t;
+      destJson = JSON.stringify({ name: r.label, lat: r.lat, lon: r.lon, t: r.t });
+    }
+    if (r.kind === 'replaced' && r.t > curReplacedT) {
+      curReplacedT = r.t;
+      replacedT = r.t;
+      replacedBy = r.value;
+    }
+  }
+
   const next = {
     ...trip,
     item_count: trip.item_count + storedCount,
@@ -209,6 +264,8 @@ export function applyItems(trip, rows, now, storedCount = 0) {
   };
   if (lastT) { next.last_t = lastT; next.last_json = lastJson; }
   if (overdueT) { next.overdue_set_t = overdueT; next.overdue_at = overdueAt; }
+  if (destT) { next.dest_t = destT; next.dest_json = destJson; }
+  if (replacedT) { next.replaced_t = replacedT; next.replaced_by = replacedBy; }
   if (stateT) {
     next.state_t = stateT;
     next.status = status;
@@ -222,6 +279,7 @@ export function applyItems(trip, rows, now, storedCount = 0) {
     lastT, lastJson,
     overdueT, overdueAt,
     stateT, status, endedAt, endLearnedAt,
+    destT, destJson, replacedT, replacedBy,
     next,
   };
 }
@@ -246,6 +304,11 @@ export function shapeRead(trip, items, now, pollSeconds) {
         out.points = route.points || [];
         out.startedAt = trip.started_at;
       }
+      // R1: what followers must still see after the end (no notes are sent
+      // once a trip ends): the type, the real departure, the latest new
+      // destination, and for a stopped trip the trip that replaced it.
+      addTripExtras(out, trip);
+      if (trip.status === 'stopped' && trip.replaced_by) out.replacedBy = trip.replaced_by;
       return out;
     }
     return { status: 'closed' };
@@ -263,7 +326,7 @@ export function shapeRead(trip, items, now, pollSeconds) {
     return o;
   });
 
-  return {
+  const under = {
     status: 'underway',
     overdue: now > trip.overdue_at,
     boat: trip.boat,
@@ -278,6 +341,15 @@ export function shapeRead(trip, items, now, pollSeconds) {
     now,
     pollSeconds,
   };
+  addTripExtras(under, trip);
+  return under;
+}
+
+// Fields added in R1, only when they say something (older answers unchanged).
+function addTripExtras(out, trip) {
+  if (trip.trip_type === 'track') out.type = 'track';
+  if (trip.left_at !== null && trip.left_at !== undefined) out.leftAt = trip.left_at;
+  if (trip.dest_json) out.newDest = JSON.parse(trip.dest_json);
 }
 
 // True when a day's start count (after adding this start) is within the cap.

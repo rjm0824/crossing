@@ -1,10 +1,120 @@
 # Live Screen and Family Page (MVP Steps 6 and 7)
 
 *   **Author:** RJ (rjm0824)
-*   **Status:** Draft (revision 3: the Live screen rework, from RJ's Nov 30
-    crossing notes 1, 4, 5, 11, 12 and 13). Revision 2 (Nov 25) is built and
-    sits below, unchanged, as the record of what exists.
-*   **Date:** 2026-12-07
+*   **Status:** Draft (revision 4: build order and additions from RJ's Dec 15
+    crossing interview; revision 3, the Live screen rework, stands as
+    reviewed). Revision 2 (Nov 25) is built and sits below, unchanged, as
+    the record of what exists.
+*   **Date:** 2026-12-15 (revision 4); 2026-12-07 (revision 3)
+
+--------------------------------------------------------------------------------
+
+## Revision 4 (Dec 15, 2026): Friends Launch Order
+
+Revision 3 stays the design. This revision changes the **order** of its
+build pieces for a friends launch, adds two small items to them, and parks
+the bigger new ideas from RJ's Dec 15 interview (they get their own design
+notes later). Full interview notes: Google project doc, "Dec 15, 2026 — from
+Crossing App project: crossing interview".
+
+### What RJ said (Dec 15 interview, short)
+
+*   **Tracking was good; the interface wasn't.** Position capture worked.
+    The pain was being stuck on Live, losing the trip when he left it,
+    resending links, and not being able to change the plan underway.
+*   **"If it's one page and not overwhelming, we've won."** The captain
+    should live on one main screen (scroll for more, ignore what you don't
+    need). Menus are side doors for boat profile, documents and settings.
+    Panels over Live (piece 3) are how revision 3 already does this.
+*   **Family** (Mom, his brother) found the link simple and liked it. Two
+    complaints: "RJ is home!" never showed, and the boat went quiet more
+    than once with nothing telling them why, then jumped ahead.
+*   **Most embarrassing for a friend:** having to fiddle with the link, a
+    link that stops working, or having to restart and resend it. Second:
+    being stuck on Live during a trip.
+*   **Fishing and short trips come first** for friends: they fish far more
+    often than they cross, so that's where testing miles come from. RJ will
+    also run short local trips himself.
+*   **Who and when:** cousin Nick first (in person around **Dec 24**), then
+    Aldo, Dooch, Norm and Darvin (Bahamas back-and-forth), Wes and Jaina,
+    Haile's friends, two contractors. Mostly iPhones; Android later. The
+    family side is a link, so Android followers work from day one.
+*   **Dec 7 decisions all still stand** (R1 to R8).
+
+### Decisions (RJ, Dec 15)
+
+*   **D4-1. Two targets.** *Christmas cut* ready by **Wed Dec 23** for Nick;
+    the rest of revision 3 by **Sat Jan 9**. Deadlines are a floor, not a
+    pace: if a piece is done and RJ is ready, go straight to the next.
+*   **D4-2. Just tracking moves up** into the Christmas cut (fishing first).
+*   **D4-3. Nick gets the beta link on his Home Screen** for Christmas, not a
+    promoted `next/`. "Beta replaces next" waits until after Jan 9. He uses
+    only the icon, never the Safari tab (the two keep separate saved data);
+    the door label from piece 1 says so on screen.
+*   **D4-4. TestFlight (App Store version, row 242) comes after friends like
+    it.** Claude's "Install as app" is Mac and Windows only and only for
+    artifacts, so it can't put this on an iPhone.
+
+### Additions to revision 3 pieces
+
+*   **A1 (piece 1): a calm line on the family page while paused.** Under
+    "RJ's phone stopped sharing at 10:16 AM": "Normal offshore. Signal drops
+    mid-crossing and it picks back up on its own." Shown only for `#paused`
+    or the 20-minute quiet state, never once overdue shows. Text only, $0.
+*   **A2 (piece 6): Just tracking needs a home port before Start**, and the
+    friends build can't wait for piece 4's address lookup. For the Christmas
+    cut, the Ready screen offers **"Use my location (I'm at the dock)"** and
+    the existing crosshair; the address search and circle choice stay in
+    piece 4. "Use my location" reads one good GPS fix (accuracy under 30 m),
+    stays on the phone, and needs no `privacy.html` change beyond what
+    piece 4 adds later.
+
+### Build order (revision 4)
+
+Each piece is still one pull request in `beta/` (piece 0 in
+`tracker-service/`), `/pr-check`, a 5-minute iPhone test, RJ merges. $0.
+
+| Order | Piece | Model | About | Target |
+| --- | --- | --- | --- | --- |
+| a | RJ's beta iPhone tests from #36 to #46 (row 234) | — | 30 min | Sat Dec 19 |
+| b | Piece 1: never lose a trip, door label, paused notes, "I've arrived", **+A1** | Opus 5.5 | 1 session | Sat Dec 19 |
+| c | Piece 0: tracker change (R1); RJ runs one deploy command | Opus 5.5 | half | Sat Dec 19 |
+| d | Map zoom fix: satellite layer past the ocean map's last level (row 239) | Sonnet 5.5 | small | Sat Dec 19 if time |
+| e | Piece 3: panels over Live | Opus 5.5 | 1 session | by Dec 23 |
+| f | Piece 6: Just tracking + Change destination, **+A2** | Opus 5.5 | 1 session | by Dec 23 |
+| g | General onboarding answer buttons (row 235) | Sonnet 5.5 | small | by Dec 23 |
+| h | RJ's short trip on the water (fishing type), family link on Haile's phone | — | 1 hour | by Dec 23 |
+| i | Piece 2: continue on another device, replaced link | Opus 5.5 | 1 session | by Jan 9 |
+| j | Piece 4: arrival always lands, address lookup, circle choice, `privacy.html` | Opus 5.5 | 1 session | by Jan 9 |
+| k | Piece 5: "Left at" and live ETA | Opus 5.5 | half | by Jan 9 |
+
+**Gate before Nick:** Joey's review of the Legal Pack and the Setup
+tick-box wording (rows 193, 230). If it isn't back by Dec 23, Nick still
+gets the link as a family tester with the current "planning aid, not for
+navigation" wording, and RJ decides.
+
+The Christmas cut skips piece 2. Without it, a trip started on one device
+can't be picked up on another, so Nick runs each trip from one phone.
+
+### Parked for their own design notes (after Jan 9)
+
+Not in this doc's scope; listed so they aren't lost. Each gets a short
+design note and RJ's OK before code.
+
+*   **UX review of the whole captain flow** with a UX skill, before the
+    first-time walkthrough and before more screens are added.
+*   **First-time walkthrough** for new captains, tested on someone fresh.
+*   **Wave period in the GO call, as an option** (off by default; the GO /
+    Crossable / No-go answer stays the one thing to read). Short-period
+    head seas with wind behind them were the worst of Nov 30.
+*   **Route colored by leg** (green, yellow, red against the captain's
+    limits), like traffic on Google Maps.
+*   **Swipe between views** (Live in the middle, route weather one swipe
+    over), with dots; the swipe lives below the map so wet thumbs on the map
+    don't flip pages.
+*   **Upscale map look** (dark chartplotter style, satellite up close),
+    carrying RJ's Nov 30 seas-view pick onto the main map.
+*   Radar overlay checked on Live (RJ: "didn't seem to function well").
 
 --------------------------------------------------------------------------------
 
