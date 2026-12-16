@@ -13,7 +13,7 @@
 // checks that every beta page, script and style is listed below.
 // Undo: delete this file. The phone drops the saved copy the next time it
 // checks with signal (the browser removes a worker whose file is gone).
-var VERSION = '2026-12-16-code2';
+var VERSION = '2026-12-16-qr1';
 var CACHE = 'cx-beta-app-' + VERSION;
 var LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
                'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
@@ -24,7 +24,7 @@ var FILES = [
   'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/floatplan.js',
   'js/forecast.js', 'js/frame.js', 'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/map.js',
   'js/mysetup.js', 'js/mytrips-page.js', 'js/mytrips.js', 'js/offline.js', 'js/onboard.js', 'js/photo.js',
-  'js/plan.js', 'js/prefs.js', 'js/queue.js', 'js/routes.js', 'js/safety.js', 'js/settings.js', 'js/setup.js',
+  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/routes.js', 'js/safety.js', 'js/settings.js', 'js/setup.js',
   'js/share.js', 'js/tides.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/warnings.js',
   '../apple-touch-icon.png?v=1', '../favicon.png?v=1'
 ];

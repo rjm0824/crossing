@@ -83,6 +83,9 @@
   // A "Continue on another device" link (piece 2): read it, then take it out
   // of the address bar so it isn't left in the history.
   var handIn = TripEvents.readHandover(location.hash);
+  // Opened from the QR code: #pick=123456 (only the code).
+  var pickFromQr = (/[#&]pick=([0-9]{6})/.exec(location.hash) || [])[1] || null;
+  if (pickFromQr && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
   if (handIn && handIn.dir !== DIR && !(trip && trip.status === 'underway')) {
     location.replace(linkWith(handIn.dir) + location.hash); return;
   }
@@ -939,17 +942,28 @@
     Tracker.call('/v1/handover-code', { tripKey: trip.tripKey, payload: payload }).then(function (res) {
       if (!trip || trip.status !== 'underway') return;
       if (!res.ok) {
-        text('contCode', '– – –');
+        text('contCode', '– – –'); showQr(null);
         text('contCodeNote', res.error === 'network' ? 'No signal: could not get a code. Try again when you have signal.'
           : res.error === 'ended' ? 'This trip has ended.' : 'Could not get a code. Try again.');
         show('contNewCode', true); return;
       }
       trip.handoverShown = true; saveTrip();
       text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
+      showQr(res.data.code);
       text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
       show('contNewCode', true);
-      codeTimer = setTimeout(function () { text('contCode', '– – –'); text('contCodeNote', 'That code has expired.'); }, Math.max(0, res.data.expiresAt - svcNow()));
+      codeTimer = setTimeout(function () { text('contCode', '– – –'); showQr(null); text('contCodeNote', 'That code has expired.'); }, Math.max(0, res.data.expiresAt - svcNow()));
     });
+  }
+  // QR code (RJ, Dec 16): the same 6 digits as a link for the other device's
+  // camera. It carries only the code, never the trip keys.
+  function showQr(code) {
+    var box = $('contQr');
+    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); show('contQrNote', false); return; }
+    var url = location.origin + location.pathname + '#pick=' + code;
+    var q = qrcode(0, 'M'); q.addData(url); q.make();
+    box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+    show('contQr', true); show('contQrNote', true);
   }
   $('contBtn').onclick = function () { show('contBox', true); show('contBtn', false); getCode(); };
   $('contNewCode').onclick = getCode;
@@ -982,6 +996,11 @@
       handIn = c; showReady(); $('contInYes').click();
     });
   };
+  if (pickFromQr) setTimeout(function () {
+    if (trip && trip.status === 'underway') return;       // a trip already runs here
+    show('pickBox', true); show('pickBtn', false); $('pickCode').value = pickFromQr.slice(0, 3) + ' ' + pickFromQr.slice(3);
+    $('pickGo').click();
+  }, 0);
   // Stop tracking here (RJ, Dec 16: it refused while anything was queued, and
   // a moving boat always has something queued). Stop GPS first so nothing new
   // is added, give saved updates up to 20 s to go, then stop either way: the
