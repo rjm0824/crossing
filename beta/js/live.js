@@ -511,6 +511,7 @@
   }
 
   function onReading(r) {
+    if (handing) return;            // stopping here: nothing new
     if (!trip || trip.status !== 'underway') return;
     lastAny = Date.now();
     cur = r;
@@ -932,9 +933,29 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function () { setResult($('contResult'), 'Link copied', 'good'); }, shown);
     else shown();
   };
+  // Stop tracking here (RJ, Dec 16: it refused while anything was queued, and
+  // a moving boat always has something queued). Stop GPS first so nothing new
+  // is added, give saved updates up to 20 s to go, then stop either way: the
+  // other device keeps the trip going.
+  var handing = false;
   $('contHand').onclick = function () {
-    if (Queue.status().waiting) { setResult($('contResult'), 'Still sending saved updates. Wait for signal, then try again.', 'wait'); return; }
+    if (handing) return;
+    handing = true;
     stopGps(); releaseAwake();
+    $('contHand').disabled = true;
+    var until = Date.now() + 20e3;
+    (function wait() {
+      if (Queue.status().waiting && Date.now() < until) {
+        setResult($('contResult'), 'Sending the last ' + Queue.status().waiting + ' update(s)…', 'wait');
+        Queue.sendNow();
+        setTimeout(wait, 1000);
+        return;
+      }
+      handing = false; $('contHand').disabled = false; setResult($('contResult'), '');
+      finishHandover();
+    })();
+  };
+  function finishHandover() {
     store.remove('trip'); store.remove('trail'); Queue.clear();
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
     if (map) map.clearBoat();
