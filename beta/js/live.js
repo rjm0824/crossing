@@ -579,6 +579,7 @@
   var pendingOk = null, pendingOd = null, okTimer = null, liveSince = Date.now();
 
   function showLive() {
+    show('practiceTag', !!(trip && trip.practice) || PRACTICE_URL);
     show('ready', false); show('ended', false); show('live', true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
