@@ -19,7 +19,7 @@
   var map = null;
   // Kept from the underway answers for the arrived page (D16): the named
   // route points and the start time. Never a position.
-  var seenRoute = null, parked = false, arrTip = null;
+  var seenRoute = null, parked = false, arrTip = null, destMk = null;
 
   // Times in the follower's own zone.
   function t(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
@@ -115,6 +115,17 @@
     var boat = (held && held.boat) || (ended && ended.boat);
     // Just tracking (piece 6): no route, no distance or estimate; "back by".
     var isTrack = (held && held.type === 'track') || (ended && ended.type === 'track');
+    // Plans changed underway (piece 6b): the newest new destination, if any.
+    var nd = isTrack ? null : held ? TripEvents.latestDest(held, items) : ended ? TripEvents.latestDest(ended, []) : null;
+    if (nd) {
+      dest = nd.name; homeMode = false;
+      if (held && held.last) {               // as the crow flies (R7)
+        s.leftNm = TripMath.distNm(held.last, nd);
+        s.etaMs = TripMath.etaMs(held.last.t, s.leftNm, s.sogKt);
+        s.etaPast = s.etaMs !== null && s.etaMs < svcNow();
+        s.nearDest = s.leftNm <= 2;
+      }
+    }
     if (boat) { $('title').textContent = '⚓ ' + boat; document.title = boat + ' · Crossing'; }
 
     // Cannot reach the tracker.
@@ -215,11 +226,16 @@
     $('statusCard').hidden = arr;
     if (arr) {
       $('arrHead').textContent = homeMode ? cap + ' is home!' : cap + ' has arrived!';
-      $('arrWhere').textContent = homeMode ? tz(ended.endedAt) : dest + ' \u00B7 ' + tz(ended.endedAt);
+      // After a change of plans the trip may end at the new place or at home: say only the time.
+      $('arrWhere').textContent = homeMode || nd ? tz(ended.endedAt) : dest + ' \u00B7 ' + tz(ended.endedAt);
       if (isTrack) set('arrCross', ended.startedAt ? 'Time out about ' + dur(ended.endedAt - (ended.leftAt || ended.startedAt)) : '');
       else set('arrCross', arrRoute && arrRoute.startedAt ? 'Crossing time about ' + dur(ended.endedAt - arrRoute.startedAt) : '');
     }
 
+    // "Plans changed" for 30 minutes after the change, then in the list.
+    var recent = nd && held && nd.t && svcNow() - nd.t < 30 * MIN;
+    set('planChange', recent ? 'Plans changed ' + t(nd.t) + ': now heading to ' + nd.name +
+      (s.etaMs && s.motion !== 'stopped' ? ', about ' + t(s.etaMs) : '') + '.' : '');
     $('line1').textContent = l1;
     set('line2', l2); set('line3', l3); set('line4', l4); set('amber', amber); set('calm', calm);
     $('line2').style.opacity = greyed ? '.55' : '';
@@ -233,6 +249,12 @@
       map.invalidate();
       var pos = positions();
       map.setTrail(TripEvents.hidesTrail(items) ? [] : pos);    // "Hide my trail" (R4)
+      if (nd) {
+        if (!destMk) {
+          destMk = L.circleMarker([nd.lat, nd.lon], { radius: 8, color: '#fff', weight: 2, fillColor: '#f2b33d', fillOpacity: 1 }).addTo(map.map);
+          var dl = document.createElement('b'); dl.textContent = nd.name; destMk.bindTooltip(dl);
+        } else destMk.setLatLng([nd.lat, nd.lon]);
+      }
       if (held.last) {
         var prev = null;
         for (var i = pos.length - 1; i >= 0; i--) {
@@ -266,7 +288,7 @@
 
     // Check-ins and overdue-time changes, newest first.
     var rows = held ? items.filter(function (it) {
-      return it.kind === 'checkin' || it.kind === 'overdue' || (it.kind === 'waypoint' && !TripEvents.isMachine(it.label));
+      return it.kind === 'checkin' || it.kind === 'overdue' || it.kind === 'dest' || (it.kind === 'waypoint' && !TripEvents.isMachine(it.label));
     })
       .sort(function (a, b) { return b.t - a.t; }) : [];
     $('listCard').hidden = !rows.length;
@@ -276,6 +298,7 @@
       var li = document.createElement('li');
       li.textContent = it.kind === 'checkin' ? '✓ “All good” from ' + cap + ' · ' + t(it.t)
         : it.kind === 'waypoint' ? (it.label || 'Passed a point') + ' · ' + t(it.t)
+        : it.kind === 'dest' ? 'Plans changed: now heading to ' + (it.label || 'a new place') + ' · ' + t(it.t)
         : 'Overdue time changed to ' + t(it.value) + ' · ' + t(it.t);
       ul.appendChild(li);
     });

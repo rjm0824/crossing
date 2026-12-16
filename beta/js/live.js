@@ -462,7 +462,7 @@
     if (!trip.gateOpened) return;
     var rule = trip.endRule || { kind: 'route' };
     // With a home port: passing the route's end is told to followers ("heading in").
-    if (trip.type !== 'track' && rule.kind === 'home' && !trip.passedLast && TripMath.inArrivalZone(r, RULES)) {
+    if (trip.type !== 'track' && !trip.newDest && rule.kind === 'home' && !trip.passedLast && TripMath.inArrivalZone(r, RULES)) {
       trip.passedLast = true;
       saveTrip();
       Queue.enqueue({ id: QueueRules.eventId(), t: svcNow(), kind: 'waypoint', label: 'Passed ' + DEST }, 'Passed ' + DEST);
@@ -488,7 +488,10 @@
     var tr = trip.type === 'track';
     text('lLeft', tr ? 'From home port' : 'Left to go');
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
-    text('stopsAt', trip.endRule && trip.endRule.kind === 'home'
+    show('destBtn', !tr);
+    if (trip.newDest) showDestMarker();
+    text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about 500 yards of ' + trip.newDest.name + '.'
+      : trip.endRule && trip.endRule.kind === 'home'
       ? 'Stops by itself within about 500 yards of your home port.' : 'Stops by itself at ' + DEST + '.');
     ensureMap();
     var trail = store.get('trail') || [];
@@ -526,6 +529,11 @@
         var fromHome = TripMath.distNm(cur, trip.endRule);
         text('sLeft', (fromHome < 10 ? Math.round(fromHome * 10) / 10 : Math.round(fromHome)) + ' nm');
         text('sEta', t(trip.plannedArrival));
+      } else if (trip.newDest) {
+        var nl = destLeft(trip.newDest);
+        text('sLeft', Math.round(nl) + ' nm');
+        var neta = TripMath.etaMs(now, nl, sp);
+        text('sEta', mo === 'stopped' ? 'On hold' : neta ? 'about ' + t(neta) : '–');
       } else {
         var left = TripMath.leftNm(cur, RULES.points);
         text('sLeft', trip.passedLast ? 'Heading in' : Math.round(left) + ' nm');
@@ -702,8 +710,9 @@
   var arrHow = 'arrived';
   function endPoint() {
     var rule = trip.endRule || { kind: 'route' };
-    return rule.kind === 'home' ? { lat: rule.lat, lon: rule.lon, name: 'your home port' }
-      : { lat: RULES.arrive.lat, lon: RULES.arrive.lon, name: DEST };
+    if (rule.kind === 'home') return { lat: rule.lat, lon: rule.lon, name: 'your home port' };
+    if (rule.kind === 'dest' && trip.newDest) return { lat: rule.lat, lon: rule.lon, name: trip.newDest.name };
+    return { lat: RULES.arrive.lat, lon: RULES.arrive.lon, name: DEST };
   }
   $('arrBtn').onclick = function () {
     if (!trip || trip.status !== 'underway') return;
@@ -720,6 +729,94 @@
   };
   $('arrNo').onclick = function () { show('arrDialog', false); };
   $('arrYes').onclick = function () { show('arrDialog', false); endTrip(arrHow); };
+
+  // =====================================================================
+  // Change destination (piece 6b, L15, R7)
+  // =====================================================================
+  var destPick = null, dOdSteps = 0, destMapObj = null, destMarker = null;
+  // Distance left: along the route to a named point on it, else as the crow flies.
+  function destLeft(d) {
+    if (!cur) return 0;
+    return d.idx ? TripMath.leftNm(cur, RULES.points.slice(0, d.idx + 1)) : TripMath.distNm(cur, d);
+  }
+  function destEstimate(d) {
+    if (!cur || !TripMath.isGood(cur)) return null;
+    var sp = trip.practice ? CRUISE_KT : TripMath.avgSpeed(readings, Date.now());
+    if (!(sp >= 2)) sp = CRUISE_KT;
+    return svcNow() + destLeft(d) / sp * HOUR;
+  }
+  function destOverdue() {
+    var e = destPick ? destEstimate(destPick) : null;
+    var base = e || Math.max(svcNow(), trip.plannedArrival);
+    return Math.max(svcNow() + 30 * MIN, Math.ceil((base + 80 * MIN + dOdSteps * 30 * MIN) / MIN) * MIN);
+  }
+  function renderDest() {
+    text('dOd', tz(destOverdue()));
+    $('destSave').disabled = !destPick;
+    var btns = $('destPlaces').querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', String(!!destPick && destPick.idx === +btns[i].dataset.idx && !destPick.onMap));
+  }
+  function showDestMarker() {
+    if (!map || !trip.newDest) return;
+    if (destMarker) map.map.removeLayer(destMarker);
+    destMarker = L.circleMarker([trip.newDest.lat, trip.newDest.lon], { radius: 8, color: '#fff', weight: 2, fillColor: '#f2b33d', fillOpacity: 1 }).addTo(map.map);
+    var b = document.createElement('b'); b.textContent = trip.newDest.name; destMarker.bindTooltip(b);
+  }
+  $('destBtn').onclick = function () {
+    if (!trip || trip.status !== 'underway') return;
+    destPick = null; dOdSteps = 0;
+    var box = $('destPlaces'); box.innerHTML = '';
+    RULES.points.forEach(function (p, i) {
+      if (i === 0) return;
+      var b = document.createElement('button'); b.type = 'button'; b.dataset.idx = i; b.textContent = p.name;
+      b.onclick = function () { destPick = { name: p.name, lat: p.lat, lon: p.lon, idx: i }; show('destMapBox', false); setResult($('destSaveResult'), ''); renderDest(); };
+      box.appendChild(b);
+    });
+    show('destMapBox', false); setResult($('destSaveResult'), '');
+    show('destDialog', true);
+    renderDest();
+  };
+  $('destMapBtn').onclick = function () {
+    show('destMapBox', true);
+    if (!destMapObj) destMapObj = makeTripMap($('destMap'), { line: TRACK, points: RULES.points });
+    var c = cur || RULES.points[RULES.points.length - 1];
+    setTimeout(function () { destMapObj.invalidate(); destMapObj.map.setView([c.lat, c.lon], 11, { animate: false }); }, 60);
+    var pickCentre = function () {
+      var m = destMapObj.map.getCenter();
+      destPick = { name: ($('destName').value || '').trim() || 'New destination', lat: round5(m.lat), lon: round5(m.lng), idx: 0, onMap: true };
+      renderDest();
+    };
+    destMapObj.map.off('moveend').on('moveend', pickCentre);
+    $('destName').oninput = pickCentre;
+    setTimeout(pickCentre, 120);
+  };
+  $('dOdMinus').onclick = function () { dOdSteps--; if (destOverdue() <= svcNow() + 30 * MIN) dOdSteps++; renderDest(); };
+  $('dOdPlus').onclick = function () { dOdSteps++; renderDest(); };
+  $('destCancel').onclick = function () { show('destDialog', false); };
+  $('destSave').onclick = function () {
+    if (!destPick || !trip || trip.status !== 'underway') return;
+    var h = homePort();
+    if (TripEvents.destRefused(destPick, h, TripMath.distNm)) {
+      setResult($('destSaveResult'), 'That spot is inside your home port circle. Pick a place further out, or tap "I\'ve arrived" when you\'re in.', 'bad');
+      return;
+    }
+    var now = svcNow(), od = destOverdue();
+    var d = { name: destPick.name.slice(0, 40), lat: round5(destPick.lat), lon: round5(destPick.lon), idx: destPick.idx || 0 };
+    trip.newDest = d;
+    trip.endRule = TripEvents.destRule(d, h, TripMath.distNm);
+    trip.passedLast = false;
+    trip.overdueAt = od;
+    saveTrip();
+    arriveFirst = null;
+    Queue.enqueue({ id: QueueRules.eventId(), t: now, kind: 'dest', lat: d.lat, lon: d.lon, label: d.name }, 'New destination: ' + d.name);
+    Queue.enqueue({ id: QueueRules.eventId(), t: now + 1, kind: 'overdue', value: od }, 'Overdue time changed to ' + t(od));
+    show('destDialog', false);
+    setResult($('destResult'), '✓ Now heading to ' + d.name + '. Your followers see it with the new estimate.', 'good');
+    text('stopsAt', trip.endRule.kind === 'dest' ? 'Stops by itself within about 500 yards of ' + d.name + '.'
+      : 'Stops by itself within about 500 yards of your home port.');
+    showDestMarker();
+    render();
+  };
 
   $('stopBtn').onclick = function () { show('stopDialog', true); $('stopNo').focus(); };
   $('stopNo').onclick = function () { show('stopDialog', false); };

@@ -13,6 +13,11 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="css/app.css?v=20261126r17">
 <style>
+.tp .destSheet{max-height:calc(100vh - 40px);overflow:auto}
+.tp .destPlaces{display:flex;flex-direction:column;gap:8px}
+.tp .destPlaces button{min-height:48px;text-align:left;padding:0 14px;border-radius:12px;border:1px solid #B9C8D3;background:var(--panel);font-size:16px;color:var(--ink)}
+.tp .destPlaces button[aria-pressed="true"]{background:#0E3B5A;color:#fff;border-color:#0E3B5A}
+.tp #destMap{height:260px;border-radius:12px;border:1px solid #BFD4E1;background:#DCEAF2}
 .tp .seg{display:flex;border:1px solid #B9C8D3;border-radius:12px;overflow:hidden}
 .tp .seg button{flex:1;min-height:48px;border:0;background:var(--panel);font-size:16px;font-weight:600;color:var(--ink)}
 .tp .seg button[aria-checked="true"]{background:#0E3B5A;color:#fff}
@@ -116,6 +121,8 @@
     <button type="button" class="bigbtn plain odAdd">I'm fine, add 1 hour</button>
     <div class="result odResult" aria-live="polite"></div>
     <span class="small" id="stopsAt"></span>
+    <button type="button" class="bigbtn plain" id="destBtn">Change destination</button>
+    <div class="result" id="destResult" aria-live="polite"></div>
     <span class="small" id="doorLive"></span>
     <button type="button" class="bigbtn" id="shareBtn">Send link to family</button>
     <div class="result" id="shareResult" aria-live="polite"></div>
@@ -153,6 +160,27 @@
   </div>
 </div>
 
+<div class="dialog" id="destDialog" hidden role="dialog" aria-modal="true" aria-labelledby="destQ">
+  <div class="destSheet">
+    <b id="destQ">Where to now?</b>
+    <div id="destPlaces" class="destPlaces"></div>
+    <button type="button" class="bigbtn plain" id="destMapBtn">Somewhere else: pick on the map</button>
+    <div id="destMapBox" hidden>
+      <span class="small">Move the map until the red crosshair is on the new place.</span>
+      <div class="hpWrap"><div id="destMap" aria-label="Map for choosing the new destination"></div><div class="hpCross" aria-hidden="true"></div></div>
+      <label for="destName"><b>Name of the place</b></label>
+      <input type="text" id="destName" maxlength="40" placeholder="e.g. Riviera Beach Marina">
+    </div>
+    <div class="row"><span>New overdue time</span>
+      <span class="stepper"><button type="button" id="dOdMinus" aria-label="30 minutes earlier">−</button><b id="dOd">–</b><button type="button" id="dOdPlus" aria-label="30 minutes later">+</button></span>
+    </div>
+    <span class="small" id="destNote">Your followers will see this exact spot and your new estimate.</span>
+    <button type="button" class="bigbtn go" id="destSave" disabled>Send new destination</button>
+    <div class="result" id="destSaveResult" aria-live="polite"></div>
+    <button type="button" class="bigbtn plain" id="destCancel">Cancel</button>
+  </div>
+</div>
+
 <div class="dialog" id="arrDialog" hidden role="dialog" aria-modal="true" aria-labelledby="arrQ">
   <div>
     <b id="arrQ">You're in?</b>
@@ -176,12 +204,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
-<script src="js/trip-math.js?v=20261129"></script>
+<script src="js/trip-math.js?v=20261216h"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
 <script src="js/tripmap.js?v=20261216t"></script>
-<script src="js/trip-events.js?v=20261216g"></script>
-<script src="js/live.js?v=20261216g"></script>
+<script src="js/trip-events.js?v=20261216h"></script>
+<script src="js/live.js?v=20261216h"></script>
 <script src="js/livemenu.js?v=20261216b"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=20261216"></script>

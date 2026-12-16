@@ -510,6 +510,32 @@
     eq(TE.backByDefault(at, 0.5), Date.UTC(2026, 11, 19, 12, 0, 0));
   });
 
+  // ---- Change destination (piece 6b) ----
+  var HOMEP = { lat: 26.7700, lon: -80.0500 };
+  check('Change destination: ends at the home port when it is within 15 nm', function () {
+    var r = TE.destRule({ lat: 26.785, lon: -80.052 }, HOMEP, TM.distNm);
+    eq(r.kind, 'home');
+    var far = TE.destRule({ lat: 26.70, lon: -78.98 }, HOMEP, TM.distNm);
+    ok(far.kind === 'dest' && far.lat === 26.70, 'far away ends at the new place');
+    eq(TE.destRule({ lat: 26.7, lon: -79 }, null, TM.distNm).kind, 'dest', 'no home port');
+  });
+  check('Change destination: a pick inside the home-port circle is refused', function () {
+    ok(TE.destRefused({ lat: 26.7705, lon: -80.0502 }, HOMEP, TM.distNm));
+    ok(!TE.destRefused({ lat: 26.80, lon: -80.05 }, HOMEP, TM.distNm));
+    ok(!TE.destRefused({ lat: 26.7705, lon: -80.0502 }, null, TM.distNm));
+  });
+  check('Change destination: the newest change wins, the tracker or an item', function () {
+    var it = { kind: 'dest', t: 50, lat: 1, lon: 2, label: 'B' };
+    eq(TE.latestDest({ newDest: { name: 'A', lat: 3, lon: 4, t: 40 } }, [it]).name, 'B');
+    eq(TE.latestDest({ newDest: { name: 'A', lat: 3, lon: 4, t: 60 } }, [it]).name, 'A');
+    eq(TE.latestDest({}, []), null);
+  });
+  check('End zone: a changed destination ends within 500 yards of it', function () {
+    var rule = { kind: 'dest', lat: 26.70, lon: -78.98 };
+    ok(TM.inEndZone({ lat: 26.701, lon: -78.98 }, {}, rule));
+    ok(!TM.inEndZone({ lat: 26.72, lon: -78.98 }, {}, rule));
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');
