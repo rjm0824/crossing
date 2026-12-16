@@ -176,7 +176,7 @@
         break;
       case 'started':
         showMap = true;
-        l1 = 'Trip started at ' + tz(held.startedAt) + '. The boat\'s position will appear once it is ' +
+        l1 = (held.leftAt ? 'Left at ' + tz(held.leftAt) : 'Trip started at ' + tz(held.startedAt)) + '. The boat\'s position will appear once it is ' +
           (isTrack ? 'about 500 yards from the dock.' : 'in open water.');
         l2 = isTrack ? 'Back by ' + tz(held.plannedArrival) + '.' : 'Planned arrival about ' + tz(held.plannedArrival) + '.';
         if (s.noPosLate) amber = 'No position received yet, ' + Math.round(s.sinceStartMs / MIN) + ' min after the start.';
@@ -198,7 +198,8 @@
         }
         if (s.motion === 'slow') l2 += ' · Moving slowly';
         l3 = 'Last update ' + ago(s.ageMs);
-        l4 = (s.sogKt != null ? Math.round(s.sogKt) + ' kt · ' : '') + dur(svcNow() - held.startedAt) + ' underway';
+        l4 = (s.sogKt != null ? Math.round(s.sogKt) + ' kt · ' : '') + dur(svcNow() - (held.leftAt || held.startedAt)) + ' underway' +
+          (held.leftAt ? ' (left ' + t(held.leftAt) + ')' : '');
         if (quiet) { amber = 'No update for ' + Math.round(s.ageMs / MIN) + ' min. The boat may be out of signal. This page fills in when it reconnects.'; calm = TripEvents.CALM; }
         if (pause.paused) {
           greyed = true;
@@ -229,7 +230,7 @@
       // After a change of plans the trip may end at the new place or at home: say only the time.
       $('arrWhere').textContent = homeMode || nd ? tz(ended.endedAt) : dest + ' \u00B7 ' + tz(ended.endedAt);
       if (isTrack) set('arrCross', ended.startedAt ? 'Time out about ' + dur(ended.endedAt - (ended.leftAt || ended.startedAt)) : '');
-      else set('arrCross', arrRoute && arrRoute.startedAt ? 'Crossing time about ' + dur(ended.endedAt - arrRoute.startedAt) : '');
+      else set('arrCross', arrRoute && arrRoute.startedAt ? 'Crossing time about ' + dur(ended.endedAt - (ended.leftAt || arrRoute.startedAt)) : '');
     }
 
     // "Plans changed" for 30 minutes after the change, then in the list.
