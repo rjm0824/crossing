@@ -25,6 +25,7 @@
 <section id="ready" hidden>
   <div class="card">
     <h2>Start a trip</h2>
+    <div class="note" id="doorNote" role="note"></div>
     <b id="rRoute"></b>
     <div class="row"><span>Planned arrival</span><b id="rPlanned">–</b></div>
     <div class="row">
@@ -82,12 +83,14 @@
   <div class="status" id="status" role="status" aria-live="polite"></div>
   <button type="button" class="bigbtn go" id="okBtn">Send "All good" to family</button>
   <div class="result" id="okResult" aria-live="polite"></div>
+  <button type="button" class="bigbtn" id="arrBtn">I've arrived</button>
   <div class="card">
     <span>Sharing: <b style="color:var(--go)">on</b> · <span id="every">every 5 min</span></span>
     <span id="odLine"></span>
     <button type="button" class="bigbtn plain odAdd">I'm fine, add 1 hour</button>
     <div class="result odResult" aria-live="polite"></div>
     <span class="small" id="stopsAt"></span>
+    <span class="small" id="doorLive"></span>
     <button type="button" class="bigbtn" id="shareBtn">Send link to family</button>
     <div class="result" id="shareResult" aria-live="polite"></div>
     <textarea id="shareBox" class="linkbox" rows="5" readonly hidden aria-label="Message for family"></textarea>
@@ -124,6 +127,15 @@
   </div>
 </div>
 
+<div class="dialog" id="arrDialog" hidden role="dialog" aria-modal="true" aria-labelledby="arrQ">
+  <div>
+    <b id="arrQ">You're in?</b>
+    <span id="arrText">Your followers will see that you arrived, and sharing stops.</span>
+    <button type="button" class="bigbtn go" id="arrYes">Yes, I'm in</button>
+    <button type="button" class="bigbtn plain" id="arrNo">Not yet</button>
+  </div>
+</div>
+
 <div class="dialog" id="stopDialog" hidden role="dialog" aria-modal="true" aria-labelledby="stopQ">
   <div>
     <b id="stopQ">Stop sharing?</b>
@@ -139,10 +151,11 @@
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
 <script src="js/trip-math.js?v=20261129"></script>
-<script src="js/tracker-api.js?v=20261127"></script>
+<script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=20261216"></script>
-<script src="js/live.js?v=20261130"></script>
+<script src="js/tripmap.js?v=20261216m"></script>
+<script src="js/trip-events.js?v=20261216"></script>
+<script src="js/live.js?v=20261216"></script>
 <script src="js/livemenu.js?v=20261126b"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=20261128a"></script>

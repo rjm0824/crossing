@@ -48,5 +48,17 @@ var Tracker = (function () {
     });
   }
 
-  return { TRACKER: TRACKER, call: call };
+  // Best effort while the page is going to the background (the pause note,
+  // live-family.md review round 2): sent with keepalive so it can leave even
+  // as the page is frozen. No answer is read and nothing is retried.
+  function sendNow(path, body) {
+    try {
+      fetch(TRACKER + path, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body),
+        cache: 'no-store', referrerPolicy: 'no-referrer', keepalive: true
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  return { TRACKER: TRACKER, call: call, sendNow: sendNow };
 })();
