@@ -11,13 +11,42 @@ function tripHeading(a, b) {
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 }
 
+// Chart layers (row 239, crossing note 2): Esri's ocean map has no detail
+// around Abaco past a middle zoom and draws "Map data not yet available".
+// From SAT_ZOOM in, Esri's satellite picture takes over (islands, docks and
+// the boat up close), with place names on top; zoom out and the ocean map
+// comes back. Both are Esri's free tiles: licence check before selling.
+function addChartLayers(map) {
+  var SAT_ZOOM = 11;
+  var esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  var ocean = L.layerGroup([
+    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, attribution: 'Tiles © Esri, GEBCO, NOAA, Garmin' }),
+    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13 })
+  ]);
+  var sat = L.layerGroup([
+    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18 })
+  ]);
+  var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '© OpenSeaMap' });
+  function pick() {
+    var close = map.getZoom() >= SAT_ZOOM;
+    var on = close ? sat : ocean, off = close ? ocean : sat;
+    if (map.hasLayer(off)) map.removeLayer(off);
+    if (!map.hasLayer(on)) { on.addTo(map); on.eachLayer(function (l) { l.bringToBack(); }); }
+    if (!map.hasLayer(seamarks)) seamarks.addTo(map);
+    seamarks.bringToFront();
+  }
+  map.setMaxZoom(18);
+  map.on('zoomend', pick);
+  map.whenReady(pick);
+  return { pick: pick, SAT_ZOOM: SAT_ZOOM };
+}
+
 function makeTripMap(element, opts) {
   'use strict';
   var FOLLOW_MAX_NM = 40;       // recenter zooms in to about 40 nm across
   var map = L.map(element, { zoomControl: true, attributionControl: true });
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 13, attribution: 'Tiles © Esri, GEBCO, NOAA, Garmin' }).addTo(map);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 13 }).addTo(map);
-  L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenSeaMap' }).addTo(map);
+  addChartLayers(map);
 
   var points = opts.points || [];
   var lineSrc = opts.line && opts.line.length ? opts.line : points;
