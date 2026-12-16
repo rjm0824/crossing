@@ -120,12 +120,20 @@
       set('unavail', 'Can\'t reach the tracker right now. Showing what this page had at ' + t(lastGoodAt) + '. Trying again.');
     } else set('unavail', '');
 
+    // The captain's phone said it was going to the background ("#paused"),
+    // newer than any "#back" (piece 1). Only while the trip is underway.
+    var pause = held ? TripEvents.pauseState(items) : { paused: false, at: null };
+    // R2: while paused, the overdue notice is held back for one hour.
+    var odShow = held ? TripEvents.overdueShown(s.overdue, pause, held.overdueAt, svcNow()) : 'none';
+
     // Overdue notice, above whichever state applies.
-    $('odAlert').hidden = !s.overdue;
-    if (s.overdue) {
+    $('odAlert').hidden = odShow !== 'overdue';
+    if (odShow === 'overdue') {
       var last = held && held.last;
-      $('odHead').textContent = (s.nearDest ? 'Last heard close to ' + dest + '. ' : '') +
-        cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.';
+      $('odHead').textContent = pause.paused
+        ? cap + '’s phone stopped sharing at ' + tz(pause.at) + ' and ' + cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.'
+        : (s.nearDest ? 'Last heard close to ' + dest + '. ' : '') +
+          cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.';
       if (last) {
         $('odWhere').textContent = 'Last known position: ' + TripMath.fmtLatLon(last.lat, last.lon) + '.';
         $('odPos').textContent = 'At ' + tz(last.t) + ', ' + ago(svcNow() - last.t) + ', ' +
@@ -136,7 +144,7 @@
       }
     }
 
-    var l1 = '', l2 = '', l3 = '', l4 = '', amber = '';
+    var l1 = '', l2 = '', l3 = '', l4 = '', amber = '', calm = '';
     var showMap = false, greyed = false;
     switch (s.state) {
       case 'badlink':
@@ -158,6 +166,7 @@
         l1 = 'Trip started at ' + tz(held.startedAt) + '. The boat\'s position will appear once it is in open water.';
         l2 = 'Planned arrival about ' + tz(held.plannedArrival) + '.';
         if (s.noPosLate) amber = 'No position received yet, ' + Math.round(s.sinceStartMs / MIN) + ' min after the start.';
+        if (pause.paused) { amber = cap + '’s phone isn’t sharing right now (since ' + t(pause.at) + ').'; calm = TripEvents.CALM; }
         break;
       default: {  // underway or quiet
         showMap = true;
@@ -172,9 +181,21 @@
         if (s.motion === 'slow') l2 += ' · Moving slowly';
         l3 = 'Last update ' + ago(s.ageMs);
         l4 = (s.sogKt != null ? Math.round(s.sogKt) + ' kt · ' : '') + dur(svcNow() - held.startedAt) + ' underway';
-        if (quiet) amber = 'No update for ' + Math.round(s.ageMs / MIN) + ' min. The boat may be out of signal. This page fills in when it reconnects.';
+        if (quiet) { amber = 'No update for ' + Math.round(s.ageMs / MIN) + ' min. The boat may be out of signal. This page fills in when it reconnects.'; calm = TripEvents.CALM; }
+        if (pause.paused) {
+          greyed = true;
+          amber = cap + '’s phone isn’t sharing right now. Last position ' + t(held.last.t) + ' (' + ago(svcNow() - held.last.t) + '). This page fills in when it’s back.';
+          calm = TripEvents.CALM;
+        }
       }
     }
+    // R2: overdue held back while the phone is paused.
+    if (odShow === 'held') {
+      amber = cap + '’s phone stopped sharing at ' + tz(pause.at) + '. Overdue time was ' + tz(held.overdueAt) +
+        '. If there’s still no word by ' + tz(held.overdueAt + 60 * MIN) + ', this page shows an overdue notice.';
+      calm = '';
+    }
+    if (odShow === 'overdue') calm = '';             // never once overdue shows (A1)
     // Arrived (D16): celebrate, and keep the map with the boat parked on the
     // destination's named point if this page saw the route during the trip.
     var arr = s.state === 'arrived';
@@ -192,7 +213,7 @@
     }
 
     $('line1').textContent = l1;
-    set('line2', l2); set('line3', l3); set('line4', l4); set('amber', amber);
+    set('line2', l2); set('line3', l3); set('line4', l4); set('amber', amber); set('calm', calm);
     $('line2').style.opacity = greyed ? '.55' : '';
 
     // Map: boat, trail, route. Removed once the trip has ended.
@@ -236,7 +257,9 @@
     else $('remindResult').textContent = '';
 
     // Check-ins and overdue-time changes, newest first.
-    var rows = held ? items.filter(function (it) { return it.kind === 'checkin' || it.kind === 'overdue' || it.kind === 'waypoint'; })
+    var rows = held ? items.filter(function (it) {
+      return it.kind === 'checkin' || it.kind === 'overdue' || (it.kind === 'waypoint' && !TripEvents.isMachine(it.label));
+    })
       .sort(function (a, b) { return b.t - a.t; }) : [];
     $('listCard').hidden = !rows.length;
     var ul = $('list');
