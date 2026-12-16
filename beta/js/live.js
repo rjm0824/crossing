@@ -272,6 +272,8 @@
     saveTrip();
     store.set('startedHere', true);
     handIn = null; show('contIn', false);
+    // Tell the first device (it asks whether to stop). A hidden note: the family page skips it.
+    Queue.enqueue({ id: QueueRules.eventId(), t: svcNow(), kind: 'waypoint', label: TripEvents.PICKED });
     showLive();
   };
   $('typeCross').onclick = function () { TYPE = 'crossing'; store.set('tripType', TYPE); renderReady(); };
@@ -947,7 +949,7 @@
           : res.error === 'ended' ? 'This trip has ended.' : 'Could not get a code. Try again.');
         show('contNewCode', true); return;
       }
-      trip.handoverShown = true; saveTrip();
+      trip.handoverShown = true; trip.codeAt = svcNow(); trip.pickupSeen = false; saveTrip();
       text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
       showQr(res.data.code);
       text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
@@ -1064,6 +1066,29 @@
       showEnded();
     });
   }, 60e3);
+  // The first device: once a code is out, look every 3 s (for 20 min) for the
+  // other device's "picked up" note, then ask whether to stop here (RJ, Dec 16:
+  // the Stop button in the Continue box was too easy to miss).
+  var lookingPick = false;
+  setInterval(function () {
+    if (lookingPick || handing || !trip || trip.status !== 'underway' || !trip.codeAt || trip.pickupSeen) return;
+    if (document.visibilityState === 'hidden') return;      // looks again as soon as the page is back
+    if (svcNow() - trip.codeAt > 20 * MIN) return;
+    lookingPick = true;
+    Tracker.call('/v1/read', { familyKey: trip.familyKey, after: trip.seenSeq || 0 }).then(function (res) {
+      lookingPick = false;
+      if (!res.ok || !trip || trip.status !== 'underway' || !res.data || !res.data.items) return;
+      var found = false;
+      res.data.items.forEach(function (it) {
+        if (it.seq > (trip.seenSeq || 0)) trip.seenSeq = it.seq;
+        if (it.kind === 'waypoint' && it.label === TripEvents.PICKED && it.t >= trip.codeAt - 2 * MIN) found = true;
+      });
+      if (found) { trip.pickupSeen = true; show('tookDialog', true); $('tookStop').focus(); }
+      saveTrip();
+    });
+  }, 3e3);       // RJ, Dec 16: near-immediate. Stops once picked up or after 20 min.
+  $('tookStop').onclick = function () { show('tookDialog', false); $('contHand').click(); };
+  $('tookKeep').onclick = function () { show('tookDialog', false); };
   $('stopNo').onclick = function () { show('stopDialog', false); };
   $('stopYes').onclick = function () { show('stopDialog', false); endTrip('stopped'); };
 
