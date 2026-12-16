@@ -193,3 +193,4 @@ header{flex-wrap:wrap}
 #contQr { width: 200px; margin: 4px auto 0; }
 #contQr svg { width: 100%; height: auto; display: block; }
 #contQrNote { text-align: center; margin-bottom: 8px; }
+#contWatch { text-align: center; margin: 4px 0 8px; }
