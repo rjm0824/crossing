@@ -32,6 +32,26 @@
     { id: 'menu', label: 'Menu', ic: '☰', href: 'menu.html' + q }
   ];
 
+  // Keep the bar on the bottom of what's actually on screen. iPhone Safari's
+  // toolbar sliding in or out moves the visible area, and a fixed bar can lag
+  // behind it mid-scroll; this nudges it back on every change (one frame).
+  (function () {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    var queued = false, root = document.documentElement;
+    function sync() {
+      queued = false;
+      var shift = Math.round(vv.offsetTop + vv.height - window.innerHeight);
+      if (shift > 0 || vv.scale > 1.01) shift = 0;      // pinch-zoomed: leave it alone
+      root.style.setProperty('--vv-shift', shift + 'px');
+    }
+    function later() { if (!queued) { queued = true; requestAnimationFrame(sync); } }
+    vv.addEventListener('resize', later);
+    vv.addEventListener('scroll', later);
+    window.addEventListener('scroll', later, { passive: true });
+    sync();
+  })();
+
   var nav = document.createElement('nav');
   nav.className = 'tabbar';
   nav.setAttribute('aria-label', 'App sections');

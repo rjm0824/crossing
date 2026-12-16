@@ -101,7 +101,8 @@
   // ---------- screens ----------
   function previewBanner() {
     var bar = h('div', { class: 'preview', text: 'BETA · trying new features, not the crossing copy' });
-    if (location.pathname.indexOf('/beta/') !== -1) bar.style.display = 'block';
+    // Inside a panel over Live the Live page already shows the bar.
+    if (location.pathname.indexOf('/beta/') !== -1 && window.self === window.top) bar.style.display = 'block';
     return bar;
   }
   function planningAid() {
@@ -113,7 +114,7 @@
     return h('div', { class: 'welcome' }, [h('div', { class: 'ob-in' }, [
       h('div', { class: 'top' }, [
         h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu' }),
-        h('span', { class: 'appname', text: '[App name]' }),
+        h('span', { class: 'appname', text: 'Crossing' }),     // working name until the real one is picked
         h('h1', { text: 'Know when to go.' }),
         h('p', { class: 'lede', text: 'Seas, wind and tides along your whole route, checked against your limits. And the people who worry about you can watch you cross, live, from one link.' })
       ]),
