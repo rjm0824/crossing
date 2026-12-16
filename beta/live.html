@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=whole1">
+<link rel="stylesheet" href="css/app.css?v=code1">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -41,6 +41,15 @@
   <div class="card" id="handedNote" hidden role="status">
     <b>✓ This iPhone stopped tracking.</b>
     <span id="handedText">Your trip keeps going on your other device, with the same family link. Nothing was sent to your followers.</span>
+  </div>
+  <div class="card" id="pickCard">
+    <button type="button" class="bigbtn plain" id="pickBtn">Pick up a trip from my other device</button>
+    <div id="pickBox" hidden>
+      <span class="small">On the device that is tracking, tap <b>Continue on another device</b> to see a 6-digit code.</span>
+      <input type="text" id="pickCode" class="linkbox codein" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code">
+      <button type="button" class="bigbtn go" id="pickGo">Pick up the trip</button>
+      <div class="result" id="pickResult" aria-live="polite"></div>
+    </div>
   </div>
   <div class="card" id="contIn" hidden>
     <h2>Continue a trip</h2>
@@ -166,12 +175,12 @@
     <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Family link">
     <button type="button" class="bigbtn plain" id="contBtn">Continue on another device</button>
     <div id="contBox" hidden>
-      <span class="small"><b>For your own phone or iPad only.</b> This link picks up this same trip and family link on another device (or from your Home Screen icon). Anyone with it can stop your trip, so never send it to family.</span>
-      <button type="button" class="bigbtn plain" id="contYes">Yes, this is for my device: show the link</button>
-      <div id="contLinkBox" hidden>
-        <p class="step"><b>Step 1.</b> Copy the link and open it on your other device. Tap "Continue this trip here" there.</p>
-        <input type="text" id="contLink" class="linkbox" readonly aria-label="Continue link">
-        <button type="button" class="bigbtn plain" id="contCopy">Copy the link</button>
+      <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same family link, to your other device. Don't give it to family: it hands over control of the trip.</span>
+      <div id="contLinkBox">
+        <p class="step"><b>Step 1.</b> On your other device, open Crossing, go to Live, tap <b>Pick up a trip from my other device</b> and type this code:</p>
+        <div class="hcode" id="contCode" aria-live="polite">…</div>
+        <div class="small" id="contCodeNote"></div>
+        <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
         <p class="step"><b>Step 2.</b> Once the other device shows the trip, stop this one so only one device shares. Your followers won't notice.</p>
         <button type="button" class="bigbtn" id="contHand">Stop tracking on this device (the trip keeps going)</button>
         <div class="result" id="contResult" aria-live="polite"></div>
@@ -254,12 +263,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
-<script src="js/trip-math.js?v=whole1"></script>
+<script src="js/trip-math.js?v=code1"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
 <script src="js/tripmap.js?v=p62"></script>
-<script src="js/trip-events.js?v=whole2"></script>
-<script src="js/live.js?v=whole2"></script>
+<script src="js/trip-events.js?v=code1"></script>
+<script src="js/live.js?v=code2"></script>
 <script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=p62"></script>

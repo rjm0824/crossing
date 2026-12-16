@@ -967,3 +967,35 @@ adds six columns with defaults, so the published program and every client
     the deploy command already applies new migrations first. Nothing for RJ
     to run by hand, unless the publish fails (README: paste the migration
     into the database console, then retry).
+
+## R2 change (Dec 16, 2026): hand-over by 6-digit code
+
+RJ's decision (Dec 16, 2:44 AM): moving a running trip to the captain's other
+device uses a short code typed on that device, not a link. A link carries the
+trip key and can leak through history, iCloud tabs, the clipboard or a text
+thread; a code can't be forwarded by accident and dies in 10 minutes.
+Merging this pull request lifts the crossing freeze on the tracker service for
+this change only. Database: `migrations/0003_handover_codes.sql` adds two
+new tables; nothing existing changes.
+
+*   **`POST /v1/handover-code`** `{ tripKey, payload }`: the trip must be
+    underway (else 409 `ended`). `payload` is the first device's hand-over
+    details as text, up to 2,000 characters (trip and family keys, times,
+    start point, names; never the home port). Answers `{ code, expiresAt }`:
+    6 random digits, good once, for 10 minutes. One code per trip: a new one
+    replaces the old.
+*   **`POST /v1/pickup`** `{ code }` (spaces allowed): answers `{ payload }`
+    and deletes the code. Unknown, used or expired: 404 `code`. Trip ended:
+    409 `ended`. Ten wrong codes from one network address in a 10-minute
+    window: 429 `slow` until the next window.
+*   **Guessing:** 1,000,000 codes, few alive at once, 10 tries per address per
+    10 minutes.
+*   **What is stored:** the payload, which includes the trip key, sits in the
+    database for at most 10 minutes (deleted on use, on a new code, at expiry
+    by the next request or the daily clean-up). Wrong tries keep only a
+    scrambled network address and a count for about 20 minutes.
+*   **Client:** "Continue on another device" shows the code (step 1) and "Stop
+    tracking on this device" (step 2). The other device taps "Pick up a trip
+    from my other device" on Live and types it. The old `#cont=` link is now
+    only used inside the app (to open the right direction's page).
+*   **Cost:** $0. A handful of extra rows per hand-over on the free tier.

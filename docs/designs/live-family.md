@@ -32,6 +32,9 @@ described below (D1, "The Abaco house and the Palm Beach dock do not show").
     should home and dock be hidden by default?
 *   `privacy.html` beta lines updated in the same pull request.
 
+Later the same night (2:44 AM), RJ chose a **6-digit code** over the hand-over
+link: see `tracker-service.md`, R2.
+
 ## Revision 4 (Dec 15, 2026): Friends Launch Order
 
 Revision 3 stays the design. This revision changes the **order** of its
