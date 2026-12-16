@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=p59">
+<link rel="stylesheet" href="css/app.css?v=p62">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -38,6 +38,10 @@
 
 <!-- Ready screen: no trip in progress -->
 <section id="ready" hidden>
+  <div class="card" id="handedNote" hidden role="status">
+    <b>✓ This iPhone stopped tracking.</b>
+    <span id="handedText">Your trip keeps going on your other device, with the same family link. Nothing was sent to your followers.</span>
+  </div>
   <div class="card" id="contIn" hidden>
     <h2>Continue a trip</h2>
     <span id="contInText"></span>
@@ -250,12 +254,12 @@
 <script src="js/trip-math.js?v=20261216j"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=p59"></script>
-<script src="js/trip-events.js?v=p59"></script>
-<script src="js/live.js?v=p59"></script>
-<script src="js/livemenu.js?v=p59"></script>
+<script src="js/tripmap.js?v=p62"></script>
+<script src="js/trip-events.js?v=p62b"></script>
+<script src="js/live.js?v=p62c"></script>
+<script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
-<script src="js/frame.js?v=p59"></script>
+<script src="js/frame.js?v=p62"></script>
 <script src="js/offline.js?v=20261126a"></script>
 </body>
 </html>

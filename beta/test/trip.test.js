@@ -584,6 +584,8 @@
     ok(h.indexOf('#cont=') === 0, 'after #');
     ok(h.indexOf('lat') === -1, 'no position in the link');
     var back = TE.readHandover(h);
+    eq(back.practice, false, 'a real trip stays real');
+    eq(TE.readHandover(TE.handoverHash(Object.assign({}, tr, { practice: true }))).practice, true, 'practice stays practice');
     eq(back.tripKey, K1); eq(back.familyKey, K2); eq(back.type, 'track'); eq(back.leftAt, 5); eq(back.captain, 'Nick'); eq(back.gateOpened, true);
   });
   check('Continue: a broken or foreign link is ignored', function () {
@@ -595,6 +597,14 @@
     eq(TE.replacedBy({ replacedBy: K2 }, []), K2);
     eq(TE.replacedBy({}, [{ kind: 'replaced', t: 1, value: K1 }, { kind: 'replaced', t: 2, value: K2 }]), K2);
     eq(TE.replacedBy({ replacedBy: 'bad' }, []), null);
+  });
+
+  // ---- Sending more often (RJ, Dec 16) ----
+  check('Positions: every minute while moving, every 5 minutes when stopped', function () {
+    eq(TE.recordEveryMs(24), 60e3);
+    eq(TE.recordEveryMs(2), 60e3);
+    eq(TE.recordEveryMs(1.5), 300e3, 'drifting on a spot');
+    eq(TE.recordEveryMs(null), 300e3, 'no speed yet');
   });
 
   // ---- Run ----

@@ -1,5 +1,5 @@
 // ---------- Live page: Ready, Live and Ended screens ----------
-// Reads GPS on the tracking device, records one position every 5 minutes once
+// Reads GPS on the tracking device, records one position a minute (5 when stopped) once
 // the start gate allows, saves it to the send queue and sends it. Planning aid,
 // not for navigation: it says where the boat is and when it may arrive.
 (function () {
@@ -251,6 +251,7 @@
   // ---- Continue a trip here (piece 2) ----
   $('contInNo').onclick = function () { handIn = null; show('contIn', false); };
   $('contInYes').onclick = function () {
+    show('handedNote', false);
     if (!handIn) return;
     var h = homePort(), c = handIn;
     var rule = c.type === 'track' ? (h ? { kind: 'home', lat: h.lat, lon: h.lon } : null) : TripMath.endRule(RULES, h);
@@ -260,7 +261,7 @@
     trip = {
       tripKey: c.tripKey, familyKey: c.familyKey, dir: DIR, startedAt: c.startedAt, clockOffsetMs: 0,
       plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: null, gateOpened: c.gateOpened,
-      status: 'underway', endedAt: null, endedHow: null, practice: false, overdueTest: false, lastRecordT: 0,
+      status: 'underway', endedAt: null, endedHow: null, practice: !!c.practice, overdueTest: false, lastRecordT: 0,
       endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true
     };
     saveTrip();
@@ -313,6 +314,7 @@
   }
 
   $('startBtn').onclick = function () {
+    show('handedNote', false);
     if (startBusy) return;
     var inviteTyped = ($('invite').value || '').trim();
     var invite = !$('inviteBox').hidden ? inviteTyped : store.get('invite');
@@ -527,13 +529,14 @@
     render();
   }
 
-  // One recorded position every 5 minutes (5 seconds in practice), if the gate allows.
+  // One recorded position a minute while moving, every 5 minutes when stopped
+  // (5 seconds in practice), if the gate allows.
   function maybeRecord(r) {
     if (!gateOpenNow || trip.status !== 'underway') return;
     // Never record inside the 500 yards round a home port (privacy page: followers
     // see the boat "to within about 500 yards" of where it is kept).
     if (trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
-    var every = trip.practice ? PRACTICE_RECORD_MS : RECORD_MS;
+    var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(TripMath.avgSpeed(readings, r.t));
     var now = svcNow();
     if (now - (trip.lastRecordT || 0) < every) return;
     trip.lastRecordT = now;
@@ -579,7 +582,7 @@
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
       (trip.practice ? ' · practice run, the boat is made up' : ''));
-    text('every', trip.practice ? 'every 5 seconds (practice)' : 'every 5 min');
+    text('every', trip.practice ? 'every 5 seconds (practice)' : 'every minute while moving');
     text('doorLive', DOOR === 'home' ? 'Tracking from your Home Screen icon: come back to the trip through the same icon.'
       : 'Tracking in Safari: come back to the trip through this Safari tab, not the Home Screen icon.');
     sendBack();
@@ -937,7 +940,11 @@
     if (map) map.clearBoat();
     show('contBox', false); show('contBtn', true);
     showReady();
-    setResult($('startResult'), '\u2713 This device stopped tracking. The trip keeps going on your other device.', 'good');
+    // Say so at the top, where it's seen (RJ, Dec 16: the old line was below the fold).
+    var dev = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device';
+    $('handedNote').querySelector('b').textContent = '\u2713 This ' + dev + ' stopped tracking.';
+    show('handedNote', true);
+    window.scrollTo(0, 0);
   };
 
   $('stopBtn').onclick = function () { show('stopDialog', true); $('stopNo').focus(); };

@@ -160,6 +160,7 @@ var TripEvents = (function () {
     var o = { k: trip.tripKey, f: trip.familyKey, d: trip.dir, s: trip.startedAt, p: trip.plannedArrival, o: trip.overdueAt,
       y: trip.type === 'track' ? 't' : 'c', h: trip.hideStart === false ? 0 : 1, g: trip.gateOpened ? 1 : 0 };
     if (trip.leftAt) o.l = trip.leftAt;
+    if (trip.practice) o.x = 1;          // a practice run stays a practice run (RJ's test, Dec 16)
     if (trip.boat) o.b = trip.boat;
     if (trip.captain) o.n = trip.captain;
     return '#cont=' + encodeURIComponent(JSON.stringify(o));
@@ -173,7 +174,7 @@ var TripEvents = (function () {
     return {
       tripKey: o.k, familyKey: o.f, dir: o.d === 'home' ? 'home' : 'over', startedAt: o.s, plannedArrival: o.p, overdueAt: o.o,
       type: o.y === 't' ? 'track' : 'crossing', hideStart: o.h !== 0, gateOpened: o.g === 1,
-      leftAt: isNum(o.l) ? o.l : null, boat: typeof o.b === 'string' ? o.b.slice(0, 40) : '', captain: typeof o.n === 'string' ? o.n.slice(0, 30) : ''
+      leftAt: isNum(o.l) ? o.l : null, practice: o.x === 1, boat: typeof o.b === 'string' ? o.b.slice(0, 40) : '', captain: typeof o.n === 'string' ? o.n.slice(0, 30) : ''
     };
   }
   // A replaced link (R3): the new trip's family key, from the tracker's
@@ -185,12 +186,20 @@ var TripEvents = (function () {
     return best ? best.value : null;
   }
 
+  // How often a position is sent (RJ, Dec 16, option 1): every minute while
+  // moving (2 kt or more), every 5 minutes when stopped or drifting, so a
+  // boat sitting on a fishing spot doesn't send for nothing.
+  var MOVING_KT = 2;
+  function recordEveryMs(speedKt) {
+    return isNum(speedKt) && speedKt >= MOVING_KT ? 60e3 : 5 * 60e3;
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
+    names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
