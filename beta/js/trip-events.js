@@ -77,6 +77,28 @@ var TripEvents = (function () {
     return Math.ceil((nowMs + (hours || 4) * HOUR) / half) * half;
   }
 
+  // Change destination (L15, R7). Where the trip ends afterwards: the home
+  // port if it is within 15 nm of the new place (as today's rule), else the
+  // 500 yards round the new place. A pick inside the home-port circle is
+  // refused: the dock stays private.
+  var HOME_PORT_NM = 15;
+  function destRule(dest, home, distNm) {
+    if (home && distNm(home, dest) <= HOME_PORT_NM) return { kind: 'home', lat: home.lat, lon: home.lon };
+    return { kind: 'dest', lat: dest.lat, lon: dest.lon };
+  }
+  function destRefused(dest, home, distNm) { return !!home && distNm(home, dest) <= GATE_NM; }
+  // The newest destination change: the tracker's answer (newDest), else the
+  // newest "dest" item this page has seen.
+  function latestDest(read, items) {
+    var best = read && read.newDest && isNum(read.newDest.lat) ? read.newDest : null;
+    (items || []).forEach(function (it) {
+      if (it && it.kind === 'dest' && isNum(it.lat) && isNum(it.lon) && (!best || it.t > (best.t || 0))) {
+        best = { name: it.label, lat: it.lat, lon: it.lon, t: it.t };
+      }
+    });
+    return best;
+  }
+
   // The captain's own boat name and first name (friends launch): from the
   // saved setup (Menu → Setup or My Boat), never RJ's. Browser only.
   function names() {
@@ -101,6 +123,7 @@ var TripEvents = (function () {
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
     names: names, saveCaptain: saveCaptain,
+    destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
     isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,
     arriveCheck: arriveCheck, door: door, doorText: doorText

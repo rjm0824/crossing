@@ -148,7 +148,8 @@ var TripMath = (function () {
   // One reading inside the ending zone for this trip. With a home port only
   // the 500 yards round it count (not the route's end, nor "past it").
   function inEndZone(reading, rules, rule) {
-    if (rule && rule.kind === 'home') return distNm(reading, rule) <= GATE_NM;
+    // 'dest': a destination changed underway (piece 6b): the 500 yards round it.
+    if (rule && (rule.kind === 'home' || rule.kind === 'dest')) return distNm(reading, rule) <= GATE_NM;
     return inArrivalZone(reading, rules);
   }
 
