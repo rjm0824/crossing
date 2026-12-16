@@ -7,6 +7,7 @@
 var TripEvents = (function () {
   'use strict';
   var PAUSED = '#paused', BACK = '#back';
+  var PICKED = '#pickedup';      // the other device picked up this trip (RJ, Dec 16); hidden from family
   // Just tracking (piece 6): "Hide my trail" travels as a machine note too,
   // so the family page shows only the current position (R4). Display only.
   var HIDE_TRAIL = '#hidetrail';
@@ -202,7 +203,7 @@ var TripEvents = (function () {
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
-    PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
+    PAUSED: PAUSED, BACK: BACK, PICKED: PICKED, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
     names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
