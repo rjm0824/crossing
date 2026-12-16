@@ -27,12 +27,12 @@
   function familyText() {
     var boat = trip.practice ? 'Practice run' : (trip.boat || 'the boat');
     if (trip.type === 'track') {
-      return 'Out on ' + boat + ' from ' + tz(trip.startedAt) + ', back by ' + tz(trip.plannedArrival) + '. ' +
+      return 'Out on ' + boat + ' from ' + tz(trip.leftAt || trip.startedAt) + ', back by ' + tz(trip.plannedArrival) + '. ' +
         'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
         'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
     }
     return (HOME ? 'Heading home! ' : 'Heading to Abaco! ') +
-      'Leaving ' + WP[0].name + ' on ' + boat + ' at ' + tz(trip.startedAt) +
+      (trip.leftAt ? 'Left ' : 'Leaving ') + WP[0].name + ' on ' + boat + ' at ' + tz(trip.leftAt || trip.startedAt) +
       ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +
       'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
       'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';

@@ -536,6 +536,20 @@
     ok(!TM.inEndZone({ lat: 26.72, lon: -78.98 }, {}, rule));
   });
 
+  // ---- Left at (piece 5) ----
+  check('Left at: now is sent as nothing; steps go back 15 minutes at a time', function () {
+    var at = Date.UTC(2026, 11, 19, 15, 7, 0);
+    eq(TE.leftAtFor(at, 0), null);
+    eq(TE.leftAtFor(at, -1), Date.UTC(2026, 11, 19, 14, 45, 0));
+    eq(TE.leftAtFor(at, -2), Date.UTC(2026, 11, 19, 14, 30, 0));
+  });
+  check('Left at: never more than 12 hours ago', function () {
+    var at = Date.UTC(2026, 11, 19, 15, 7, 0);
+    var min = TE.minLeftSteps(at);
+    ok(TE.leftAtFor(at, min) >= at - 12 * 3600e3, 'oldest allowed');
+    eq(TE.leftAtFor(at, min - 1), null);
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

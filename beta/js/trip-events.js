@@ -117,12 +117,27 @@ var TripEvents = (function () {
     } catch (e) { return false; }
   }
 
+  // "Left at" (L12, note 5): when the boat really left, in 15-minute steps
+  // back from now (0 = now, sent as nothing), never more than 12 hours ago.
+  var Q15 = 15 * 60e3;
+  function leftAtFor(nowMs, steps) {
+    if (!steps || steps >= 0) return null;
+    var v = Math.floor(nowMs / Q15) * Q15 + steps * Q15;
+    if (v >= nowMs) v -= Q15;
+    return v < nowMs - 12 * HOUR ? null : v;
+  }
+  function minLeftSteps(nowMs) {
+    var s = -1;
+    while (leftAtFor(nowMs, s - 1) !== null) s--;
+    return s;
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain,
+    names: names, saveCaptain: saveCaptain, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
     isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,
