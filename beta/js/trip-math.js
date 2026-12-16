@@ -110,15 +110,20 @@ var TripMath = (function () {
     return side === 'west' ? pos.lon < lon : pos.lon > lon;
   }
 
-  // Start gate (D1). True only when this reading may be recorded and shared.
-  // trip: { status, hideStart, startPoint }. rules.gate: { side, lon }.
-  function mayShare(reading, trip, rules) {
+  // Start gate. True only when this reading may be recorded and shared.
+  // RJ, Dec 16 2026: followers see the whole trip, dock to dock. Only with
+  // "Hide my home" on is anything held back: readings within the arrival
+  // circle (radiusNm, default 500 yards) of where the trip started. The old
+  // Green Turtle line is gone.
+  // trip: { status, hideStart, startPoint, gateOpened }.
+  function mayShare(reading, trip, rules, radiusNm) {
     if (!trip || trip.status !== 'underway') return false;
     if (!isGood(reading)) return false;
-    if (trip.hideStart === false) return true;
-    if (!trip.startPoint) return false;
-    if (distNm(reading, trip.startPoint) <= GATE_NM) return false;
-    return pastLine(reading, rules.gate.side, rules.gate.lon);
+    if (trip.hideStart !== true) return true;
+    // Picked up on another device with no start point carried: follow what
+    // the first device knew.
+    if (!trip.startPoint) return !!trip.gateOpened;
+    return distNm(reading, trip.startPoint) > (isNum(radiusNm) ? radiusNm : GATE_NM);
   }
 
   // Direction guard: is this reading nearer the route's first point than its last?
