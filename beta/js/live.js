@@ -83,6 +83,9 @@
   // A "Continue on another device" link (piece 2): read it, then take it out
   // of the address bar so it isn't left in the history.
   var handIn = TripEvents.readHandover(location.hash);
+  // Opened from the QR code: #pick=123456 (only the code).
+  var pickFromQr = (/[#&]pick=([0-9]{6})/.exec(location.hash) || [])[1] || null;
+  if (pickFromQr && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
   if (handIn && handIn.dir !== DIR && !(trip && trip.status === 'underway')) {
     location.replace(linkWith(handIn.dir) + location.hash); return;
   }
@@ -154,6 +157,9 @@
     if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
       ' on this device. Same trip, same family link. Your followers won\'t notice a thing.');
     show('practiceTag', PRACTICE_URL);
+    var go = false;
+    try { go = sessionStorage.getItem('cx:beta:pickGo') === '1'; sessionStorage.removeItem('cx:beta:pickGo'); } catch (e) {}
+    if (go && handIn) setTimeout(function () { $('contInYes').click(); }, 0);   // the code was already typed
     $('hideStart').checked = false;         // off by default (RJ, Dec 16); not remembered between trips
     odSteps = 0; laSteps = 0;
     renderReady();
@@ -926,24 +932,75 @@
   };
 
   // ---- Continue on another device (piece 2): shown only behind a yes ----
-  $('contBtn').onclick = function () {
-    show('contBox', true); show('contBtn', false);
-    // Link already shown once on this trip: go straight to the two steps.
-    if (trip && trip.handoverShown) { $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip); show('contLinkBox', true); show('contYes', false); }
-    else { show('contLinkBox', false); show('contYes', true); }
+  // Hand-over by 6-digit code (RJ, Dec 16): good once, for 10 minutes. The
+  // tracker keeps the hand-over details until the code is used or expires.
+  var codeTimer = null;
+  function getCode() {
+    clearTimeout(codeTimer);
+    text('contCode', '…'); text('contCodeNote', 'Getting a code…'); show('contNewCode', false);
+    var payload = decodeURIComponent(TripEvents.handoverHash(trip).slice(6));
+    Tracker.call('/v1/handover-code', { tripKey: trip.tripKey, payload: payload }).then(function (res) {
+      if (!trip || trip.status !== 'underway') return;
+      if (!res.ok) {
+        text('contCode', '– – –'); showQr(null);
+        text('contCodeNote', res.error === 'network' ? 'No signal: could not get a code. Try again when you have signal.'
+          : res.error === 'ended' ? 'This trip has ended.' : 'Could not get a code. Try again.');
+        show('contNewCode', true); return;
+      }
+      trip.handoverShown = true; saveTrip();
+      text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
+      showQr(res.data.code);
+      text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
+      show('contNewCode', true);
+      codeTimer = setTimeout(function () { text('contCode', '– – –'); showQr(null); text('contCodeNote', 'That code has expired.'); }, Math.max(0, res.data.expiresAt - svcNow()));
+    });
+  }
+  // QR code (RJ, Dec 16): the same 6 digits as a link for the other device's
+  // camera. It carries only the code, never the trip keys.
+  function showQr(code) {
+    var box = $('contQr');
+    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); show('contQrNote', false); return; }
+    var url = location.origin + location.pathname + '#pick=' + code;
+    var q = qrcode(0, 'M'); q.addData(url); q.make();
+    box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+    show('contQr', true); show('contQrNote', true);
+  }
+  $('contBtn').onclick = function () { show('contBox', true); show('contBtn', false); getCode(); };
+  $('contNewCode').onclick = getCode;
+
+  // The other device: type the code, then pick up the trip.
+  $('pickBtn').onclick = function () { show('pickBox', true); show('pickBtn', false); $('pickCode').focus(); };
+  var picking = false;
+  $('pickGo').onclick = function () {
+    if (picking) return;
+    var code = $('pickCode').value.replace(/\s+/g, '');
+    if (!/^[0-9]{6}$/.test(code)) { setResult($('pickResult'), 'Type the 6 digits shown on your other device.', 'bad'); return; }
+    picking = true; setResult($('pickResult'), 'Checking the code…', 'wait');
+    Tracker.call('/v1/pickup', { code: code }).then(function (res) {
+      picking = false;
+      if (!res.ok) {
+        setResult($('pickResult'), res.error === 'code' ? 'That code didn\'t work. Check the 6 digits, or get a new code (they last 10 minutes).'
+          : res.error === 'slow' ? 'Too many tries. Wait 10 minutes, then try again.'
+          : res.error === 'ended' ? 'That trip has already ended.'
+          : res.error === 'network' ? 'No signal. Try again when you have signal.' : 'Something went wrong. Try again.', 'bad');
+        return;
+      }
+      var hash = '#cont=' + encodeURIComponent(res.data.payload);
+      var c = TripEvents.readHandover(hash);
+      if (!c) { setResult($('pickResult'), 'Something went wrong. Get a new code and try again.', 'bad'); return; }
+      if (c.dir !== DIR) {                       // the other direction's page: go there and carry on
+        try { sessionStorage.setItem('cx:beta:pickGo', '1'); } catch (e) {}
+        location.href = linkWith(c.dir) + hash; return;
+      }
+      setResult($('pickResult'), '');
+      handIn = c; showReady(); $('contInYes').click();
+    });
   };
-  $('contYes').onclick = function () {
-    $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip);
-    show('contLinkBox', true); show('contYes', false);
-    // From now on this trip may run on two devices (Stop sharing warns about it).
-    trip.handoverShown = true; saveTrip();
-  };
-  $('contCopy').onclick = function () {
-    var v = $('contLink').value;
-    var shown = function () { $('contLink').select(); setResult($('contResult'), 'Press and hold the link to copy it.', 'wait'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function () { setResult($('contResult'), 'Link copied', 'good'); }, shown);
-    else shown();
-  };
+  if (pickFromQr) setTimeout(function () {
+    if (trip && trip.status === 'underway') return;       // a trip already runs here
+    show('pickBox', true); show('pickBtn', false); $('pickCode').value = pickFromQr.slice(0, 3) + ' ' + pickFromQr.slice(3);
+    $('pickGo').click();
+  }, 0);
   // Stop tracking here (RJ, Dec 16: it refused while anything was queued, and
   // a moving boat always has something queued). Stop GPS first so nothing new
   // is added, give saved updates up to 20 s to go, then stop either way: the

@@ -187,3 +187,9 @@ header{flex-wrap:wrap}
 
 /* Continue on another device: the two steps (RJ, Dec 16) */
 #contLinkBox .step { margin: 14px 0 6px; line-height: 1.4; }
+#contCode { font-size: 2.6rem; font-weight: 800; letter-spacing: .12em; text-align: center; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+#contCodeNote { text-align: center; margin-bottom: 8px; }
+.codein { font-size: 1.6rem; text-align: center; letter-spacing: .15em; }
+#contQr { width: 200px; margin: 4px auto 0; }
+#contQr svg { width: 100%; height: auto; display: block; }
+#contQrNote { text-align: center; margin-bottom: 8px; }
