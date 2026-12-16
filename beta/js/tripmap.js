@@ -165,6 +165,11 @@ function makeTripMap(element, opts) {
   }
 
   fitRoute();
+  // No route (Just tracking): start on the given point, or the boat's area.
+  if (!route.getLatLngs().length) {
+    var c = opts.center && typeof opts.center.lat === 'number' ? opts.center : null;
+    map.setView(c ? [c.lat, c.lon] : [26.75, -79.2], c ? 12 : 7);
+  }
   showFollow();
   return {
     map: map, setBoat: setBoat, setTrail: setTrail, clearBoat: clearBoat,

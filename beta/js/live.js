@@ -33,6 +33,12 @@
     dest: DEST, cruiseKt: CRUISE_KT
   };
   var GATE_TEXT = 'Waiting until you\'re ' + DIRS[DIR].gatePlace + ' to share your position.';
+  var TRACK_GATE_TEXT = 'Waiting until you\'re about 500 yards from your home port to share your position.';
+  // Trip type (piece 6): a crossing on the route, or Just tracking (fishing,
+  // short runs: no route, a "Back by" time, ends at the home port).
+  var TYPE = store.get('tripType') === 'track' ? 'track' : 'crossing';
+  var bbSteps = 0;
+  function gateText() { return trip && trip.type === 'track' ? TRACK_GATE_TEXT : GATE_TEXT; }
 
   var PRACTICE_URL = params.get('practice') === '1';
   var OVERDUE_TEST = params.get('overdue') === '1';
@@ -74,7 +80,13 @@
 
   var map = null;
   function ensureMap() {
-    if (!map) map = makeTripMap($('map'), { line: TRACK, points: RULES.points });
+    var want = trip && trip.type === 'track' ? 'track' : 'crossing';
+    if (map && map.kind !== want) { map.map.remove(); map = null; }
+    if (!map) {
+      map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule })
+        : makeTripMap($('map'), { line: TRACK, points: RULES.points });
+      map.kind = want;
+    }
     setTimeout(function () { map.invalidate(); }, 50);
   }
 
@@ -85,6 +97,7 @@
   var startBusy = false;
   function plannedNow() {
     if (PRACTICE_URL && OVERDUE_TEST) return Math.ceil((Date.now() + 2 * MIN) / 1000) * 1000;
+    if (TYPE === 'track') return Math.max(TripEvents.backByDefault(Date.now(), 0.5), TripEvents.backByDefault(Date.now()) + bbSteps * 30 * MIN);
     var hours = TripMath.lineLength(RULES.points) / CRUISE_KT;
     return Math.ceil((Date.now() + hours * HOUR) / MIN) * MIN;
   }
@@ -93,13 +106,22 @@
     return Math.max(planned, planned + 80 * MIN + odSteps * 30 * MIN);
   }
   function renderReady() {
-    text('rRoute', RULES.name);
+    var tr = TYPE === 'track';
+    $('typeCross').setAttribute('aria-checked', String(!tr));
+    $('typeTrack').setAttribute('aria-checked', String(tr));
+    show('plannedRow', !tr); show('backByRow', tr); show('hideTrailBox', tr);
+    text('rRoute', tr ? 'Fishing or a short run: no route. Followers see the boat, time out and when you\'ll be back.' : RULES.name);
+    text('typeHelp', tr ? 'Ends by itself when you\'re back within about 500 yards of your home port.' + (homePort() ? '' : ' Set your home port first (below).')
+      : 'A run on your route, with an arrival estimate.');
     var p = plannedNow(), o = overdueFor(p);
     text('rPlanned', 'about ' + tz(p));
+    text('rBackBy', t(p));
+    $('bbMinus').disabled = p - 30 * MIN < TripEvents.backByDefault(Date.now(), 0.5);
     text('rOverdue', t(o));
     $('odMinus').disabled = o - 30 * MIN < p;
+    var hidePlace = tr ? 'about 500 yards from your home port' : DIRS[DIR].gatePlace;
     text('hideHelp', $('hideStart').checked
-      ? 'On: your position is hidden until you are ' + DIRS[DIR].gatePlace + '. Off: shared from the dock, for test runs away from home.'
+      ? 'On: your position is hidden until you are ' + hidePlace + '. Off: shared from the dock, for test runs away from home.'
       : 'Off: your position is shared from the dock. For test runs away from home only.');
     renderHome();
     renderDoor();
@@ -126,7 +148,13 @@
   function homePort() { var h = store.get('homeport'); return h && typeof h.lat === 'number' && typeof h.lon === 'number' ? h : null; }
   function renderHome() {
     var h = homePort(), rule = TripMath.endRule(RULES, h);
-    text('hpState', !h ? 'not set' : rule.kind === 'home' ? 'set' : 'set, not used for this route');
+    text('hpState', !h ? 'not set' : TYPE === 'track' || rule.kind === 'home' ? 'set' : 'set, not used for this route');
+    if (TYPE === 'track') {
+      text('hpHelp', !h ? 'Needed for Just tracking: it is where the trip ends. Easiest: tap "Use my location" while you are at the dock.'
+        : 'The trip ends within about 500 yards of your home port. It stays on this device: never sent and never in a link.');
+      text('hpBtn', h ? 'Change home port on the map' : 'Set home port on the map');
+      return;
+    }
     text('hpHelp', !h ? 'Optional. Set where the boat is kept, and the trip keeps sharing past ' + DEST + ' until you are nearly home.'
       : rule.kind === 'home' ? 'This trip keeps sharing past ' + DEST + ' and ends within about 500 yards of your home port. Followers see the boat until then.'
       : 'Your home port is more than 15 nm from ' + DEST + ', so this trip ends at ' + DEST + '.');
@@ -155,7 +183,7 @@
     show('hpRemove', !!h);
     $('hpSave').disabled = false;
   };
-  function closeHome() { show('hpBox', false); show('hpBtn', true); renderHome(); }
+  function closeHome() { show('hpBox', false); show('hpBtn', true); setResult($('startResult'), ''); renderReady(); }
   $('hpSave').onclick = function () {
     var c = hpMap.map.getCenter();
     store.set('homeport', { lat: round5(c.lat), lon: round5(c.lng) });
@@ -164,6 +192,24 @@
   $('hpRemove').onclick = function () { store.remove('homeport'); closeHome(); };
   $('hpCancel').onclick = function () { closeHome(); };
 
+  $('typeCross').onclick = function () { TYPE = 'crossing'; store.set('tripType', TYPE); renderReady(); };
+  $('typeTrack').onclick = function () { TYPE = 'track'; store.set('tripType', TYPE); bbSteps = 0; renderReady(); };
+  $('bbMinus').onclick = function () { bbSteps--; renderReady(); };
+  $('bbPlus').onclick = function () { bbSteps++; renderReady(); };
+  // "Use my location (I'm at the dock)" (A2): one sharp GPS fix, kept on this device.
+  $('hpHere').onclick = function () {
+    var btn = $('hpHere');
+    btn.disabled = true; text('hpHere', 'Finding you…'); setResult($('hpHereResult'), '');
+    getOneReading().then(function (r) {
+      btn.disabled = false; text('hpHere', 'Use my location (I\'m at the dock)');
+      if (!r) { setResult($('hpHereResult'), 'Couldn\'t get your location. Allow location for this page, or use the map.', 'bad'); return; }
+      if (!(r.accM <= 30)) { setResult($('hpHereResult'), 'GPS isn\'t sharp enough yet (± ' + Math.round(r.accM) + ' m). Wait a moment and try again, or use the map.', 'wait'); return; }
+      store.set('homeport', { lat: round5(r.lat), lon: round5(r.lon) });
+      setResult($('startResult'), '');
+      setResult($('hpHereResult'), '✓ Home port set right here (± ' + Math.round(r.accM) + ' m). Saved on this device only.', 'good');
+      renderReady();
+    });
+  };
   $('odMinus').onclick = function () { odSteps--; renderReady(); };
   $('odPlus').onclick = function () { odSteps++; renderReady(); };
   $('hideStart').onchange = renderReady;
@@ -206,6 +252,7 @@
           'On iPhone or iPad: Settings › Privacy &amp; Security › Location Services: on. Then Safari Websites: While Using the App. Come back, reload this page and tap Start trip again.');
         return;
       }
+      if (TYPE === 'track') { startTrack(invite, reading, hideStart); return; }
       // Direction guard: a trip home must start nearer Guana than the inlet, and the reverse.
       if (!TripMath.nearerStart(reading, RULES.points)) {
         var other = DIR === 'home' ? 'over' : 'home';
@@ -228,10 +275,28 @@
     });
   };
 
+  // Just tracking (L16, R1, R8): no route; "Back by" is the planned time;
+  // the trip ends at the home port, which is never sent.
+  function startTrack(invite, reading, hideStart) {
+    var h = homePort();
+    if (!h) { startFail('Set your home port first. Just tracking ends there.'); return; }
+    var planned = plannedNow(), overdue = overdueFor(planned);
+    var body = {
+      invite: invite,
+      boat: (PRACTICE_URL ? 'Practice run' : "Goof n' Off"), captain: 'RJ',
+      type: 'track',
+      route: { name: 'Just tracking', points: [], dest: 'Home', cruiseKt: CRUISE_KT },
+      plannedArrival: planned, overdueAt: overdue
+    };
+    body.endRule = { kind: 'home', lat: h.lat, lon: h.lon };
+    body.hideTrail = $('hideTrail').checked;
+    tryStart(body, reading, hideStart, 1);
+  }
+
   function tryStart(body, reading, hideStart, attempt) {
     var sentAt = Date.now();
     var send = {};
-    for (var k in body) if (k !== 'endRule') send[k] = body[k];
+    for (var k in body) if (k !== 'endRule' && k !== 'hideTrail') send[k] = body[k];
     Tracker.call('/v1/start', send).then(function (res) {
       if (res.ok) { started(res.data, body, reading, hideStart, sentAt); return; }
       var e = res.error;
@@ -262,10 +327,12 @@
       status: 'underway', endedAt: null, endedHow: null,
       practice: PRACTICE_URL, overdueTest: PRACTICE_URL && OVERDUE_TEST,
       lastRecordT: 0,
-      endRule: body.endRule || { kind: 'route' }, passedLast: false
+      endRule: body.endRule || { kind: 'route' }, passedLast: false,
+      type: body.type === 'track' ? 'track' : 'crossing', hideTrail: !!body.hideTrail
     };
     if (TripMath.isGood(reading)) trip.startPoint = { lat: reading.lat, lon: reading.lon };
     saveTrip();
+    if (trip.hideTrail) Queue.enqueue({ id: QueueRules.eventId(), t: svcNow(), kind: 'waypoint', label: TripEvents.HIDE_TRAIL });
     startBusy = false;
     $('startBtn').disabled = false;
     text('startBtn', 'Start trip');
@@ -350,7 +417,9 @@
     if (TripMath.isGood(r)) {
       lastGood = r;
       if (!trip.startPoint) { trip.startPoint = { lat: r.lat, lon: r.lon }; saveTrip(); }
-      gateOpenNow = TripMath.mayShare(r, trip, RULES);
+      gateOpenNow = trip.type === 'track'
+        ? TripEvents.trackMayShare(TripMath.distNm(r, trip.endRule), trip.hideStart)
+        : TripMath.mayShare(r, trip, RULES);
       if (gateOpenNow && !trip.gateOpened) { trip.gateOpened = true; saveTrip(); }
       maybeRecord(r);
       checkArrival(r);
@@ -383,7 +452,7 @@
     if (!trip.gateOpened) return;
     var rule = trip.endRule || { kind: 'route' };
     // With a home port: passing the route's end is told to followers ("heading in").
-    if (rule.kind === 'home' && !trip.passedLast && TripMath.inArrivalZone(r, RULES)) {
+    if (trip.type !== 'track' && rule.kind === 'home' && !trip.passedLast && TripMath.inArrivalZone(r, RULES)) {
       trip.passedLast = true;
       saveTrip();
       Queue.enqueue({ id: QueueRules.eventId(), t: svcNow(), kind: 'waypoint', label: 'Passed ' + DEST }, 'Passed ' + DEST);
@@ -406,6 +475,9 @@
     text('doorLive', DOOR === 'home' ? 'Tracking from your Home Screen icon: come back to the trip through the same icon.'
       : 'Tracking in Safari: come back to the trip through this Safari tab, not the Home Screen icon.');
     sendBack();
+    var tr = trip.type === 'track';
+    text('lLeft', tr ? 'From home port' : 'Left to go');
+    text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     text('stopsAt', trip.endRule && trip.endRule.kind === 'home'
       ? 'Stops by itself within about 500 yards of your home port.' : 'Stops by itself at ' + DEST + '.');
     ensureMap();
@@ -437,13 +509,19 @@
       // Practice runs 60 times fast, so a 10-minute average would lag: use the made-up boat's speed.
       var sp = trip.practice ? cur.speedKt : TripMath.avgSpeed(readings, Date.now());
       var mo = TripMath.motion(sp, CRUISE_KT);
-      var left = TripMath.leftNm(cur, RULES.points);
       text('sSpeed', sp == null ? '–' : Math.round(sp) + ' kt');
       show('sMotion', mo === 'slow' || mo === 'stopped');
       text('sMotion', mo === 'slow' ? 'Slow' : mo === 'stopped' ? 'Stopped' : '');
-      text('sLeft', trip.passedLast ? 'Heading in' : Math.round(left) + ' nm');
-      var eta = TripMath.etaMs(now, left, sp);
-      text('sEta', trip.passedLast ? '–' : mo === 'stopped' ? 'On hold' : eta ? 'about ' + t(eta) : '–');
+      if (trip.type === 'track') {
+        var fromHome = TripMath.distNm(cur, trip.endRule);
+        text('sLeft', (fromHome < 10 ? Math.round(fromHome * 10) / 10 : Math.round(fromHome)) + ' nm');
+        text('sEta', t(trip.plannedArrival));
+      } else {
+        var left = TripMath.leftNm(cur, RULES.points);
+        text('sLeft', trip.passedLast ? 'Heading in' : Math.round(left) + ' nm');
+        var eta = TripMath.etaMs(now, left, sp);
+        text('sEta', trip.passedLast ? '–' : mo === 'stopped' ? 'On hold' : eta ? 'about ' + t(eta) : '–');
+      }
       text('sAcc', 'GPS accuracy ± ' + Math.round(cur.accM) + ' m' + (TripMath.isGood(cur) ? '' : ' · too rough to use'));
     }
     text('sUnder', dur(now - trip.startedAt));
@@ -464,7 +542,7 @@
     if (trip.status === 'underway') {
       if (gpsError) add(gpsError, 'bad');
       else if (Date.now() - (lastGood ? lastGood.t : liveSince) > NO_GPS_MS) add('No GPS position right now.', 'wait');
-      if (trip.hideStart !== false && !gateOpenNow) add(GATE_TEXT, 'wait');
+      if (trip.hideStart !== false && !gateOpenNow) add(gateText(), 'wait');
       if (trip.passedLast) add('Past ' + DEST + ', heading in. Sharing until you are within about 500 yards of your home port.');
     }
     if (q.notFound) add('The tracker can\'t find this trip. Still saving. Trying again each minute.', 'bad');
@@ -566,6 +644,11 @@
   function familyText() {
     var home = DIR === 'home';
     var boat = trip.practice ? 'Practice run' : "Goof n' Off";
+    if (trip.type === 'track') {
+      return 'Out on ' + boat + ' from ' + tz(trip.startedAt) + ', back by ' + tz(trip.plannedArrival) + '. ' +
+        'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
+        'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
+    }
     return (home ? 'Heading home! ' : 'Heading to Abaco! ') +
       'Leaving ' + RULES.points[0].name + ' on ' + boat + ' at ' + tz(trip.startedAt) +
       ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +
