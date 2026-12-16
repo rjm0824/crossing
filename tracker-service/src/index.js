@@ -180,7 +180,7 @@ async function read(body, env, now, m) {
     ).bind(trip.id, after, MAX_READ_ITEMS + 1).all());
     items = res.results;
   }
-  return shapeRead(trip, items, now, intSetting(env.POLL_SECONDS, 30));
+  return shapeRead(trip, items, now, intSetting(env.POLL_SECONDS, 10));
 }
 
 // 4. New family link

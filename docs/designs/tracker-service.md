@@ -999,3 +999,12 @@ new tables; nothing existing changes.
     from my other device" on Live and types it. The old `#cont=` link is now
     only used inside the app (to open the right direction's page).
 *   **Cost:** $0. A handful of extra rows per hand-over on the free tier.
+
+## Setting change (Dec 16, 2026): family pages check every 10 seconds
+
+RJ, 3:40 AM: the family link felt slow. `POLL_SECONDS` goes from 30 to 10
+(`wrangler.jsonc`; the code default too). The family page already refuses
+anything under 10 seconds. Ended trips still say 300. Cost: one watcher for
+an 8-hour trip is about 2,900 reads, well inside the free plan ($0). This
+also applies to family pages opened from `next/` and the live page, because
+they take the number from the tracker. No code change there.
