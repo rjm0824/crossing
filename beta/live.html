@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=p62">
+<link rel="stylesheet" href="css/app.css?v=whole1">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -85,7 +85,7 @@
       </span>
     </div>
     <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
-    <label class="switch"><input type="checkbox" id="hideStart" checked> Hide my start</label>
+    <label class="switch"><input type="checkbox" id="hideStart"> Hide my home</label>
     <span class="small" id="hideHelp"></span>
     <div id="hideTrailBox" hidden>
       <label class="switch"><input type="checkbox" id="hideTrail"> Hide my trail</label>
@@ -169,13 +169,15 @@
       <span class="small"><b>For your own phone or iPad only.</b> This link picks up this same trip and family link on another device (or from your Home Screen icon). Anyone with it can stop your trip, so never send it to family.</span>
       <button type="button" class="bigbtn plain" id="contYes">Yes, this is for my device: show the link</button>
       <div id="contLinkBox" hidden>
+        <p class="step"><b>Step 1.</b> Copy the link and open it on your other device. Tap "Continue this trip here" there.</p>
         <input type="text" id="contLink" class="linkbox" readonly aria-label="Continue link">
         <button type="button" class="bigbtn plain" id="contCopy">Copy the link</button>
+        <p class="step"><b>Step 2.</b> Once the other device shows the trip, stop this one so only one device shares. Your followers won't notice.</p>
+        <button type="button" class="bigbtn" id="contHand">Stop tracking on this device (the trip keeps going)</button>
         <div class="result" id="contResult" aria-live="polite"></div>
-        <span class="small">Open it on the other device. Then tap "Stop tracking on this device" below, so only one device shares.</span>
+        <span class="small">To end the trip for everyone instead, use "Stop sharing now".</span>
       </div>
     </div>
-    <button type="button" class="bigbtn plain" id="contHand" hidden>Stop tracking on this device (the trip keeps going)</button>
   </div>
   <div class="card" id="logCard" hidden>
     <h2>Check-ins and changes</h2>
@@ -252,12 +254,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
-<script src="js/trip-math.js?v=hand5"></script>
+<script src="js/trip-math.js?v=whole1"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
 <script src="js/tripmap.js?v=p62"></script>
-<script src="js/trip-events.js?v=p62b"></script>
-<script src="js/live.js?v=hand5"></script>
+<script src="js/trip-events.js?v=whole2"></script>
+<script src="js/live.js?v=whole2"></script>
 <script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=p62"></script>

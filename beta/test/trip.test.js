@@ -53,7 +53,7 @@
     return r;
   }
   function trip(startPoint, hideStart) {
-    return { status: 'underway', hideStart: hideStart !== false, startPoint: startPoint };
+    return { status: 'underway', hideStart: hideStart === true, startPoint: startPoint };
   }
 
   // ---- Distance left ----
@@ -73,52 +73,37 @@
     ok(a.offNm > 1.5 && a.offNm < 2.1, 'off the line ' + a.offNm);
   });
 
-  // ---- Start gate, trip home ----
-  var homeStart = trip(P.guana);
-  check('Gate, trip home: Guana Cay hidden', function () {
-    eq(TM.mayShare(reading(north(P.guana, 50)), homeStart, HOME), false);
-  });
-  check('Gate, trip home: Whale Cay Passage hidden', function () {
-    eq(TM.mayShare(reading(P.whale), homeStart, HOME), false);
-  });
-  check('Gate, trip home: 77.34°W hidden', function () {
-    eq(TM.mayShare(reading({ lat: 26.78, lon: -77.34 }), homeStart, HOME), false);
-  });
-  check('Gate, trip home: 77.40°W shown', function () {
-    eq(TM.mayShare(reading({ lat: 26.80, lon: -77.40 }), homeStart, HOME), true);
-  });
-  check('Gate, trip home: start at 77.40°W, 450 yards away hidden, 550 shown', function () {
-    var start = { lat: 26.80, lon: -77.40 };
-    eq(TM.mayShare(reading(north(start, 450)), trip(start), HOME), false, '450 yards');
-    eq(TM.mayShare(reading(north(start, 550)), trip(start), HOME), true, '550 yards');
-  });
-  check('Gate, trip home: everything shown with "Hide my start" off', function () {
+  // ---- Start gate (RJ, Dec 16 2026: whole trip shown; "Hide my home" optional) ----
+  check('Gate: with Hide my home off (the default), the whole trip is shown from the dock', function () {
     var off = trip(P.guana, false);
     eq(TM.mayShare(reading(P.guana), off, HOME), true, 'Guana');
     eq(TM.mayShare(reading(P.whale), off, HOME), true, 'Whale Cay');
-    eq(TM.mayShare(reading({ lat: 26.78, lon: -77.34 }), off, HOME), true, '77.34W');
+    eq(TM.mayShare(reading(P.guana), { status: 'underway', startPoint: P.guana }, HOME), true, 'not set means off');
   });
-
-  // ---- Start gate, trip over ----
-  check('Gate, trip over: west of 80.02°W hidden', function () {
-    var start = { lat: 26.7700, lon: -80.0500 };
-    eq(TM.mayShare(reading({ lat: 26.7722, lon: -80.0301 }), trip(start), OVER), false, 'inlet');
-    eq(TM.mayShare(reading({ lat: 26.80, lon: -80.025 }), trip(start), OVER), false, '80.025W');
+  check('Gate: Hide my home on hides 500 yards round the start, nothing else (no Green Turtle line)', function () {
+    var on = trip(P.guana, true);
+    eq(TM.mayShare(reading(north(P.guana, 450)), on, HOME), false, '450 yards');
+    eq(TM.mayShare(reading(north(P.guana, 550)), on, HOME), true, '550 yards');
+    eq(TM.mayShare(reading(P.whale), on, HOME), true, 'Whale Cay, before Green Turtle');
   });
-  check('Gate, trip over: east of it and over 500 yards from the start shown', function () {
-    var start = { lat: 26.7700, lon: -80.0500 };
-    eq(TM.mayShare(reading({ lat: 26.7759, lon: -79.9835 }), trip(start), OVER), true);
+  check('Gate: Hide my home uses the arrival circle size', function () {
+    var on = trip(P.guana, true), r1000 = 1000 * 0.9144 / 1852;
+    eq(TM.mayShare(reading(north(P.guana, 800)), on, HOME, r1000), false, '800 yards, 1,000 yd circle');
+    eq(TM.mayShare(reading(north(P.guana, 1100)), on, HOME, r1000), true, '1,100 yards');
   });
-  check('Gate: a boat that passes the line and turns back is hidden again', function () {
-    var t = trip(P.guana);
-    eq(TM.mayShare(reading({ lat: 26.80, lon: -77.40 }), t, HOME), true, 'past the line');
-    eq(TM.mayShare(reading({ lat: 26.78, lon: -77.34 }), t, HOME), false, 'back behind it');
+  check('Gate: a boat that comes back near its start is hidden again (Hide my home on)', function () {
+    var t = trip(P.guana, true);
+    eq(TM.mayShare(reading(P.whale), t, HOME), true, 'away');
+    eq(TM.mayShare(reading(north(P.guana, 100)), t, HOME), false, 'back');
+  });
+  check('Gate: picked up on another device with no start point follows the first device', function () {
+    eq(TM.mayShare(reading(P.whale), { status: 'underway', hideStart: true, startPoint: null, gateOpened: true }, HOME), true, 'opened');
+    eq(TM.mayShare(reading(P.whale), { status: 'underway', hideStart: true, startPoint: null, gateOpened: false }, HOME), false, 'not yet');
   });
   check('Gate: nothing shared before the trip is underway, or from a poor reading', function () {
-    var ended = { status: 'ended', hideStart: true, startPoint: P.guana };
+    var ended = { status: 'ended', hideStart: false, startPoint: P.guana };
     eq(TM.mayShare(reading({ lat: 26.80, lon: -77.40 }), ended, HOME), false, 'ended');
-    eq(TM.mayShare(reading({ lat: 26.80, lon: -77.40 }, { accM: 500 }), homeStart, HOME), false, 'poor reading');
-    eq(TM.mayShare(reading({ lat: 26.80, lon: -77.40 }), trip(null), HOME), false, 'no start point yet');
+    eq(TM.mayShare(reading({ lat: 26.80, lon: -77.40 }, { accM: 500 }), trip(P.guana, false), HOME), false, 'poor reading');
   });
 
   // ---- Direction guard ----
@@ -577,16 +562,18 @@
 
   // ---- Continue on another device, replaced link (piece 2) ----
   var K1 = 'a'.repeat(32), K2 = 'b'.repeat(32);
-  check('Continue: the link carries the trip, never the start or home port', function () {
+  check('Continue: the link carries the trip and its start point, never the home port', function () {
     var tr = { tripKey: K1, familyKey: K2, dir: 'home', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'track', hideStart: true,
       gateOpened: true, leftAt: 5, boat: 'Reel Deal', captain: 'Nick', startPoint: { lat: 1, lon: 2 }, endRule: { kind: 'home', lat: 3, lon: 4 } };
     var h = TE.handoverHash(tr);
     ok(h.indexOf('#cont=') === 0, 'after #');
-    ok(h.indexOf('lat') === -1, 'no position in the link');
+    ok(decodeURIComponent(h).indexOf('[3,4]') === -1 && h.indexOf('lat') === -1, 'no home port in the link');
     var back = TE.readHandover(h);
     eq(back.practice, false, 'a real trip stays real');
     eq(TE.readHandover(TE.handoverHash(Object.assign({}, tr, { practice: true }))).practice, true, 'practice stays practice');
     eq(back.tripKey, K1); eq(back.familyKey, K2); eq(back.type, 'track'); eq(back.leftAt, 5); eq(back.captain, 'Nick'); eq(back.gateOpened, true);
+    eq(back.startPoint.lat, 1, 'start point carried'); eq(back.startPoint.lon, 2);
+    eq(TE.readHandover(TE.handoverHash(Object.assign({}, tr, { startPoint: null }))).startPoint, null, 'none yet');
   });
   check('Continue: a broken or foreign link is ignored', function () {
     eq(TE.readHandover('#cont=nonsense'), null);

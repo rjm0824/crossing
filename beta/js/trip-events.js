@@ -65,7 +65,7 @@ var TripEvents = (function () {
   // Just tracking shares from about 500 yards off the dock (R8): the gate is
   // distance from the home port only, never a line on the chart.
   function trackMayShare(distFromHomeNm, hideStart, radiusNm) {
-    if (hideStart === false) return true;
+    if (hideStart !== true) return true;
     return isNum(distFromHomeNm) && distFromHomeNm > (isNum(radiusNm) ? radiusNm : GATE_NM);
   }
   function hidesTrail(items) {
@@ -158,9 +158,12 @@ var TripEvents = (function () {
   var KEY = /^[0-9a-f]{32}$/;
   function handoverHash(trip) {
     var o = { k: trip.tripKey, f: trip.familyKey, d: trip.dir, s: trip.startedAt, p: trip.plannedArrival, o: trip.overdueAt,
-      y: trip.type === 'track' ? 't' : 'c', h: trip.hideStart === false ? 0 : 1, g: trip.gateOpened ? 1 : 0 };
+      y: trip.type === 'track' ? 't' : 'c', h: trip.hideStart === true ? 1 : 0, g: trip.gateOpened ? 1 : 0 };
     if (trip.leftAt) o.l = trip.leftAt;
-    if (trip.practice) o.x = 1;          // a practice run stays a practice run (RJ's test, Dec 16)
+    if (trip.practice) o.x = 1;
+    // The start point travels with the trip (RJ, Dec 16): the other device hides
+    // the same circle when "Hide my home" is on. The home port never does.
+    if (trip.startPoint) o.sp = [Math.round(trip.startPoint.lat * 1e5) / 1e5, Math.round(trip.startPoint.lon * 1e5) / 1e5];          // a practice run stays a practice run (RJ's test, Dec 16)
     if (trip.boat) o.b = trip.boat;
     if (trip.captain) o.n = trip.captain;
     return '#cont=' + encodeURIComponent(JSON.stringify(o));
@@ -173,7 +176,8 @@ var TripEvents = (function () {
     if (!o || !KEY.test(o.k) || !KEY.test(o.f) || !isNum(o.s) || !isNum(o.p) || !isNum(o.o)) return null;
     return {
       tripKey: o.k, familyKey: o.f, dir: o.d === 'home' ? 'home' : 'over', startedAt: o.s, plannedArrival: o.p, overdueAt: o.o,
-      type: o.y === 't' ? 'track' : 'crossing', hideStart: o.h !== 0, gateOpened: o.g === 1,
+      type: o.y === 't' ? 'track' : 'crossing', hideStart: o.h === 1, gateOpened: o.g === 1,
+      startPoint: Array.isArray(o.sp) && isNum(o.sp[0]) && isNum(o.sp[1]) ? { lat: o.sp[0], lon: o.sp[1] } : null,
       leftAt: isNum(o.l) ? o.l : null, practice: o.x === 1, boat: typeof o.b === 'string' ? o.b.slice(0, 40) : '', captain: typeof o.n === 'string' ? o.n.slice(0, 30) : ''
     };
   }

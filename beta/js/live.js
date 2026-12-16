@@ -32,7 +32,7 @@
     points: WP.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon }; }),
     dest: DEST, cruiseKt: CRUISE_KT
   };
-  var GATE_TEXT = 'Waiting until you\'re ' + DIRS[DIR].gatePlace + ' to share your position.';
+  function GATE_TEXT() { return 'Hide my home is on: waiting until you\'re about ' + ydText(tripYd()) + ' from where you started to share your position.'; }
   // Arrival circle (piece 4): the captain's pick, 250 / 500 / 1,000 yards.
   function circle() { return TripEvents.circleYd(store.get('circleYd')); }
   function ydText(yd) { return (yd === 1000 ? '1,000' : yd) + ' yards'; }
@@ -42,7 +42,7 @@
   // short runs: no route, a "Back by" time, ends at the home port).
   var TYPE = store.get('tripType') === 'track' ? 'track' : 'crossing';
   var bbSteps = 0;
-  function gateText() { return trip && trip.type === 'track' ? TRACK_GATE() : GATE_TEXT; }
+  function gateText() { return trip && trip.type === 'track' ? TRACK_GATE() : GATE_TEXT(); }
 
   var PRACTICE_URL = params.get('practice') === '1';
   var OVERDUE_TEST = params.get('overdue') === '1';
@@ -138,10 +138,9 @@
     $('bbMinus').disabled = p - 30 * MIN < TripEvents.backByDefault(Date.now(), 0.5);
     text('rOverdue', t(o));
     $('odMinus').disabled = o - 30 * MIN < p;
-    var hidePlace = tr ? 'about ' + ydText(circle()) + ' from your home port' : DIRS[DIR].gatePlace;
     text('hideHelp', $('hideStart').checked
-      ? 'On: your position is hidden until you are ' + hidePlace + '. Off: shared from the dock, for test runs away from home.'
-      : 'Off: your position is shared from the dock. For test runs away from home only.');
+      ? 'On: your position is hidden within about ' + ydText(circle()) + ' of ' + (tr ? 'your home port' : 'where you start and of your home port') + '.'
+      : 'Off: followers see the whole trip, dock to dock. Turn on to keep your home or dock off the map.');
     renderHome();
     renderDoor();
     if (!$('capName').value) $('capName').value = TripEvents.names().captain;
@@ -155,7 +154,7 @@
     if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
       ' on this device. Same trip, same family link. Your followers won\'t notice a thing.');
     show('practiceTag', PRACTICE_URL);
-    $('hideStart').checked = true;          // not remembered between trips
+    $('hideStart').checked = false;         // off by default (RJ, Dec 16); not remembered between trips
     odSteps = 0; laSteps = 0;
     renderReady();
   }
@@ -260,7 +259,7 @@
     Queue.clear(); store.remove('trail');
     trip = {
       tripKey: c.tripKey, familyKey: c.familyKey, dir: DIR, startedAt: c.startedAt, clockOffsetMs: 0,
-      plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: null, gateOpened: c.gateOpened,
+      plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: c.startPoint, gateOpened: c.gateOpened,
       status: 'underway', endedAt: null, endedHow: null, practice: !!c.practice, overdueTest: false, lastRecordT: 0,
       endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true
     };
@@ -519,14 +518,12 @@
     readings = readings.filter(function (x) { return r.t - x.t <= 10 * MIN; });
     if (TripMath.isGood(r)) {
       lastGood = r;
-      if (!trip.startPoint) { trip.startPoint = { lat: r.lat, lon: r.lon }; saveTrip(); }
+      // Picked up after the first device had left the start: nothing to hide, so
+      // this device's spot is never taken as a new start (RJ's test, Dec 16).
+      if (!trip.startPoint && !(trip.continued && trip.gateOpened)) { trip.startPoint = { lat: r.lat, lon: r.lon }; saveTrip(); }
       gateOpenNow = trip.type === 'track'
         ? TripEvents.trackMayShare(TripMath.distNm(r, trip.endRule), trip.hideStart, trip.endRule.r)
-        : (trip.continued && trip.hideStart !== false
-          // Picked up from another device (RJ's test, Dec 16): where this device
-          // took over is not the start, so only the Green Turtle line matters.
-          ? (trip.gateOpened || TripMath.pastLine(r, RULES.gate.side, RULES.gate.lon))
-          : TripMath.mayShare(r, trip, RULES));
+        : TripMath.mayShare(r, trip, RULES, trip.endRule && trip.endRule.r);
       if (gateOpenNow && !trip.gateOpened) { trip.gateOpened = true; saveTrip(); }
       maybeRecord(r);
       checkArrival(r);
@@ -540,7 +537,8 @@
     if (!gateOpenNow || trip.status !== 'underway') return;
     // Never record inside the 500 yards round a home port (privacy page: followers
     // see the boat "to within about 500 yards" of where it is kept).
-    if (trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
+    // Only with "Hide my home" on (RJ, Dec 16): off, followers see the boat come all the way in.
+    if (trip.hideStart === true && trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
     var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(TripMath.avgSpeed(readings, r.t));
     var now = svcNow();
     if (now - (trip.lastRecordT || 0) < every) return;
@@ -597,7 +595,6 @@
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     show('destBtn', !tr);
     // Shown on its own once the trip has been handed over or picked up here (RJ, Dec 16).
-    show('contHand', !!(trip.handoverShown || trip.continued));
     if (trip.newDest) showDestMarker();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
       : trip.endRule && trip.endRule.kind === 'home'
@@ -669,7 +666,7 @@
     if (trip.status === 'underway') {
       if (gpsError) add(gpsError, 'bad');
       else if (Date.now() - (lastGood ? lastGood.t : liveSince) > NO_GPS_MS) add('No GPS position right now.', 'wait');
-      if (trip.hideStart !== false && !gateOpenNow) add(gateText(), 'wait');
+      if (trip.hideStart === true && !gateOpenNow) add(gateText(), 'wait');
       if (trip.passedLast) add('Past ' + DEST + ', heading in. Sharing until you are within about ' + ydText(tripYd()) + ' of your home port.');
     }
     if (q.notFound) add('The tracker can\'t find this trip. Still saving. Trying again each minute.', 'bad');
@@ -929,13 +926,17 @@
   };
 
   // ---- Continue on another device (piece 2): shown only behind a yes ----
-  $('contBtn').onclick = function () { show('contBox', true); show('contLinkBox', false); show('contBtn', false); };
+  $('contBtn').onclick = function () {
+    show('contBox', true); show('contBtn', false);
+    // Link already shown once on this trip: go straight to the two steps.
+    if (trip && trip.handoverShown) { $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip); show('contLinkBox', true); show('contYes', false); }
+    else { show('contLinkBox', false); show('contYes', true); }
+  };
   $('contYes').onclick = function () {
     $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip);
     show('contLinkBox', true); show('contYes', false);
-    // From now on this trip may run on two devices: keep the stop button on Live.
+    // From now on this trip may run on two devices (Stop sharing warns about it).
     trip.handoverShown = true; saveTrip();
-    show('contHand', true);
   };
   $('contCopy').onclick = function () {
     var v = $('contLink').value;
