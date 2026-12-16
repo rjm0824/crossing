@@ -52,7 +52,7 @@ overwhelming. Most fixes below are about hiding the right things.
 | F7 | P2 | Plan, today | After the morning, today says "Past, no departure windows left". Fishing trips leave in the afternoon too | Offer the rest of today's hours, not only morning windows (a scoring change, small) |
 | F8 | P2 | Map, all screens | Satellite button is an icon nobody reads (RJ asked) | Text button: "Satellite" / "Chart", showing which one is on |
 | F9 | P2 | Bottom bar, iPhone Safari | Jumps and settles on quick scroll up then down (RJ, Dec 16) | Page scrolls inside its own area, bar never moves |
-| F10 | P2 | Family page and beta | Old copy stays open after an update until a hard reload (RJ, Dec 16) | Page checks the version and reloads itself when safe (never mid-overdue) |
+| F10 | P2 | Family page and beta | Old copy stays open after an update until a hard reload (RJ, Dec 16) | Page checks the version and reloads itself at a quiet moment (never while an overdue notice shows) |
 | F11 | P2 | Two themes | Plan, Menu, My Trips, Boat are dark navy; Live and family are light | One look across the app (see question 1) |
 | F12 | P2 | Live, underway | The amber "screen may lock" box takes the top of every trip | Show it in full once; after that a one-line reminder |
 | F13 | P2 | Live map | Zoom, satellite and locate buttons stack down a small map | Smaller set: locate and satellite; pinch to zoom |
@@ -123,7 +123,7 @@ overwhelming. Most fixes below are about hiding the right things.
 
 ## Build batches (approved Dec 16; build in a fresh Claude Code session)
 
-1.  **Words and first open:** F1, F4, F6, F15. Small, safe.
+1.  **Words and first open:** F1, F4, F6, F15. Small, low risk.
 2.  **Live, calmer:** F2, F3, F12, F14. The biggest win for Nick.
 3.  **Plan, shorter:** F5, F7.
 4.  **Map and app shell:** F8, F9, F10, F13.
