@@ -69,6 +69,8 @@ input[type=password]{background:#0e2333;color:var(--ink);border:1px solid var(--
 .tm-recenter .tm-dot{fill:none;stroke:currentColor;stroke-width:2}
 .tm-recenter a.on{color:#0b6fa8}
 .tm-recenter a.on .tm-dot{fill:currentColor;stroke:none}
+.tm-sat a{display:flex;align-items:center;justify-content:center;color:#0b1d2c}
+.tm-sat a.on{color:#fff;background:#0b6fa8}
 .boat-ico.grey{filter:grayscale(1) opacity(.5)}
 /* ---------- Live and family pages (light, as in docs/mockups/Main.dc.html) ---------- */
 body.tp{--bg:#F3F6F8;--panel:#FFFFFF;--line:#DCE4EA;--ink:#0E2233;--soft:#4A5E6D;--accent:#0F5F7A;--go:#136C3A;--warnbg:#FCEFD9;--warn:#8A4B00;--bad:#B42318;--badbg:#FBE4E1;
