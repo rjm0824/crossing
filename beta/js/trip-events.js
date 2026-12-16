@@ -64,9 +64,9 @@ var TripEvents = (function () {
 
   // Just tracking shares from about 500 yards off the dock (R8): the gate is
   // distance from the home port only, never a line on the chart.
-  function trackMayShare(distFromHomeNm, hideStart) {
+  function trackMayShare(distFromHomeNm, hideStart, radiusNm) {
     if (hideStart === false) return true;
-    return isNum(distFromHomeNm) && distFromHomeNm > GATE_NM;
+    return isNum(distFromHomeNm) && distFromHomeNm > (isNum(radiusNm) ? radiusNm : GATE_NM);
   }
   function hidesTrail(items) {
     return (items || []).some(function (it) { return it && it.kind === 'waypoint' && it.label === HIDE_TRAIL; });
@@ -132,12 +132,33 @@ var TripEvents = (function () {
     return s;
   }
 
+  // Arrival circle (piece 4, R5): 250, 500 (default) or 1,000 yards. The same
+  // circle is the privacy zone round the home port.
+  var CIRCLES = [250, 500, 1000];
+  function circleYd(v) { return CIRCLES.indexOf(v) !== -1 ? v : 500; }
+  function ydToNm(yd) { return yd * 0.9144 / 1852; }
+  // A good arrival reading inside a circle (review round 2, "late arrival"):
+  // slow (under about 5 kt, or no speed), accuracy within half the circle,
+  // and the trip more than 30 minutes old. Two such readings 5 s apart end it.
+  function arrivalReadingOk(reading, radiusNm, tripAgeMs) {
+    if (!reading || !isNum(reading.accM)) return false;
+    if (!(tripAgeMs > 30 * 60e3)) return false;
+    if (reading.accM > radiusNm * 1852 / 2) return false;
+    return !(isNum(reading.speedKt) && reading.speedKt >= 5);
+  }
+  // Resume after an arrival that was wrong ("Not in yet?"), for 10 minutes.
+  var RESUME_MS = 10 * 60e3;
+  function canResume(trip, nowMs) {
+    return !!trip && trip.status === 'ended' && trip.endedHow === 'arrived' && isNum(trip.endedAt) && nowMs - trip.endedAt < RESUME_MS;
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
+    names: names, saveCaptain: saveCaptain, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
+    arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
     isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,

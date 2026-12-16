@@ -11,8 +11,13 @@
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=p57">
+<link rel="stylesheet" href="css/app.css?v=p58">
 <style>
+.tp .seg.segsm{flex:none}
+.tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
+.tp .addr{display:flex;gap:8px;align-items:stretch}
+.tp .addr input{flex:1;min-width:0}
+.tp .addr .bigbtn{width:auto;flex:none;padding:0 16px;margin:0}
 .tp .destSheet{max-height:calc(100vh - 40px);overflow:auto}
 .tp .destPlaces{display:flex;flex-direction:column;gap:8px}
 .tp .destPlaces button{min-height:48px;text-align:left;padding:0 14px;border-radius:12px;border:1px solid #B9C8D3;background:var(--panel);font-size:16px;color:var(--ink)}
@@ -77,11 +82,20 @@
     </div>
     <div class="row"><span>Home port</span><b id="hpState">not set</b></div>
     <span class="small" id="hpHelp"></span>
+    <div class="row"><span>Arrival circle</span>
+      <span class="seg segsm" id="circleSeg" role="radiogroup" aria-label="Arrival circle">
+        <button type="button" role="radio" data-yd="250">250 yd</button><button type="button" role="radio" data-yd="500">500 yd</button><button type="button" role="radio" data-yd="1000">1,000 yd</button>
+      </span>
+    </div>
+    <span class="small" id="circleHelp"></span>
     <button type="button" class="bigbtn plain" id="hpHere">Use my location (I'm at the dock)</button>
     <div class="result" id="hpHereResult" aria-live="polite"></div>
     <button type="button" class="bigbtn plain" id="hpBtn">Set home port</button>
     <div id="hpBox" hidden>
-      <span class="small">Move the map until the red crosshair is on where the boat is kept, then tap Save. Zoom in with + for accuracy. It is saved on this device only: never sent to the tracker and never in a link.</span>
+      <label for="hpAddr"><b>Type an address</b> <span class="small">(or move the map)</span></label>
+      <div class="addr"><input type="text" id="hpAddr" maxlength="120" autocomplete="street-address" placeholder="e.g. 200 E 13th St, Riviera Beach"><button type="button" class="bigbtn plain" id="hpFind">Find</button></div>
+      <div class="result" id="hpAddrResult" aria-live="polite"></div>
+      <span class="small"><b>Is this where you tie up?</b> Move the map until the red crosshair is right on your slip or dock, then tap Save. Zoom in with + for accuracy. Only the pin is saved, on this device: never sent to the tracker and never in a link.</span>
       <div class="hpWrap"><div id="hpMap" aria-label="Map for choosing the home port"></div><div class="hpCross" aria-hidden="true"></div></div>
       <button type="button" class="bigbtn" id="hpSave">Save as home port</button>
       <button type="button" class="bigbtn plain" id="hpRemove" hidden>Remove home port</button>
@@ -155,6 +169,7 @@
     <span class="sub" id="eUnder"></span>
   </div>
   <div class="status" id="eStatus" role="status" aria-live="polite"></div>
+  <button type="button" class="bigbtn go" id="resumeBtn" hidden>Not in yet? Resume sharing</button>
   <button type="button" class="bigbtn" id="newBtn" hidden>Start a new trip</button>
   <button type="button" class="bigbtn stop" id="delBtn" hidden>Delete this trip from the tracker</button>
   <div class="result" id="delResult" aria-live="polite"></div>
@@ -213,15 +228,15 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
-<script src="js/trip-math.js?v=20261216h"></script>
+<script src="js/trip-math.js?v=p58"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=p57"></script>
-<script src="js/trip-events.js?v=p57"></script>
-<script src="js/live.js?v=p57"></script>
-<script src="js/livemenu.js?v=p57"></script>
+<script src="js/tripmap.js?v=p58"></script>
+<script src="js/trip-events.js?v=p58"></script>
+<script src="js/live.js?v=p58"></script>
+<script src="js/livemenu.js?v=p58"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
-<script src="js/frame.js?v=p57"></script>
+<script src="js/frame.js?v=p58"></script>
 <script src="js/offline.js?v=20261126a"></script>
 </body>
 </html>

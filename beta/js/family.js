@@ -177,7 +177,7 @@
       case 'started':
         showMap = true;
         l1 = (held.leftAt ? 'Left at ' + tz(held.leftAt) : 'Trip started at ' + tz(held.startedAt)) + '. The boat\'s position will appear once it is ' +
-          (isTrack ? 'about 500 yards from the dock.' : 'in open water.');
+          (isTrack ? 'away from the dock.' : 'in open water.');
         l2 = isTrack ? 'Back by ' + tz(held.plannedArrival) + '.' : 'Planned arrival about ' + tz(held.plannedArrival) + '.';
         if (s.noPosLate) amber = 'No position received yet, ' + Math.round(s.sinceStartMs / MIN) + ' min after the start.';
         if (pause.paused) { amber = cap + '’s phone isn’t sharing right now (since ' + t(pause.at) + ').'; calm = TripEvents.CALM; }

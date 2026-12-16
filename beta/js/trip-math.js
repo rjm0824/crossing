@@ -149,7 +149,8 @@ var TripMath = (function () {
   // the 500 yards round it count (not the route's end, nor "past it").
   function inEndZone(reading, rules, rule) {
     // 'dest': a destination changed underway (piece 6b): the 500 yards round it.
-    if (rule && (rule.kind === 'home' || rule.kind === 'dest')) return distNm(reading, rule) <= GATE_NM;
+    // The circle is the captain's choice (piece 4: 250, 500 or 1,000 yards), else 500.
+    if (rule && (rule.kind === 'home' || rule.kind === 'dest')) return distNm(reading, rule) <= (isNum(rule.r) ? rule.r : GATE_NM);
     return inArrivalZone(reading, rules);
   }
 

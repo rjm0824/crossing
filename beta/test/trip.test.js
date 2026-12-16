@@ -550,6 +550,31 @@
     eq(TE.leftAtFor(at, min - 1), null);
   });
 
+  // ---- Arrival always lands (piece 4) ----
+  check('Circle: 250, 500 or 1,000 yards; anything else is 500', function () {
+    eq(TE.circleYd(250), 250); eq(TE.circleYd(1000), 1000); eq(TE.circleYd(7), 500); eq(TE.circleYd(undefined), 500);
+    near(TE.ydToNm(500), 0.247, 0.001);
+  });
+  check('Circle: the end zone uses the chosen size', function () {
+    var rule = { kind: 'home', lat: 26.77, lon: -80.05, r: TE.ydToNm(1000) };
+    ok(TM.inEndZone({ lat: 26.777, lon: -80.05 }, {}, rule), '840 yd is inside 1,000');
+    ok(!TM.inEndZone({ lat: 26.777, lon: -80.05 }, {}, { kind: 'home', lat: 26.77, lon: -80.05 }), 'but outside 500');
+  });
+  check('Late arrival: slow, sharp enough and a trip over 30 minutes old', function () {
+    var r = TE.ydToNm(500), H = 3600e3;
+    ok(TE.arrivalReadingOk({ accM: 20, speedKt: 2 }, r, H));
+    ok(TE.arrivalReadingOk({ accM: 20, speedKt: null }, r, H), 'no speed reading');
+    ok(!TE.arrivalReadingOk({ accM: 20, speedKt: 12 }, r, H), 'passing at speed');
+    ok(!TE.arrivalReadingOk({ accM: 300, speedKt: 2 }, r, H), 'too rough');
+    ok(!TE.arrivalReadingOk({ accM: 20, speedKt: 2 }, r, 10 * 60e3), 'just left');
+  });
+  check('Resume: for 10 minutes after an arrival only', function () {
+    var tr = { status: 'ended', endedHow: 'arrived', endedAt: 1000 };
+    ok(TE.canResume(tr, 1000 + 9 * 60e3));
+    ok(!TE.canResume(tr, 1000 + 11 * 60e3));
+    ok(!TE.canResume({ status: 'ended', endedHow: 'stopped', endedAt: 1000 }, 1001));
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');
