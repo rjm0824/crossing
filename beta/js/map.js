@@ -2,9 +2,7 @@
 let map,routeLine,radarLayer=null,radarOn=true;
 function initMap(){
   map=L.map('map',{zoomControl:true,attributionControl:true});
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:15,maxNativeZoom:13,attribution:'Tiles © Esri, GEBCO, NOAA, Garmin'}).addTo(map);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:15,maxNativeZoom:13}).addTo(map);
-  L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenSeaMap'}).addTo(map);
+  addChartLayers(map);   // tripmap.js (row 239: satellite up close)
   routeLine=L.polyline(RT.track.map(p=>[p.lat,p.lon]),   // RT: active-route.js (row 9)
    {color:'#5cc8ff',weight:3,dashArray:'6 6'}).addTo(map);
   RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:'#fff',weight:1,fillColor:p.ocean?'#f2b33d':'#5cc8ff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
