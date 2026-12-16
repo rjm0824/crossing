@@ -492,6 +492,24 @@
     eq(TE.arriveCheck(null).how, 'arrived', 'no GPS: trust the captain');
   });
 
+  // ---- Just tracking (piece 6) ----
+  check('Just tracking: shares from about 500 yards off the home port', function () {
+    eq(TE.trackMayShare(0.1, true), false, 'at the dock');
+    eq(TE.trackMayShare(0.3, true), true, 'past 500 yards');
+    eq(TE.trackMayShare(0.1, false), true, 'Hide my start off');
+    eq(TE.trackMayShare(null, true), false, 'no distance');
+  });
+  check('Just tracking: Hide my trail is read from its machine note', function () {
+    ok(TE.hidesTrail([wp(5, '#hidetrail')]));
+    ok(!TE.hidesTrail([wp(5, '#paused')]));
+    ok(TE.isMachine(TE.HIDE_TRAIL), 'never shown as text');
+  });
+  check('Just tracking: Back by defaults to a half hour about 4 hours out', function () {
+    var at = Date.UTC(2026, 11, 19, 11, 10, 0);           // 6:10 AM Eastern
+    eq(TE.backByDefault(at), Date.UTC(2026, 11, 19, 15, 30, 0));
+    eq(TE.backByDefault(at, 0.5), Date.UTC(2026, 11, 19, 12, 0, 0));
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

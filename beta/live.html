@@ -12,6 +12,11 @@
 <title>BETA · Crossing · Live · Goof n' Off</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="css/app.css?v=20261126r17">
+<style>
+.tp .seg{display:flex;border:1px solid #B9C8D3;border-radius:12px;overflow:hidden}
+.tp .seg button{flex:1;min-height:48px;border:0;background:var(--panel);font-size:16px;font-weight:600;color:var(--ink)}
+.tp .seg button[aria-checked="true"]{background:#0E3B5A;color:#fff}
+</style>
 </head>
 <body class="tp" data-tab="live">
 <div class="preview">BETA · trying new features, not the crossing copy</div>
@@ -26,8 +31,21 @@
   <div class="card">
     <h2>Start a trip</h2>
     <div class="note" id="doorNote" role="note"></div>
+    <div class="seg" role="radiogroup" aria-label="Trip type">
+      <button type="button" id="typeCross" role="radio" aria-checked="true">Crossing</button>
+      <button type="button" id="typeTrack" role="radio" aria-checked="false">Just tracking</button>
+    </div>
+    <span class="small" id="typeHelp"></span>
     <b id="rRoute"></b>
-    <div class="row"><span>Planned arrival</span><b id="rPlanned">–</b></div>
+    <div class="row" id="plannedRow"><span>Planned arrival</span><b id="rPlanned">–</b></div>
+    <div class="row" id="backByRow" hidden>
+      <span>Back by</span>
+      <span class="stepper">
+        <button type="button" id="bbMinus" aria-label="30 minutes earlier">−</button>
+        <b id="rBackBy">–</b>
+        <button type="button" id="bbPlus" aria-label="30 minutes later">+</button>
+      </span>
+    </div>
     <div class="row">
       <span>Overdue time</span>
       <span class="stepper">
@@ -39,8 +57,14 @@
     <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
     <label class="switch"><input type="checkbox" id="hideStart" checked> Hide my start</label>
     <span class="small" id="hideHelp"></span>
+    <div id="hideTrailBox" hidden>
+      <label class="switch"><input type="checkbox" id="hideTrail"> Hide my trail</label>
+      <span class="small">On: family see only where the boat is now, not where it has been (keeps your spots private).</span>
+    </div>
     <div class="row"><span>Home port</span><b id="hpState">not set</b></div>
     <span class="small" id="hpHelp"></span>
+    <button type="button" class="bigbtn plain" id="hpHere">Use my location (I'm at the dock)</button>
+    <div class="result" id="hpHereResult" aria-live="polite"></div>
     <button type="button" class="bigbtn plain" id="hpBtn">Set home port</button>
     <div id="hpBox" hidden>
       <span class="small">Move the map until the red crosshair is on where the boat is kept, then tap Save. Zoom in with + for accuracy. It is saved on this device only: never sent to the tracker and never in a link.</span>
@@ -74,8 +98,8 @@
   <div class="card">
     <div class="stats">
       <div><span>Speed</span><b id="sSpeed">–</b><em id="sMotion" hidden></em></div>
-      <div><span>Left to go</span><b id="sLeft">–</b></div>
-      <div><span>Live arrival estimate</span><b id="sEta">–</b></div>
+      <div><span id="lLeft">Left to go</span><b id="sLeft">–</b></div>
+      <div><span id="lEta">Live arrival estimate</span><b id="sEta">–</b></div>
       <div><span>Underway</span><b id="sUnder">–</b></div>
     </div>
     <span class="small" id="sAcc">Waiting for GPS…</span>
@@ -153,9 +177,9 @@
 <script src="js/trip-math.js?v=20261129"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=20261127"></script>
-<script src="js/trip-events.js?v=20261216"></script>
-<script src="js/live.js?v=20261216b"></script>
+<script src="js/tripmap.js?v=20261216t"></script>
+<script src="js/trip-events.js?v=20261216b"></script>
+<script src="js/live.js?v=20261216c"></script>
 <script src="js/livemenu.js?v=20261216b"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=20261216"></script>

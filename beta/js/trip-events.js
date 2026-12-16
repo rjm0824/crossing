@@ -7,6 +7,10 @@
 var TripEvents = (function () {
   'use strict';
   var PAUSED = '#paused', BACK = '#back';
+  // Just tracking (piece 6): "Hide my trail" travels as a machine note too,
+  // so the family page shows only the current position (R4). Display only.
+  var HIDE_TRAIL = '#hidetrail';
+  var GATE_NM = 0.247;                     // 500 yards, as trip-math.js
   var HOUR = 3600e3;
   var isNum = function (v) { return typeof v === 'number' && isFinite(v); };
 
@@ -58,11 +62,27 @@ var TripEvents = (function () {
     return d === 'home' ? 'Opened from your Home Screen icon.' : 'Opened in Safari (or your browser).';
   }
 
+  // Just tracking shares from about 500 yards off the dock (R8): the gate is
+  // distance from the home port only, never a line on the chart.
+  function trackMayShare(distFromHomeNm, hideStart) {
+    if (hideStart === false) return true;
+    return isNum(distFromHomeNm) && distFromHomeNm > GATE_NM;
+  }
+  function hidesTrail(items) {
+    return (items || []).some(function (it) { return it && it.kind === 'waypoint' && it.label === HIDE_TRAIL; });
+  }
+  // "Back by": the next half hour at least 30 minutes away, plus steps of 30 min.
+  function backByDefault(nowMs, hours) {
+    var half = 30 * 60e3;
+    return Math.ceil((nowMs + (hours || 4) * HOUR) / half) * half;
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
-    PAUSED: PAUSED, BACK: BACK, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
+    PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
+    trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
     isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,
     arriveCheck: arriveCheck, door: door, doorText: doorText
   };

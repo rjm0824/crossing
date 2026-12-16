@@ -113,6 +113,8 @@
     var pts0 = (held && held.route && held.route.points) || (ended && ended.points) || (seenRoute && seenRoute.points) || [];
     var dest = homeMode ? (pts0.length ? pts0[pts0.length - 1].name : 'the end of the route') : rawDest;
     var boat = (held && held.boat) || (ended && ended.boat);
+    // Just tracking (piece 6): no route, no distance or estimate; "back by".
+    var isTrack = (held && held.type === 'track') || (ended && ended.type === 'track');
     if (boat) { $('title').textContent = '⚓ ' + boat; document.title = boat + ' · Crossing'; }
 
     // Cannot reach the tracker.
@@ -136,8 +138,8 @@
           cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.';
       if (last) {
         $('odWhere').textContent = 'Last known position: ' + TripMath.fmtLatLon(last.lat, last.lon) + '.';
-        $('odPos').textContent = 'At ' + tz(last.t) + ', ' + ago(svcNow() - last.t) + ', ' +
-          (v.passedLast ? 'past ' + dest + ', heading in.' : nm(s.leftNm) + ' from ' + dest + '.');
+        $('odPos').textContent = 'At ' + tz(last.t) + ', ' + ago(svcNow() - last.t) +
+          (isTrack ? '.' : ', ' + (v.passedLast ? 'past ' + dest + ', heading in.' : nm(s.leftNm) + ' from ' + dest + '.'));
       } else {
         $('odWhere').textContent = 'No position was received for this trip.';
         $('odPos').textContent = '';
@@ -163,8 +165,9 @@
         break;
       case 'started':
         showMap = true;
-        l1 = 'Trip started at ' + tz(held.startedAt) + '. The boat\'s position will appear once it is in open water.';
-        l2 = 'Planned arrival about ' + tz(held.plannedArrival) + '.';
+        l1 = 'Trip started at ' + tz(held.startedAt) + '. The boat\'s position will appear once it is ' +
+          (isTrack ? 'about 500 yards from the dock.' : 'in open water.');
+        l2 = isTrack ? 'Back by ' + tz(held.plannedArrival) + '.' : 'Planned arrival about ' + tz(held.plannedArrival) + '.';
         if (s.noPosLate) amber = 'No position received yet, ' + Math.round(s.sinceStartMs / MIN) + ' min after the start.';
         if (pause.paused) { amber = cap + '’s phone isn’t sharing right now (since ' + t(pause.at) + ').'; calm = TripEvents.CALM; }
         break;
@@ -178,6 +181,10 @@
         else if (s.motion === 'stopped') l2 = 'Arrival estimate on hold';
         else if (s.etaMs) l2 = (quiet ? 'Estimate was about ' : s.etaPast ? 'Was due about ' : 'Arriving about ') + tz(s.etaMs);
         else l2 = 'Arrival estimate: not yet';
+        if (isTrack) {
+          l1 = s.motion === 'stopped' ? cap + ' is out on the water, stopped' : cap + ' is out on the water';
+          l2 = 'Out since ' + t(held.leftAt || held.startedAt) + ' · back by ' + tz(held.plannedArrival);
+        }
         if (s.motion === 'slow') l2 += ' · Moving slowly';
         l3 = 'Last update ' + ago(s.ageMs);
         l4 = (s.sogKt != null ? Math.round(s.sogKt) + ' kt · ' : '') + dur(svcNow() - held.startedAt) + ' underway';
@@ -209,7 +216,8 @@
     if (arr) {
       $('arrHead').textContent = homeMode ? cap + ' is home!' : cap + ' has arrived!';
       $('arrWhere').textContent = homeMode ? tz(ended.endedAt) : dest + ' \u00B7 ' + tz(ended.endedAt);
-      set('arrCross', arrRoute && arrRoute.startedAt ? 'Crossing time about ' + dur(ended.endedAt - arrRoute.startedAt) : '');
+      if (isTrack) set('arrCross', ended.startedAt ? 'Time out about ' + dur(ended.endedAt - (ended.leftAt || ended.startedAt)) : '');
+      else set('arrCross', arrRoute && arrRoute.startedAt ? 'Crossing time about ' + dur(ended.endedAt - arrRoute.startedAt) : '');
     }
 
     $('line1').textContent = l1;
@@ -220,11 +228,11 @@
     $('map').hidden = !showMap;
     if (showMap) {
       if (!map) {
-        map = makeTripMap($('map'), { points: (held.route && held.route.points) || [] });
+        map = makeTripMap($('map'), { points: (held.route && held.route.points) || [], center: held.last });
       }
       map.invalidate();
       var pos = positions();
-      map.setTrail(pos);
+      map.setTrail(TripEvents.hidesTrail(items) ? [] : pos);    // "Hide my trail" (R4)
       if (held.last) {
         var prev = null;
         for (var i = pos.length - 1; i >= 0; i--) {
