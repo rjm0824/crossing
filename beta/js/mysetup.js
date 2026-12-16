@@ -27,7 +27,7 @@ function readMySetup() {
     route: (typeof routeById === 'function') ? routeById(TRIP_PLAN ? TRIP_PLAN.route : (s && s.route && s.route.id), s) : null,
     // Plan page part A (row 11): the boat's name, the followers' first names
     // and the link to the captain's own papers folder (My Boat; https only).
-    boatName: (typeof b.name === 'string' && b.name.trim()) ? b.name.trim().slice(0, 40) : "Goof n' Off",
+    boatName: (typeof b.name === 'string' && b.name.trim()) ? b.name.trim().slice(0, 40) : 'My boat',
     followers: TRIP_PLAN ? TRIP_PLAN.followers.slice() : (s && Array.isArray(s.followers) ? s.followers : [])
       .map(f => String((f && f.name) || '').trim().slice(0, 40)).filter(Boolean),
     papers: (typeof b.papers === 'string' && /^https:\/\/[^\s"'<>]+$/.test(b.papers)) ? b.papers : null

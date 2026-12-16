@@ -31,7 +31,7 @@ async function loadRadar(){
 function gpx(){
   const pts=RT.track.map((p,i)=>`  <rtept lat="${p.lat}" lon="${p.lon}"><name>GNO${String(i+1).padStart(3,'0')}</name></rtept>`).join('\n');
   const wps=RT.wp.map(p=>`<wpt lat="${p.lat}" lon="${p.lon}"><name>${esc(p.name)}</name></wpt>`).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Goof n' Off Crossing" xmlns="http://www.topografix.com/GPX/1/1">\n${wps}\n<rte><name>${esc(RT.orig)} to ${esc(RT.dest)}</name>\n${pts}\n</rte>\n</gpx>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Crossing" xmlns="http://www.topografix.com/GPX/1/1">\n${wps}\n<rte><name>${esc(RT.orig)} to ${esc(RT.dest)}</name>\n${pts}\n</rte>\n</gpx>\n`;
 }
 $('gpxBtn').onclick=()=>{const b=new Blob([gpx()],{type:'application/gpx+xml'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=RT.abaco?'PBI-to-Green-Turtle.gpx':'my-route.gpx';document.body.appendChild(a);a.click();a.remove();};
 

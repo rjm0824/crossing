@@ -25,7 +25,12 @@
   // Word for word the Live screen's "Send link to family" message (version A,
   // draft wording for RJ's attorney). Keep the two in step.
   function familyText() {
-    var boat = trip.practice ? 'Practice run' : "Goof n' Off";
+    var boat = trip.practice ? 'Practice run' : (trip.boat || 'the boat');
+    if (trip.type === 'track') {
+      return 'Out on ' + boat + ' from ' + tz(trip.startedAt) + ', back by ' + tz(trip.plannedArrival) + '. ' +
+        'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
+        'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
+    }
     return (HOME ? 'Heading home! ' : 'Heading to Abaco! ') +
       'Leaving ' + WP[0].name + ' on ' + boat + ' at ' + tz(trip.startedAt) +
       ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +

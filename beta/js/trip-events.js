@@ -77,11 +77,30 @@ var TripEvents = (function () {
     return Math.ceil((nowMs + (hours || 4) * HOUR) / half) * half;
   }
 
+  // The captain's own boat name and first name (friends launch): from the
+  // saved setup (Menu → Setup or My Boat), never RJ's. Browser only.
+  function names() {
+    var b = {};
+    try { var s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); b = (s && s.boat) || {}; } catch (e) {}
+    var clean = function (v, n) { return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : ''; };
+    return { boat: clean(b.name, 40), captain: clean(b.captain, 30) };
+  }
+  function saveCaptain(name) {
+    try {
+      var s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null') || {};
+      s.boat = s.boat || {};
+      s.boat.captain = String(name).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 30);
+      localStorage.setItem('cx:beta:setup', JSON.stringify(s));
+      return true;
+    } catch (e) { return false; }
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
+    names: names, saveCaptain: saveCaptain,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
     isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,
     arriveCheck: arriveCheck, door: door, doorText: doorText
