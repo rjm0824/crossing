@@ -5,7 +5,7 @@ window.addEventListener('hashchange',()=>location.reload());
   // beta Nov 26): captain mode only, once per device, never for a saved trip.
   // After that the Plan page opens as usual, even if Setup was skipped.
   try{
-    if(IS_CAPTAIN&&!TRIP_PLAN&&!localStorage.getItem('cx:beta:setup')&&!localStorage.getItem('cx:beta:boat')&&!localStorage.getItem('cx:beta:setupOffered')){
+    if(IS_CAPTAIN&&!TRIP_PLAN&&window.self===window.top&&!localStorage.getItem('cx:beta:setup')&&!localStorage.getItem('cx:beta:boat')&&!localStorage.getItem('cx:beta:setupOffered')){
       localStorage.setItem('cx:beta:setupOffered',String(Date.now()));
       location.replace('setup.html?first=1');return;
     }

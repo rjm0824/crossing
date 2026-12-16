@@ -4,6 +4,15 @@
 // frame pages (Menu and its screens) always show it.
 // It only READS the trip the Live screen saved (cx:beta:trip); it never writes it.
 (function () {
+  // Inside a panel over the Live screen (piece 3, R6): no bar and no banner
+  // of its own; the Live page around it has both.
+  if (window.self !== window.top) {
+    document.documentElement.classList.add('in-panel');
+    var st = document.createElement('style');
+    st.textContent = '.in-panel .preview,.in-panel #previewBar,.in-panel .tabbar{display:none!important}';
+    document.head.appendChild(st);
+    return;
+  }
   var page = document.body.getAttribute('data-tab') || 'plan';
   var isPlan = page === 'plan';
   if (isPlan && !location.hash.startsWith('#captain')) return;

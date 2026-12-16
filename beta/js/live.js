@@ -4,6 +4,12 @@
 // not for navigation: it says where the boat is and when it may arrive.
 (function () {
   'use strict';
+  // Never run a second copy of the trip inside a panel (R6): close the panel.
+  if (window.self !== window.top) {
+    try { if (window.top.CXPanel) { window.top.CXPanel.close(); return; } } catch (e) {}
+    document.body.innerHTML = '<main><p class="card">Your trip is open behind this panel. Go back to Live.</p></main>';
+    return;
+  }
   var store = Queue.store;
   var params = new URLSearchParams(location.search);
 
