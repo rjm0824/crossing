@@ -251,6 +251,7 @@
   // ---- Continue a trip here (piece 2) ----
   $('contInNo').onclick = function () { handIn = null; show('contIn', false); };
   $('contInYes').onclick = function () {
+    show('handedNote', false);
     if (!handIn) return;
     var h = homePort(), c = handIn;
     var rule = c.type === 'track' ? (h ? { kind: 'home', lat: h.lat, lon: h.lon } : null) : TripMath.endRule(RULES, h);
@@ -313,6 +314,7 @@
   }
 
   $('startBtn').onclick = function () {
+    show('handedNote', false);
     if (startBusy) return;
     var inviteTyped = ($('invite').value || '').trim();
     var invite = !$('inviteBox').hidden ? inviteTyped : store.get('invite');
@@ -938,7 +940,11 @@
     if (map) map.clearBoat();
     show('contBox', false); show('contBtn', true);
     showReady();
-    setResult($('startResult'), '\u2713 This device stopped tracking. The trip keeps going on your other device.', 'good');
+    // Say so at the top, where it's seen (RJ, Dec 16: the old line was below the fold).
+    var dev = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device';
+    $('handedNote').querySelector('b').textContent = '\u2713 This ' + dev + ' stopped tracking.';
+    show('handedNote', true);
+    window.scrollTo(0, 0);
   };
 
   $('stopBtn').onclick = function () { show('stopDialog', true); $('stopNo').focus(); };
