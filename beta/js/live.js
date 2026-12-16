@@ -125,6 +125,7 @@
       : 'Off: your position is shared from the dock. For test runs away from home only.');
     renderHome();
     renderDoor();
+    if (!$('capName').value) $('capName').value = TripEvents.names().captain;
     var saved = store.get('invite');
     show('inviteBox', !saved);
     show('inviteChange', !!saved);
@@ -136,6 +137,12 @@
     odSteps = 0;
     renderReady();
   }
+  // ---- The captain's own names (friends launch) ----
+  function boatName() { return TripEvents.names().boat || 'My boat'; }
+  function captainName() { return ($('capName').value || '').trim().slice(0, 30); }
+  text('liveBoat', boatName());
+  document.title = 'BETA · Live · ' + boatName();
+
   // ---- Which door (piece 1): Home Screen icon or Safari keep separate saved data ----
   var DOOR = TripEvents.door();
   function renderDoor() {
@@ -238,7 +245,9 @@
     if (startBusy) return;
     var inviteTyped = ($('invite').value || '').trim();
     var invite = !$('inviteBox').hidden ? inviteTyped : store.get('invite');
+    if (!captainName()) { setResult($('startResult'), 'Type your first name first. Your followers see it.', 'bad'); $('capName').focus(); return; }
     if (!invite) { setResult($('startResult'), 'Type the invite code first.', 'bad'); $('invite').focus(); return; }
+    TripEvents.saveCaptain(captainName());
     startBusy = true;
     $('startBtn').disabled = true;
     text('startBtn', 'Starting…');
@@ -264,7 +273,7 @@
       var rule = TripMath.endRule(RULES, homePort());
       var body = {
         invite: invite,
-        boat: (PRACTICE_URL ? 'Practice run' : "Goof n' Off"), captain: 'RJ',
+        boat: (PRACTICE_URL ? 'Practice run' : boatName()), captain: captainName(),
         // With a home port the destination is saved as "Home" (never where it is),
         // so the family page knows to say "heading in" and "RJ is home!".
         route: { name: RULES.name, points: RULES.points, dest: rule.kind === 'home' ? 'Home' : RULES.dest, cruiseKt: CRUISE_KT },
@@ -283,7 +292,7 @@
     var planned = plannedNow(), overdue = overdueFor(planned);
     var body = {
       invite: invite,
-      boat: (PRACTICE_URL ? 'Practice run' : "Goof n' Off"), captain: 'RJ',
+      boat: (PRACTICE_URL ? 'Practice run' : boatName()), captain: captainName(),
       type: 'track',
       route: { name: 'Just tracking', points: [], dest: 'Home', cruiseKt: CRUISE_KT },
       plannedArrival: planned, overdueAt: overdue
@@ -328,7 +337,8 @@
       practice: PRACTICE_URL, overdueTest: PRACTICE_URL && OVERDUE_TEST,
       lastRecordT: 0,
       endRule: body.endRule || { kind: 'route' }, passedLast: false,
-      type: body.type === 'track' ? 'track' : 'crossing', hideTrail: !!body.hideTrail
+      type: body.type === 'track' ? 'track' : 'crossing', hideTrail: !!body.hideTrail,
+      boat: body.boat, captain: body.captain
     };
     if (TripMath.isGood(reading)) trip.startPoint = { lat: reading.lat, lon: reading.lon };
     saveTrip();
@@ -643,7 +653,7 @@
   // screen; the iPad or iPhone does the sending, so it never says "sent".
   function familyText() {
     var home = DIR === 'home';
-    var boat = trip.practice ? 'Practice run' : "Goof n' Off";
+    var boat = trip.practice ? 'Practice run' : (trip.boat || boatName());
     if (trip.type === 'track') {
       return 'Out on ' + boat + ' from ' + tz(trip.startedAt) + ', back by ' + tz(trip.plannedArrival) + '. ' +
         'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +

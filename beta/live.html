@@ -9,9 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#F3F6F8">
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
-<title>BETA · Crossing · Live · Goof n' Off</title>
+<title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=p54">
+<link rel="stylesheet" href="css/app.css?v=p55">
 <style>
 .tp .seg{display:flex;border:1px solid #B9C8D3;border-radius:12px;overflow:hidden}
 .tp .seg button{flex:1;min-height:48px;border:0;background:var(--panel);font-size:16px;font-weight:600;color:var(--ink)}
@@ -21,7 +21,7 @@
 <body class="tp" data-tab="live">
 <div class="preview">BETA · trying new features, not the crossing copy</div>
 <header>
-  <h1>⚓ Live · Goof n' Off</h1>
+  <h1>⚓ Live · <span id="liveBoat">My boat</span></h1>
   <span class="tag" id="practiceTag" hidden>PRACTICE</span>
 </header>
 <main>
@@ -73,6 +73,8 @@
       <button type="button" class="bigbtn plain" id="hpRemove" hidden>Remove home port</button>
       <button type="button" class="bigbtn plain" id="hpCancel">Cancel</button>
     </div>
+    <label for="capName"><b>Your first name</b> <span class="small">(your followers see it)</span></label>
+    <input type="text" id="capName" maxlength="30" autocomplete="given-name" placeholder="e.g. Nick">
     <div id="inviteBox" hidden>
       <label for="invite"><b>Invite code</b></label>
       <input type="password" id="invite" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -177,9 +179,9 @@
 <script src="js/trip-math.js?v=20261129"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=p54"></script>
-<script src="js/trip-events.js?v=p54"></script>
-<script src="js/live.js?v=p54"></script>
+<script src="js/tripmap.js?v=p55"></script>
+<script src="js/trip-events.js?v=p55"></script>
+<script src="js/live.js?v=p55"></script>
 <script src="js/livemenu.js?v=20261216b"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=20261216"></script>

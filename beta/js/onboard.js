@@ -12,13 +12,13 @@
   // routes that exist today (the Bimini presets arrive in row 9).
   var HULLS = ['Center console', 'Walkaround', 'Express cruiser', 'Catamaran'];
   var Q = [
-    { ask: 'What do you call her?', chips: ["Goof n' Off", 'No name yet'], ph: 'Boat name' },
+    { ask: 'What do you call her?', chips: ['No name yet'], ph: 'Boat name' },
     { ask: 'What kind of boat is she?', chips: HULLS, ph: 'e.g. Sportfish' },
     { ask: 'How long, and what’s pushing her?', chips: ['30 ft · twin outboards', '34 ft · triple outboards', '40 ft · twin diesels'], ph: 'e.g. 39 ft, triple 300s' },
     { ask: 'Cruise speed and fuel tank?', chips: ['26 kt · 150 gal', '30 kt · 300 gal', '20 kt · 400 gal'], ph: 'e.g. 26 kt, 215 gal' },
     { ask: 'About how much fuel does she burn at cruise?', chips: ['9 gph', '14 gph', 'Not sure'], ph: 'e.g. 28 gph' },
     { ask: 'Where do you usually go?', chips: ['West Palm → Green Turtle', 'Somewhere else'], ph: 'e.g. Lake Worth to Great Sale' },
-    { ask: 'Who worries when you’re out there? They can watch you cross, live, from one link. No app needed.', chips: ['Haile + Mom', 'Just one person', 'Set up later'], ph: 'First names, e.g. Haile, Mom' }
+    { ask: 'Who worries when you’re out there? They can watch you cross, live, from one link. No app needed.', chips: ['Just one person', 'Set up later'], ph: 'First names, e.g. Sam, Mom' }
   ];
 
   var saved = S.load() || {};
@@ -257,7 +257,7 @@
     var useAnswers = st.answers.length && (s.answersAt || 0) > (s.boatCheckedAt || 0);
     function pick(k, savedV) { var a = f[k]; return useAnswers && a ? a : (savedV != null && savedV !== '' ? String(savedV) : a); }
     st.form = {
-      name: pick('name', b.name), type: pick('type', b.type), length: pick('length', b.length), engines: pick('engines', b.engines),
+      captain: b.captain || '', name: pick('name', b.name), type: pick('type', b.type), length: pick('length', b.length), engines: pick('engines', b.engines),
       cruise: pick('cruise', b.cruiseKt), tank: pick('tank', b.tankGal), burn: pick('burn', b.burnGph),
       burnEstimate: useAnswers && f.burn ? f.burnEstimate : !!b.burnEstimate
     };
@@ -344,7 +344,8 @@
       fromFriend() ? h('p', { class: 'ob-ok', text: 'Pre-filled from your friend’s setup. Check it over, add your boat’s name, and change anything that’s different.' })
         : st.answers.length ? h('p', { class: 'ob-ok', text: 'Filled in from your answers. Check it over and change anything that’s wrong.' }) : null,
       h('div', { class: 'ob-card' }, [
-        field('name', 'Boat name', f.name, { max: 40, ph: "e.g. Goof n' Off" }),
+        field('captain', 'Your first name (your followers see it)', f.captain, { max: 30, ph: 'e.g. Nick' }),
+        field('name', 'Boat name', f.name, { max: 40, ph: 'e.g. Sea Breeze' }),
         field('type', 'Type of boat', f.type, { max: 40, ph: 'e.g. Center console', extra: typeChips }),
         field('length', NUMS.length.label, f.length, { num: true, max: 6, ph: NUMS.length.ph }),
         field('engines', 'Engines', f.engines, { max: 60, ph: 'e.g. Triple 300 hp outboards' }),
@@ -365,7 +366,7 @@
       ]) : null
     ];
     function save() {
-      var out = { name: clip(f.name, 40), type: clip(f.type, 40), engines: clip(f.engines, 60), burnEstimate: !!f.burnEstimate };
+      var out = { captain: clip(f.captain, 30), name: clip(f.name, 40), type: clip(f.type, 40), engines: clip(f.engines, 60), burnEstimate: !!f.burnEstimate };
       var bad = null;
       ['length', 'cruise', 'tank', 'burn'].forEach(function (k) {
         var raw = clip(f[k], 20), v = raw === '' ? '' : numOK(k, raw);

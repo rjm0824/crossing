@@ -6,7 +6,8 @@
 (function () {
   function $(id) { return document.getElementById(id); }
   var FIELDS = [
-    { id: 'name',   label: 'Boat name',          max: 40, ph: "Goof n' Off" },
+    { id: 'captain',label: 'Your first name (your followers see it)', max: 30, ph: 'e.g. Nick' },
+    { id: 'name',   label: 'Boat name',          max: 40, ph: 'e.g. Sea Breeze' },
     { id: 'make',   label: 'Make and model',     max: 60, ph: 'e.g. Center console, make and model' },
     { id: 'length', label: 'Length (feet)',      max: 3,  ph: 'e.g. 39', num: true },
     { id: 'engines',label: 'Engines',            max: 60, ph: 'e.g. Twin 300 hp outboards' },
@@ -17,8 +18,8 @@
     // or stores the papers. https links only.
     { id: 'papers', label: 'Link to your boat papers (optional)', max: 500, ph: 'https:// your Drive, iCloud or Dropbox folder', url: true }
   ];
-  // Today's preview is RJ's boat, so the name starts filled in.
-  var DEFAULTS = { name: "Goof n' Off" };
+  // Friends launch: nothing filled in for a new captain.
+  var DEFAULTS = {};
 
   function load() {
     var s = window.CXSetup.load();

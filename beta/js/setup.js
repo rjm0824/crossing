@@ -10,6 +10,7 @@
 //   v: 1,
 //   boat: {
 //     name, make, length, engines, colour, marina,  // My Boat profile (strings)
+//     captain,     // the captain's first name, shown to followers (friends launch)
 //     type,        // 'Center console' | 'Walkaround' | 'Express cruiser' | 'Catamaran' | typed text
 //     cruiseKt,    // number, 5 to 60
 //     tankGal,     // number, 10 to 2000
