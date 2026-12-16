@@ -944,3 +944,26 @@ it.
 --------------------------------------------------------------------------------
 
 *Drafted with EGM*
+
+## R1 change (Dec 16, 2026): trip type, Left at, new destination, replaced link
+
+From `live-family.md` revision 3, decision R1 (RJ, Dec 7). The freeze is
+lifted for this one change only. Database: `migrations/0002_trip_type_dest.sql`
+adds six columns with defaults, so the published program and every client
+(`next/`, `beta/`) keep working unchanged.
+
+*   **Start** takes optional `type` (`crossing`, the default, or `track`) and
+    `leftAt` (whole ms, no earlier than 12 hours ago, not in the future;
+    display only). A `track` trip may have 0 to 30 route points.
+*   **New item kinds:** `dest` (`lat`, `lon`, `label` = place name, up to 40
+    characters; counts toward the 5,000-item cap) and `replaced` (`value` =
+    the new trip's family key, 32 hex characters; not capped). The newest of
+    each by device time wins, as for `overdue`.
+*   **Read** adds, only when set: `type: 'track'`, `leftAt`, `newDest`
+    (`{ name, lat, lon, t }`). Ended answers (within the 2-hour window) carry
+    the same three, and a stopped trip also carries `replacedBy`. Still no
+    position after a trip ends. The old `dest` text field is unchanged.
+*   **Publishing:** merging the pull request republishes the preview copy;
+    the deploy command already applies new migrations first. Nothing for RJ
+    to run by hand, unless the publish fails (README: paste the migration
+    into the database console, then retry).
