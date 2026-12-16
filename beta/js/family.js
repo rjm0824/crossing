@@ -173,6 +173,7 @@
         break;                                     // shown in the arrived card below
       case 'stopped':
         l1 = cap + ' stopped sharing at ' + tz(ended.endedAt) + '. This page no longer shows the boat.';
+        l2 = 'If ' + cap + ' is still out, ask for the new link.';
         break;
       case 'started':
         showMap = true;
@@ -237,6 +238,13 @@
     var recent = nd && held && nd.t && svcNow() - nd.t < 30 * MIN;
     set('planChange', recent ? 'Plans changed ' + t(nd.t) + ': now heading to ' + nd.name +
       (s.etaMs && s.motion !== 'stopped' ? ', about ' + t(s.etaMs) : '') + '.' : '');
+    // R3: a newer trip replaced this one: send followers there.
+    var newer = TripEvents.replacedBy(ended || held, items);
+    $('newTripBox').hidden = !newer;
+    if (newer) {
+      l1 = cap + ' started a new trip.'; l2 = ''; l3 = ''; l4 = ''; amber = ''; calm = '';
+      $('newTripBtn').onclick = function () { location.hash = '#k=' + newer; };
+    }
     $('line1').textContent = l1;
     set('line2', l2); set('line3', l3); set('line4', l4); set('amber', amber); set('calm', calm);
     $('line2').style.opacity = greyed ? '.55' : '';
