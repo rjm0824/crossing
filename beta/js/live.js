@@ -591,6 +591,8 @@
     text('lLeft', tr ? 'From home port' : 'Left to go');
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     show('destBtn', !tr);
+    // Shown on its own once the trip has been handed over or picked up here (RJ, Dec 16).
+    show('contHand', !!(trip.handoverShown || trip.continued));
     if (trip.newDest) showDestMarker();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
       : trip.endRule && trip.endRule.kind === 'home'
@@ -926,6 +928,9 @@
   $('contYes').onclick = function () {
     $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip);
     show('contLinkBox', true); show('contYes', false);
+    // From now on this trip may run on two devices: keep the stop button on Live.
+    trip.handoverShown = true; saveTrip();
+    show('contHand', true);
   };
   $('contCopy').onclick = function () {
     var v = $('contLink').value;

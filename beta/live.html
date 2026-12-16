@@ -172,10 +172,10 @@
         <input type="text" id="contLink" class="linkbox" readonly aria-label="Continue link">
         <button type="button" class="bigbtn plain" id="contCopy">Copy the link</button>
         <div class="result" id="contResult" aria-live="polite"></div>
-        <span class="small">Open it on the other device. Then stop tracking here, so only one device shares:</span>
-        <button type="button" class="bigbtn plain" id="contHand">Stop tracking on this device (the trip keeps going)</button>
+        <span class="small">Open it on the other device. Then tap "Stop tracking on this device" below, so only one device shares.</span>
       </div>
     </div>
+    <button type="button" class="bigbtn plain" id="contHand" hidden>Stop tracking on this device (the trip keeps going)</button>
   </div>
   <div class="card" id="logCard" hidden>
     <h2>Check-ins and changes</h2>
@@ -256,7 +256,7 @@
 <script src="js/queue.js?v=20261129"></script>
 <script src="js/tripmap.js?v=p62"></script>
 <script src="js/trip-events.js?v=p62b"></script>
-<script src="js/live.js?v=hand1"></script>
+<script src="js/live.js?v=hand2"></script>
 <script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=p62"></script>
