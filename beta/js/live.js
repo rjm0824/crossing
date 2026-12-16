@@ -950,6 +950,7 @@
         show('contNewCode', true); return;
       }
       trip.handoverShown = true; trip.codeAt = svcNow(); trip.pickupSeen = false; saveTrip();
+      text('contWatch', 'Watching for your other device\u2026');
       text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
       showQr(res.data.code);
       text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
@@ -1077,13 +1078,15 @@
     lookingPick = true;
     Tracker.call('/v1/read', { familyKey: trip.familyKey, after: trip.seenSeq || 0 }).then(function (res) {
       lookingPick = false;
-      if (!res.ok || !trip || trip.status !== 'underway' || !res.data || !res.data.items) return;
+      if (!trip || trip.status !== 'underway') return;
+      if (!res.ok || !res.data || !res.data.items) { text('contWatch', 'No signal: still watching for your other device.'); return; }
+      text('contWatch', 'Watching for your other device\u2026 (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
       var found = false;
       res.data.items.forEach(function (it) {
         if (it.seq > (trip.seenSeq || 0)) trip.seenSeq = it.seq;
         if (it.kind === 'waypoint' && it.label === TripEvents.PICKED && it.t >= trip.codeAt - 2 * MIN) found = true;
       });
-      if (found) { trip.pickupSeen = true; show('tookDialog', true); $('tookStop').focus(); }
+      if (found) { trip.pickupSeen = true; text('contWatch', '\u2713 Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
       saveTrip();
     });
   }, 3e3);       // RJ, Dec 16: near-immediate. Stops once picked up or after 20 min.
