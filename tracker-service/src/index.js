@@ -89,10 +89,10 @@ async function start(body, env, now, m) {
   const f = v.fields;
   m.add(await env.DB.prepare(
     `INSERT INTO trips (trip_key_hash, family_key_hash, boat, captain, route_json,
-       planned_arrival, overdue_at, started_at, last_activity)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       planned_arrival, overdue_at, started_at, last_activity, trip_type, left_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(await hashKey(tripKey), await hashKey(familyKey), f.boat, f.captain, f.route_json,
-    f.planned_arrival, f.overdue_at, now, now).run());
+    f.planned_arrival, f.overdue_at, now, now, f.trip_type, f.left_at).run());
 
   return { tripKey, familyKey, startedAt: now };
 }
@@ -150,10 +150,15 @@ async function add(body, env, now, m) {
        status         = CASE WHEN ?7 > state_t THEN ?8  ELSE status END,
        ended_at       = CASE WHEN ?7 > state_t THEN ?9  ELSE ended_at END,
        end_learned_at = CASE WHEN ?7 > state_t THEN ?10 ELSE end_learned_at END,
-       state_t        = MAX(state_t, ?7)
+       state_t        = MAX(state_t, ?7),
+       dest_json      = CASE WHEN ?12 > dest_t THEN ?13 ELSE dest_json END,
+       dest_t         = MAX(dest_t, ?12),
+       replaced_by    = CASE WHEN ?14 > replaced_t THEN ?15 ELSE replaced_by END,
+       replaced_t     = MAX(replaced_t, ?14)
      WHERE id = ?11 RETURNING status`,
   ).bind(a.addCount, a.lastActivity, a.lastT, a.lastJson, a.overdueT, a.overdueAt,
-    a.stateT, a.status, a.endedAt, a.endLearnedAt, trip.id).all());
+    a.stateT, a.status, a.endedAt, a.endLearnedAt, trip.id,
+    a.destT, a.destJson, a.replacedT, a.replacedBy).all());
 
   return { status: updated.results[0]?.status ?? a.next.status, results };
 }
