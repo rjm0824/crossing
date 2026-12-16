@@ -272,9 +272,9 @@
     saveTrip();
     store.set('startedHere', true);
     handIn = null; show('contIn', false);
+    showLive();          // starts the queue on this trip's key first
     // Tell the first device (it asks whether to stop). A hidden note: the family page skips it.
     Queue.enqueue({ id: QueueRules.eventId(), t: svcNow(), kind: 'waypoint', label: TripEvents.PICKED });
-    showLive();
   };
   $('typeCross').onclick = function () { TYPE = 'crossing'; store.set('tripType', TYPE); renderReady(); };
   $('typeTrack').onclick = function () { TYPE = 'track'; store.set('tripType', TYPE); bbSteps = 0; renderReady(); };

@@ -236,6 +236,7 @@ var Queue = (typeof window === 'undefined') ? null : (function () {
     onStatus: function (fn) { listeners.push(fn); fn(status()); },
     start: function (key) { tripKey = key; notFound = false; sendNow(); },
     clear: function () {
+      tripKey = null;     // a cleared queue belongs to no trip until start() (RJ's test, Dec 16)
       store.remove('queue'); store.remove('log'); store.remove('lastrx');
       stuck = []; notAccepted = 0; eventError = null; notFound = false; lastReceivedMs = null; lastError = null;
       emit();
