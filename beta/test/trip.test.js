@@ -575,6 +575,28 @@
     ok(!TE.canResume({ status: 'ended', endedHow: 'stopped', endedAt: 1000 }, 1001));
   });
 
+  // ---- Continue on another device, replaced link (piece 2) ----
+  var K1 = 'a'.repeat(32), K2 = 'b'.repeat(32);
+  check('Continue: the link carries the trip, never the start or home port', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'home', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'track', hideStart: true,
+      gateOpened: true, leftAt: 5, boat: 'Reel Deal', captain: 'Nick', startPoint: { lat: 1, lon: 2 }, endRule: { kind: 'home', lat: 3, lon: 4 } };
+    var h = TE.handoverHash(tr);
+    ok(h.indexOf('#cont=') === 0, 'after #');
+    ok(h.indexOf('lat') === -1, 'no position in the link');
+    var back = TE.readHandover(h);
+    eq(back.tripKey, K1); eq(back.familyKey, K2); eq(back.type, 'track'); eq(back.leftAt, 5); eq(back.captain, 'Nick'); eq(back.gateOpened, true);
+  });
+  check('Continue: a broken or foreign link is ignored', function () {
+    eq(TE.readHandover('#cont=nonsense'), null);
+    eq(TE.readHandover('#k=' + K1), null);
+    eq(TE.readHandover('#cont=' + encodeURIComponent(JSON.stringify({ k: 'x', f: K2, s: 1, p: 2, o: 3 }))), null);
+  });
+  check('Replaced: from the ended answer or the newest item', function () {
+    eq(TE.replacedBy({ replacedBy: K2 }, []), K2);
+    eq(TE.replacedBy({}, [{ kind: 'replaced', t: 1, value: K1 }, { kind: 'replaced', t: 2, value: K2 }]), K2);
+    eq(TE.replacedBy({ replacedBy: 'bad' }, []), null);
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

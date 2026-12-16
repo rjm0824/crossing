@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=p58">
+<link rel="stylesheet" href="css/app.css?v=p59">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -38,6 +38,13 @@
 
 <!-- Ready screen: no trip in progress -->
 <section id="ready" hidden>
+  <div class="card" id="contIn" hidden>
+    <h2>Continue a trip</h2>
+    <span id="contInText"></span>
+    <button type="button" class="bigbtn go" id="contInYes">Continue this trip here</button>
+    <button type="button" class="bigbtn plain" id="contInNo">Not now</button>
+    <div class="result" id="contInResult" aria-live="polite"></div>
+  </div>
   <div class="card">
     <h2>Start a trip</h2>
     <div class="note" id="doorNote" role="note"></div>
@@ -153,6 +160,18 @@
     <button type="button" class="bigbtn plain" id="copyBtn">Copy family link</button>
     <div class="result" id="copyResult" aria-live="polite"></div>
     <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Family link">
+    <button type="button" class="bigbtn plain" id="contBtn">Continue on another device</button>
+    <div id="contBox" hidden>
+      <span class="small"><b>For your own phone or iPad only.</b> This link picks up this same trip and family link on another device (or from your Home Screen icon). Anyone with it can stop your trip, so never send it to family.</span>
+      <button type="button" class="bigbtn plain" id="contYes">Yes, this is for my device: show the link</button>
+      <div id="contLinkBox" hidden>
+        <input type="text" id="contLink" class="linkbox" readonly aria-label="Continue link">
+        <button type="button" class="bigbtn plain" id="contCopy">Copy the link</button>
+        <div class="result" id="contResult" aria-live="polite"></div>
+        <span class="small">Open it on the other device. Then stop tracking here, so only one device shares:</span>
+        <button type="button" class="bigbtn plain" id="contHand">Stop tracking on this device (the trip keeps going)</button>
+      </div>
+    </div>
   </div>
   <div class="card" id="logCard" hidden>
     <h2>Check-ins and changes</h2>
@@ -228,15 +247,15 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
-<script src="js/trip-math.js?v=p58"></script>
+<script src="js/trip-math.js?v=20261216j"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=p58"></script>
-<script src="js/trip-events.js?v=p58"></script>
-<script src="js/live.js?v=p58"></script>
-<script src="js/livemenu.js?v=p58"></script>
+<script src="js/tripmap.js?v=p59"></script>
+<script src="js/trip-events.js?v=p59"></script>
+<script src="js/live.js?v=p59"></script>
+<script src="js/livemenu.js?v=p59"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
-<script src="js/frame.js?v=p58"></script>
+<script src="js/frame.js?v=p59"></script>
 <script src="js/offline.js?v=20261126a"></script>
 </body>
 </html>

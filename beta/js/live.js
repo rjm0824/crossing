@@ -80,6 +80,14 @@
 
   // ---- On load ----
   trip = store.get('trip');
+  // A "Continue on another device" link (piece 2): read it, then take it out
+  // of the address bar so it isn't left in the history.
+  var handIn = TripEvents.readHandover(location.hash);
+  if (handIn && handIn.dir !== DIR && !(trip && trip.status === 'underway')) {
+    location.replace(linkWith(handIn.dir) + location.hash); return;
+  }
+  if (handIn) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  if (handIn && trip && trip.status === 'underway') handIn = null;     // a trip is already running here
   if (trip && trip.dir && trip.dir !== DIR) { location.replace(linkWith(trip.dir)); return; }
 
   var map = null;
@@ -143,6 +151,9 @@
   }
   function showReady() {
     show('ready', true); show('live', false); show('ended', false);
+    show('contIn', !!handIn);
+    if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
+      ' on this device. Same trip, same family link. Your followers won\'t notice a thing.');
     show('practiceTag', PRACTICE_URL);
     $('hideStart').checked = true;          // not remembered between trips
     odSteps = 0; laSteps = 0;
@@ -236,6 +247,26 @@
       btn.disabled = false;
       setResult($('hpAddrResult'), 'Couldn\'t reach the address search. Move the map instead.', 'bad');
     });
+  };
+  // ---- Continue a trip here (piece 2) ----
+  $('contInNo').onclick = function () { handIn = null; show('contIn', false); };
+  $('contInYes').onclick = function () {
+    if (!handIn) return;
+    var h = homePort(), c = handIn;
+    var rule = c.type === 'track' ? (h ? { kind: 'home', lat: h.lat, lon: h.lon } : null) : TripMath.endRule(RULES, h);
+    if (!rule) { setResult($('contInResult'), 'Fishing trips end at the home port: set it on this device first (below), then tap Continue again.', 'bad'); return; }
+    if (rule.kind === 'home') rule.r = TripEvents.ydToNm(circle());
+    Queue.clear(); store.remove('trail');
+    trip = {
+      tripKey: c.tripKey, familyKey: c.familyKey, dir: DIR, startedAt: c.startedAt, clockOffsetMs: 0,
+      plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: null, gateOpened: c.gateOpened,
+      status: 'underway', endedAt: null, endedHow: null, practice: false, overdueTest: false, lastRecordT: 0,
+      endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true
+    };
+    saveTrip();
+    store.set('startedHere', true);
+    handIn = null; show('contIn', false);
+    showLive();
   };
   $('typeCross').onclick = function () { TYPE = 'crossing'; store.set('tripType', TYPE); renderReady(); };
   $('typeTrack').onclick = function () { TYPE = 'track'; store.set('tripType', TYPE); bbSteps = 0; renderReady(); };
@@ -377,6 +408,14 @@
     var gotAt = Date.now();
     store.set('invite', body.invite);
     store.set('startedHere', true);
+    var prev = store.get('prevTrip');
+    if (prev && prev.tripKey && Date.now() - prev.endedAt < 2 * HOUR) {
+      var box = store.get('outbox') || [];
+      box.push({ tripKey: prev.tripKey, item: { id: QueueRules.eventId(), t: Math.round(Date.now()), kind: 'replaced', value: data.familyKey } });
+      store.set('outbox', box);
+      setTimeout(flushOutbox, 500);
+    }
+    store.remove('prevTrip');
     Queue.clear();
     store.remove('trail');
     trip = {
@@ -878,6 +917,29 @@
     render();
   };
 
+  // ---- Continue on another device (piece 2): shown only behind a yes ----
+  $('contBtn').onclick = function () { show('contBox', true); show('contLinkBox', false); show('contBtn', false); };
+  $('contYes').onclick = function () {
+    $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip);
+    show('contLinkBox', true); show('contYes', false);
+  };
+  $('contCopy').onclick = function () {
+    var v = $('contLink').value;
+    var shown = function () { $('contLink').select(); setResult($('contResult'), 'Press and hold the link to copy it.', 'wait'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function () { setResult($('contResult'), 'Link copied', 'good'); }, shown);
+    else shown();
+  };
+  $('contHand').onclick = function () {
+    if (Queue.status().waiting) { setResult($('contResult'), 'Still sending saved updates. Wait for signal, then try again.', 'wait'); return; }
+    stopGps(); releaseAwake();
+    store.remove('trip'); store.remove('trail'); Queue.clear();
+    trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
+    if (map) map.clearBoat();
+    show('contBox', false); show('contBtn', true);
+    showReady();
+    setResult($('startResult'), '\u2713 This device stopped tracking. The trip keeps going on your other device.', 'good');
+  };
+
   $('stopBtn').onclick = function () { show('stopDialog', true); $('stopNo').focus(); };
   $('stopNo').onclick = function () { show('stopDialog', false); };
   $('stopYes').onclick = function () { show('stopDialog', false); endTrip('stopped'); };
@@ -970,11 +1032,28 @@
   $('newBtn').onclick = function () {
     setResult($('delResult'), '');
     if (Queue.status().waiting) return;
+    // R3: remember the old trip, so its link can point to the next one.
+    if (trip && trip.status === 'ended' && !trip.deleted && trip.endedAt && svcNow() - trip.endedAt < 2 * HOUR) {
+      store.set('prevTrip', { tripKey: trip.tripKey, endedAt: trip.endedAt });
+    }
     store.remove('trip'); store.remove('trail'); Queue.clear();
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
     if (map) map.clearBoat();
     showReady();
   };
+  // The old trip's "replaced" note waits in a small outbox until it lands
+  // (so it still goes if there is no signal right now).
+  function flushOutbox() {
+    var box = store.get('outbox') || [];
+    if (!box.length) return;
+    var item = box[0];
+    Tracker.call('/v1/add', { tripKey: item.tripKey, items: [item.item] }).then(function (res) {
+      var keep = store.get('outbox') || [];
+      if (res.ok || res.error === 'not_found' || res.error === 'bad_request') { keep = keep.filter(function (x) { return x.item.id !== item.item.id; }); store.set('outbox', keep); if (keep.length) flushOutbox(); }
+    });
+  }
+  setInterval(flushOutbox, 60e3);
+  setTimeout(flushOutbox, 3000);
 
   // =====================================================================
   // Keep the screen awake (copied from tracking.js)
@@ -1037,7 +1116,7 @@
   setInterval(function () { if (underway() && !trip.practice) render(); }, 10e3);
 
   // ---- First screen ----
-  if (!trip) showReady();
+  if (!trip || (handIn && trip.status !== 'underway')) showReady();
   else if (trip.status === 'underway') showLive();
   else showEnded();
 })();

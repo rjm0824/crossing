@@ -152,12 +152,45 @@ var TripEvents = (function () {
     return !!trip && trip.status === 'ended' && trip.endedHow === 'arrived' && isNum(trip.endedAt) && nowMs - trip.endedAt < RESUME_MS;
   }
 
+  // "Continue on another device" (piece 2): everything a second device or the
+  // other door needs to pick up the same trip, after # (never sent to the
+  // website). Never the start point or the home port.
+  var KEY = /^[0-9a-f]{32}$/;
+  function handoverHash(trip) {
+    var o = { k: trip.tripKey, f: trip.familyKey, d: trip.dir, s: trip.startedAt, p: trip.plannedArrival, o: trip.overdueAt,
+      y: trip.type === 'track' ? 't' : 'c', h: trip.hideStart === false ? 0 : 1, g: trip.gateOpened ? 1 : 0 };
+    if (trip.leftAt) o.l = trip.leftAt;
+    if (trip.boat) o.b = trip.boat;
+    if (trip.captain) o.n = trip.captain;
+    return '#cont=' + encodeURIComponent(JSON.stringify(o));
+  }
+  function readHandover(hash) {
+    var m = /[#&]cont=([^&]+)/.exec(hash || '');
+    if (!m) return null;
+    var o;
+    try { o = JSON.parse(decodeURIComponent(m[1])); } catch (e) { return null; }
+    if (!o || !KEY.test(o.k) || !KEY.test(o.f) || !isNum(o.s) || !isNum(o.p) || !isNum(o.o)) return null;
+    return {
+      tripKey: o.k, familyKey: o.f, dir: o.d === 'home' ? 'home' : 'over', startedAt: o.s, plannedArrival: o.p, overdueAt: o.o,
+      type: o.y === 't' ? 'track' : 'crossing', hideStart: o.h !== 0, gateOpened: o.g === 1,
+      leftAt: isNum(o.l) ? o.l : null, boat: typeof o.b === 'string' ? o.b.slice(0, 40) : '', captain: typeof o.n === 'string' ? o.n.slice(0, 30) : ''
+    };
+  }
+  // A replaced link (R3): the new trip's family key, from the tracker's
+  // ended answer or a "replaced" item.
+  function replacedBy(read, items) {
+    if (read && typeof read.replacedBy === 'string' && KEY.test(read.replacedBy)) return read.replacedBy;
+    var best = null;
+    (items || []).forEach(function (it) { if (it && it.kind === 'replaced' && KEY.test(it.value || '') && (!best || it.t > best.t)) best = it; });
+    return best ? best.value : null;
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
+    names: names, saveCaptain: saveCaptain, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,

@@ -2,6 +2,27 @@
 
 Everything a new build session needs, pulled from the planning chats. Decisions here are RJ's unless marked as a recommendation. The Google project doc ("Crossing App — Project Doc (shared)") has the full dated history.
 
+## Start here: Dec 16, 2026 (Live rework built, all draft PRs)
+
+Revision 4 of `docs/designs/live-family.md` (PR #49) sets the order. Every
+piece of revision 3 is built in `beta/` as a draft PR, most stacked, merge in
+this order: #49 (docs) → #50 piece 1 → #51 tracker R1 (auto-deploys on merge;
+migration 0002) → #52 satellite map → #53 panels over Live → #54 Just
+tracking → #55 captain's own names, general onboarding → #56 Change
+destination → #57 Left at → #58 arrival always lands (+ `privacy.html` lines
+for Joey) → #59 continue on another device + replaced link. #52 branches from
+main, so expect a small `beta/sw.js` VERSION and `?v=` conflict there.
+
+Rules kept: `trip-events.js` is the only reader/writer of machine notes
+(`#paused`, `#back`, `#hidetrail`); followers never see a `#` label. The home
+port never leaves the phone. Panels are the real pages in a frame
+(`?panel=1`, `frame.js` hides its bar, `live.js` refuses to run framed).
+
+Still to do before friends: RJ's iPhone tests per PR, Joey's review (Legal
+Pack + tick-box + the new `privacy.html` lines), RJ's short trip on the water.
+Parked for their own design notes (revision 4): UX review, first-time
+walkthrough, wave period option, route coloured by leg, swipe views, map look.
+
 ## Update: Dec 16, 2026: Live rework piece 1 in beta (draft PR)
 
 Built from `docs/designs/live-family.md` revision 3 (+ revision 4's A1):
