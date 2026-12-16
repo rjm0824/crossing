@@ -319,3 +319,78 @@ describe('cleanupCutoffs', () => {
   test('utcDay uses UTC, not local time', () =>
     assert.equal(utcDay(Date.UTC(2026, 10, 19, 23, 30)), '2026-11-19'));
 });
+
+describe('R1 (Dec 7, 2026): trip type, Left at, new destination, replaced link', () => {
+  const KEY = 'a'.repeat(32);
+  test('a start with no type is a crossing; "track" is kept', () => {
+    assert.equal(validateStart(startBody(), NOW).fields.trip_type, 'crossing');
+    assert.equal(validateStart(startBody({ type: 'track' }), NOW).fields.trip_type, 'track');
+  });
+  test('refuses an unknown trip type', () =>
+    assert.deepEqual(validateStart(startBody({ type: 'race' }), NOW), { error: 'bad_request' }));
+  test('Just tracking may start with no route points; a crossing may not', () => {
+    const none = { ...startBody().route, points: [] };
+    assert.equal(validateStart(startBody({ type: 'track', route: none }), NOW).ok, true);
+    assert.deepEqual(validateStart(startBody({ route: none }), NOW), { error: 'bad_request' });
+  });
+  test('Left at: earlier today is kept; more than 12 hours ago or in the future is refused', () => {
+    assert.equal(validateStart(startBody({ leftAt: NOW - 2 * HOUR }), NOW).fields.left_at, NOW - 2 * HOUR);
+    assert.equal(validateStart(startBody(), NOW).fields.left_at, null);
+    assert.deepEqual(validateStart(startBody({ leftAt: NOW - 13 * HOUR }), NOW), { error: 'bad_request' });
+    assert.deepEqual(validateStart(startBody({ leftAt: NOW + HOUR }), NOW), { error: 'bad_request' });
+    assert.deepEqual(validateStart(startBody({ leftAt: NOW - 1.5 }), NOW), { error: 'bad_request' });
+  });
+  test('a new destination needs a name and a point', () => {
+    const r = rowOf(ev('d1', NOW, 'dest', { lat: 26.78, lon: -80.05, label: 'Riviera Beach Marina' }));
+    assert.equal(r.label, 'Riviera Beach Marina');
+    assert.equal(r.lat, 26.78);
+    assert.equal(checkItem(ev('d2', NOW, 'dest', { lat: 26.78, lon: -80.05 }), trip(), NOW).refused, 'invalid');
+    assert.equal(checkItem(ev('d3', NOW, 'dest', { lat: 99, lon: -80, label: 'X' }), trip(), NOW).refused, 'invalid');
+  });
+  test('replaced needs a family key', () => {
+    assert.equal(rowOf(ev('r1', NOW, 'replaced', { value: KEY })).value, KEY);
+    assert.equal(checkItem(ev('r2', NOW, 'replaced', { value: 'not-a-key' }), trip(), NOW).refused, 'invalid');
+  });
+  test('the newest destination by device time wins, whatever the order', () => {
+    const a = rowOf(ev('d1', NOW - 5, 'dest', { lat: 1, lon: 1, label: 'Old' }));
+    const b = rowOf(ev('d2', NOW - 1, 'dest', { lat: 2, lon: 2, label: 'New' }));
+    const out = applyItems(trip(), [b, a], NOW, 2);
+    assert.equal(out.destT, NOW - 1);
+    assert.deepEqual(JSON.parse(out.destJson), { name: 'New', lat: 2, lon: 2, t: NOW - 1 });
+    const later = applyItems(trip({ dest_t: NOW }), [a], NOW, 1);
+    assert.equal(later.destT, 0, 'older than what is applied changes nothing');
+  });
+  test('replaced is applied once, newest wins', () => {
+    const out = applyItems(trip(), [rowOf(ev('r1', NOW - 2, 'replaced', { value: KEY }))], NOW, 1);
+    assert.equal(out.replacedBy, KEY);
+    assert.equal(out.replacedT, NOW - 2);
+  });
+  test('underway answer adds type, Left at and the new destination only when set', () => {
+    const plain = shapeRead(trip(), [], NOW, 30);
+    assert.equal(plain.type, undefined);
+    assert.equal(plain.leftAt, undefined);
+    assert.equal(plain.newDest, undefined);
+    const r = shapeRead(trip({ trip_type: 'track', left_at: NOW - 2 * HOUR,
+      dest_json: '{"name":"Riviera Beach Marina","lat":26.78,"lon":-80.05,"t":5}' }), [], NOW, 30);
+    assert.equal(r.type, 'track');
+    assert.equal(r.leftAt, NOW - 2 * HOUR);
+    assert.deepEqual(r.newDest, { name: 'Riviera Beach Marina', lat: 26.78, lon: -80.05, t: 5 });
+  });
+  test('ended answers keep type, Left at, new destination; stopped adds replacedBy', () => {
+    const base = { ended_at: NOW - HOUR, end_learned_at: NOW - HOUR, trip_type: 'track', left_at: NOW - 5 * HOUR,
+      dest_json: '{"name":"Home","lat":1,"lon":2,"t":3}', replaced_by: KEY };
+    const stopped = shapeRead(trip({ ...base, status: 'stopped' }), [], NOW, 30);
+    assert.equal(stopped.type, 'track');
+    assert.equal(stopped.leftAt, NOW - 5 * HOUR);
+    assert.equal(stopped.newDest.name, 'Home');
+    assert.equal(stopped.replacedBy, KEY);
+    assert.equal(stopped.last, undefined, 'still no position');
+    const arrived = shapeRead(trip({ ...base, status: 'arrived' }), [], NOW, 30);
+    assert.equal(arrived.replacedBy, undefined, 'only a stopped trip says it was replaced');
+  });
+  test('a full trip refuses a new destination but still takes replaced', () => {
+    const full = trip({ item_count: 5000 });
+    assert.equal(checkItem(ev('d1', NOW, 'dest', { lat: 1, lon: 1, label: 'X' }), full, NOW).refused, 'full');
+    assert.equal(checkItem(ev('r1', NOW, 'replaced', { value: KEY }), full, NOW).ok, true);
+  });
+});
