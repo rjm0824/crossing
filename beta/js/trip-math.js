@@ -215,7 +215,7 @@ var TripMath = (function () {
     GATE_NM: GATE_NM, QUIET_MS: QUIET_MS,
     distNm: distNm, lineLength: lineLength, alongLine: alongLine, leftNm: leftNm,
     isGood: isGood, avgSpeed: avgSpeed, motion: motion, etaMs: etaMs,
-    mayShare: mayShare, nearerStart: nearerStart, inArrivalZone: inArrivalZone,
+    mayShare: mayShare, pastLine: pastLine, nearerStart: nearerStart, inArrivalZone: inArrivalZone,
     fmtLatLon: fmtLatLon, familyState: familyState,
     endRule: endRule, inEndZone: inEndZone, HOME_PORT_NM: HOME_PORT_NM
   };

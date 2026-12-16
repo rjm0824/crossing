@@ -522,7 +522,11 @@
       if (!trip.startPoint) { trip.startPoint = { lat: r.lat, lon: r.lon }; saveTrip(); }
       gateOpenNow = trip.type === 'track'
         ? TripEvents.trackMayShare(TripMath.distNm(r, trip.endRule), trip.hideStart, trip.endRule.r)
-        : TripMath.mayShare(r, trip, RULES);
+        : (trip.continued && trip.hideStart !== false
+          // Picked up from another device (RJ's test, Dec 16): where this device
+          // took over is not the start, so only the Green Turtle line matters.
+          ? (trip.gateOpened || TripMath.pastLine(r, RULES.gate.side, RULES.gate.lon))
+          : TripMath.mayShare(r, trip, RULES));
       if (gateOpenNow && !trip.gateOpened) { trip.gateOpened = true; saveTrip(); }
       maybeRecord(r);
       checkArrival(r);
