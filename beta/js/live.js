@@ -260,7 +260,7 @@
     trip = {
       tripKey: c.tripKey, familyKey: c.familyKey, dir: DIR, startedAt: c.startedAt, clockOffsetMs: 0,
       plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: null, gateOpened: c.gateOpened,
-      status: 'underway', endedAt: null, endedHow: null, practice: false, overdueTest: false, lastRecordT: 0,
+      status: 'underway', endedAt: null, endedHow: null, practice: !!c.practice, overdueTest: false, lastRecordT: 0,
       endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true
     };
     saveTrip();

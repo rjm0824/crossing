@@ -160,6 +160,7 @@ var TripEvents = (function () {
     var o = { k: trip.tripKey, f: trip.familyKey, d: trip.dir, s: trip.startedAt, p: trip.plannedArrival, o: trip.overdueAt,
       y: trip.type === 'track' ? 't' : 'c', h: trip.hideStart === false ? 0 : 1, g: trip.gateOpened ? 1 : 0 };
     if (trip.leftAt) o.l = trip.leftAt;
+    if (trip.practice) o.x = 1;          // a practice run stays a practice run (RJ's test, Dec 16)
     if (trip.boat) o.b = trip.boat;
     if (trip.captain) o.n = trip.captain;
     return '#cont=' + encodeURIComponent(JSON.stringify(o));
@@ -173,7 +174,7 @@ var TripEvents = (function () {
     return {
       tripKey: o.k, familyKey: o.f, dir: o.d === 'home' ? 'home' : 'over', startedAt: o.s, plannedArrival: o.p, overdueAt: o.o,
       type: o.y === 't' ? 'track' : 'crossing', hideStart: o.h !== 0, gateOpened: o.g === 1,
-      leftAt: isNum(o.l) ? o.l : null, boat: typeof o.b === 'string' ? o.b.slice(0, 40) : '', captain: typeof o.n === 'string' ? o.n.slice(0, 30) : ''
+      leftAt: isNum(o.l) ? o.l : null, practice: o.x === 1, boat: typeof o.b === 'string' ? o.b.slice(0, 40) : '', captain: typeof o.n === 'string' ? o.n.slice(0, 30) : ''
     };
   }
   // A replaced link (R3): the new trip's family key, from the tracker's
