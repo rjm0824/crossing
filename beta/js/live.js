@@ -267,7 +267,7 @@
       tripKey: c.tripKey, familyKey: c.familyKey, dir: DIR, startedAt: c.startedAt, clockOffsetMs: 0,
       plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: c.startPoint, gateOpened: c.gateOpened,
       status: 'underway', endedAt: null, endedHow: null, practice: !!c.practice, overdueTest: false, lastRecordT: 0,
-      endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true
+      endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true, joinedAt: svcNow()
     };
     saveTrip();
     store.set('startedHere', true);
@@ -1067,29 +1067,33 @@
       showEnded();
     });
   }, 60e3);
-  // The first device: once a code is out, look every 3 s (for 20 min) for the
-  // other device's "picked up" note, then ask whether to stop here (RJ, Dec 16:
-  // the Stop button in the Continue box was too easy to miss).
-  var lookingPick = false;
+  // Any device running this trip notices when another device picks it up
+  // (RJ, Dec 16: the pop-up must not depend on the code still being on screen
+  // or the page not being reloaded). Every 3 s for 20 min after this device
+  // showed a code; otherwise every 30 s while underway. Only new items are read.
+  var lookingPick = false, lastPickLook = 0;
+  function joinedAt() { return trip.joinedAt || trip.startedAt || 0; }
   setInterval(function () {
-    if (lookingPick || handing || !trip || trip.status !== 'underway' || !trip.codeAt || trip.pickupSeen) return;
+    if (lookingPick || handing || !trip || trip.status !== 'underway' || trip.pickupSeen) return;
     if (document.visibilityState === 'hidden') return;      // looks again as soon as the page is back
-    if (svcNow() - trip.codeAt > 20 * MIN) return;
+    var fast = trip.codeAt && svcNow() - trip.codeAt < 20 * MIN;
+    if (!fast && Date.now() - lastPickLook < 30e3) return;
+    lastPickLook = Date.now();
     lookingPick = true;
     Tracker.call('/v1/read', { familyKey: trip.familyKey, after: trip.seenSeq || 0 }).then(function (res) {
       lookingPick = false;
       if (!trip || trip.status !== 'underway') return;
-      if (!res.ok || !res.data || !res.data.items) { text('contWatch', 'No signal: still watching for your other device.'); return; }
-      text('contWatch', 'Watching for your other device\u2026 (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
-      var found = false;
+      if (!res.ok || !res.data || !res.data.items) { if (fast) text('contWatch', 'No signal: still watching for your other device.'); return; }
+      if (fast) text('contWatch', 'Watching for your other device… (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
+      var found = false, since = Math.max(joinedAt() + 5000, trip.codeAt ? trip.codeAt - 2 * MIN : 0);
       res.data.items.forEach(function (it) {
         if (it.seq > (trip.seenSeq || 0)) trip.seenSeq = it.seq;
-        if (it.kind === 'waypoint' && it.label === TripEvents.PICKED && it.t >= trip.codeAt - 2 * MIN) found = true;
+        if (it.kind === 'waypoint' && it.label === TripEvents.PICKED && it.t > since) found = true;
       });
-      if (found) { trip.pickupSeen = true; text('contWatch', '\u2713 Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
+      if (found) { trip.pickupSeen = true; text('contWatch', '✓ Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
       saveTrip();
     });
-  }, 3e3);       // RJ, Dec 16: near-immediate. Stops once picked up or after 20 min.
+  }, 3e3);
   $('tookStop').onclick = function () { show('tookDialog', false); $('contHand').click(); };
   $('tookKeep').onclick = function () { show('tookDialog', false); };
   $('stopNo').onclick = function () { show('stopDialog', false); };
