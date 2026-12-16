@@ -370,3 +370,36 @@ export function cleanupCutoffs(now) {
     countersBefore: utcDay(now - 7 * DAY),
   };
 }
+
+// ---- Hand-over by short code (RJ, Dec 16, 2026) ----
+export const CODE_LIFE_MS = 10 * 60 * 1000;
+export const CODE_TRY_WINDOW_MS = 10 * 60 * 1000;
+export const MAX_WRONG_CODES = 10;          // per network address per window
+export const MAX_PAYLOAD_CHARS = 2000;
+
+// A code as the captain types it: 6 digits (spaces allowed between).
+export function cleanCode(raw) {
+  if (typeof raw !== 'string') return null;
+  const c = raw.replace(/\s+/g, '');
+  return /^[0-9]{6}$/.test(c) ? c : null;
+}
+
+// A new code from 6 random digits (crypto, no bias: reject 4,294,000,000 and up).
+export function newCode() {
+  const b = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(b);
+    if (b[0] < 4294000000) return String(b[0] % 1000000).padStart(6, '0');
+  }
+}
+
+// What the first device sends: its own hand-over details, as text, up to
+// 2,000 characters. The service only stores and returns it.
+export function validCodeRequest(body) {
+  return !!body && typeof body.payload === 'string' && body.payload.length > 0
+    && body.payload.length <= MAX_PAYLOAD_CHARS;
+}
+
+export function tryWindow(now) {
+  return Math.floor(now / CODE_TRY_WINDOW_MS);
+}

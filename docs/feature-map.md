@@ -36,6 +36,7 @@ Legend: **Live** = in today's page · **MVP** = friends version / initial build 
 - Family watch link: any browser, no app; boat, speed, last heard from; battery and signal; expires on arrival. **MVP**
 - Live stats + ETA; waypoint alerts; one-tap "All good"; tracking interval setting. **MVP**
 - No-signal: store and send. **MVP** · inReach on the map. **Next** · background tracking (App Store), AIS. **Later**
+- Move a trip to your other device: 6-digit code or QR code (beta, Dec 16). **MVP** · Tap phones together to hand over, like NameDrop (needs the App Store app). **Paid**
 - "Stopped unexpectedly" alert, two-way messages, marinas and fuel nearby. **Paid**
 - SOS button (position + VHF 16 script, texts contacts, alert on family link; never replaces VHF or EPIRB); find my friends; multiple boats on one map; auto-start; ping on demand; AIS ships; boat instruments (NMEA); emergency dispatch partner; rescue dashboard; community. **Later**
 - TracBack navigation. **No**

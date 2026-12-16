@@ -5,6 +5,7 @@ import { newKey, hashKey, sameSecret, isKeyShape } from './keys.js';
 import {
   validateStart, checkItem, applyItems, shapeRead, capAllows, cleanupCutoffs, utcDay,
   isCappedKind, MAX_ITEMS_PER_BATCH, MAX_READ_ITEMS,
+  cleanCode, newCode, validCodeRequest, tryWindow, CODE_LIFE_MS, MAX_WRONG_CODES,
 } from './rules.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -199,9 +200,52 @@ async function del(body, env, now, m) {
   const res = m.add(await env.DB.batch([
     env.DB.prepare('DELETE FROM items WHERE trip_id IN (SELECT id FROM trips WHERE trip_key_hash = ?)').bind(h),
     env.DB.prepare('DELETE FROM trips WHERE trip_key_hash = ?').bind(h),
+    env.DB.prepare('DELETE FROM handover_codes WHERE trip_id NOT IN (SELECT id FROM trips)'),
   ]));
   if (!res[1].meta.changes) throw notFound();
   return { deleted: true };
+}
+
+// 6. Hand-over code: the captain's first device asks for a 6-digit code that
+// picks up this trip on their other device. One code per trip at a time.
+async function handoverCode(body, env, now, m) {
+  if (!validCodeRequest(body)) throw badRequest();
+  const trip = await tripByKey(env, m, 'trip_key_hash', body.tripKey);
+  if (trip.status !== 'underway') throw new Answer(409, 'ended');
+  m.add(await env.DB.batch([
+    env.DB.prepare('DELETE FROM handover_codes WHERE trip_id = ? OR expires_at < ?').bind(trip.id, now),
+  ]));
+  const expiresAt = now + CODE_LIFE_MS;
+  for (let i = 0; i < 5; i++) {
+    const code = newCode();
+    const res = m.add(await env.DB.prepare(
+      'INSERT OR IGNORE INTO handover_codes (code_hash, trip_id, payload, expires_at) VALUES (?, ?, ?, ?)',
+    ).bind(await hashKey('code:' + code), trip.id, body.payload, expiresAt).run());
+    if (res.meta.changes) return { code, expiresAt };
+  }
+  throw new Answer(503, 'busy');
+}
+
+// 7. Pick up: the other device trades the code for the hand-over details.
+// Good once; 10 wrong codes from one network in 10 minutes and it waits.
+async function pickup(body, env, now, m, request) {
+  const who = await hashKey('who:' + (request.headers.get('CF-Connecting-IP') || 'unknown'));
+  const win = tryWindow(now);
+  const tries = m.add(await env.DB.prepare('SELECT n FROM code_tries WHERE who_hash = ? AND win = ?').bind(who, win).all());
+  if ((tries.results[0]?.n ?? 0) >= MAX_WRONG_CODES) throw new Answer(429, 'slow');
+  const code = cleanCode(body.code);
+  const found = code && m.add(await env.DB.prepare(
+    `DELETE FROM handover_codes WHERE code_hash = ? AND expires_at >= ?
+     RETURNING payload, (SELECT status FROM trips WHERE trips.id = handover_codes.trip_id) AS status`,
+  ).bind(await hashKey('code:' + code), now).all()).results[0];
+  if (!found) {
+    m.add(await env.DB.prepare(
+      'INSERT INTO code_tries (who_hash, win, n) VALUES (?, ?, 1) ON CONFLICT(who_hash, win) DO UPDATE SET n = n + 1',
+    ).bind(who, win).run());
+    throw new Answer(404, 'code');
+  }
+  if (found.status !== 'underway') throw new Answer(409, 'ended');
+  return { payload: found.payload };
 }
 
 const ROUTES = {
@@ -210,6 +254,8 @@ const ROUTES = {
   '/v1/read': read,
   '/v1/new-link': newLink,
   '/v1/delete': del,
+  '/v1/handover-code': handoverCode,
+  '/v1/pickup': pickup,
 };
 
 // Daily clean-up.
@@ -221,6 +267,8 @@ export async function cleanup(env, now) {
       .bind(c.endedBefore, c.idleBefore),
     env.DB.prepare(`DELETE FROM trips WHERE ${which}`).bind(c.endedBefore, c.idleBefore),
     env.DB.prepare('DELETE FROM counters WHERE day < ?1').bind(c.countersBefore),
+    env.DB.prepare('DELETE FROM handover_codes WHERE expires_at < ?1').bind(now),
+    env.DB.prepare('DELETE FROM code_tries WHERE win < ?1').bind(tryWindow(now) - 1),
   ]);
 }
 
@@ -234,7 +282,7 @@ export default {
       const handler = ROUTES[new URL(request.url).pathname];
       if (request.method !== 'POST' || !handler) throw notFound();
       const body = await readBody(request);
-      out = await handler(body, env, Date.now(), m);
+      out = await handler(body, env, Date.now(), m, request);
     } catch (e) {
       if (e instanceof Answer) {
         status = e.status;

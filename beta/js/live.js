@@ -32,7 +32,7 @@
     points: WP.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon }; }),
     dest: DEST, cruiseKt: CRUISE_KT
   };
-  var GATE_TEXT = 'Waiting until you\'re ' + DIRS[DIR].gatePlace + ' to share your position.';
+  function GATE_TEXT() { return 'Hide my home is on: waiting until you\'re about ' + ydText(tripYd()) + ' from where you started to share your position.'; }
   // Arrival circle (piece 4): the captain's pick, 250 / 500 / 1,000 yards.
   function circle() { return TripEvents.circleYd(store.get('circleYd')); }
   function ydText(yd) { return (yd === 1000 ? '1,000' : yd) + ' yards'; }
@@ -42,7 +42,7 @@
   // short runs: no route, a "Back by" time, ends at the home port).
   var TYPE = store.get('tripType') === 'track' ? 'track' : 'crossing';
   var bbSteps = 0;
-  function gateText() { return trip && trip.type === 'track' ? TRACK_GATE() : GATE_TEXT; }
+  function gateText() { return trip && trip.type === 'track' ? TRACK_GATE() : GATE_TEXT(); }
 
   var PRACTICE_URL = params.get('practice') === '1';
   var OVERDUE_TEST = params.get('overdue') === '1';
@@ -83,6 +83,9 @@
   // A "Continue on another device" link (piece 2): read it, then take it out
   // of the address bar so it isn't left in the history.
   var handIn = TripEvents.readHandover(location.hash);
+  // Opened from the QR code: #pick=123456 (only the code).
+  var pickFromQr = (/[#&]pick=([0-9]{6})/.exec(location.hash) || [])[1] || null;
+  if (pickFromQr && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
   if (handIn && handIn.dir !== DIR && !(trip && trip.status === 'underway')) {
     location.replace(linkWith(handIn.dir) + location.hash); return;
   }
@@ -138,10 +141,9 @@
     $('bbMinus').disabled = p - 30 * MIN < TripEvents.backByDefault(Date.now(), 0.5);
     text('rOverdue', t(o));
     $('odMinus').disabled = o - 30 * MIN < p;
-    var hidePlace = tr ? 'about ' + ydText(circle()) + ' from your home port' : DIRS[DIR].gatePlace;
     text('hideHelp', $('hideStart').checked
-      ? 'On: your position is hidden until you are ' + hidePlace + '. Off: shared from the dock, for test runs away from home.'
-      : 'Off: your position is shared from the dock. For test runs away from home only.');
+      ? 'On: your position is hidden within about ' + ydText(circle()) + ' of ' + (tr ? 'your home port' : 'where you start and of your home port') + '.'
+      : 'Off: followers see the whole trip, dock to dock. Turn on to keep your home or dock off the map.');
     renderHome();
     renderDoor();
     if (!$('capName').value) $('capName').value = TripEvents.names().captain;
@@ -155,7 +157,10 @@
     if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
       ' on this device. Same trip, same family link. Your followers won\'t notice a thing.');
     show('practiceTag', PRACTICE_URL);
-    $('hideStart').checked = true;          // not remembered between trips
+    var go = false;
+    try { go = sessionStorage.getItem('cx:beta:pickGo') === '1'; sessionStorage.removeItem('cx:beta:pickGo'); } catch (e) {}
+    if (go && handIn) setTimeout(function () { $('contInYes').click(); }, 0);   // the code was already typed
+    $('hideStart').checked = false;         // off by default (RJ, Dec 16); not remembered between trips
     odSteps = 0; laSteps = 0;
     renderReady();
   }
@@ -260,7 +265,7 @@
     Queue.clear(); store.remove('trail');
     trip = {
       tripKey: c.tripKey, familyKey: c.familyKey, dir: DIR, startedAt: c.startedAt, clockOffsetMs: 0,
-      plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: null, gateOpened: c.gateOpened,
+      plannedArrival: c.plannedArrival, overdueAt: c.overdueAt, hideStart: c.hideStart, startPoint: c.startPoint, gateOpened: c.gateOpened,
       status: 'underway', endedAt: null, endedHow: null, practice: !!c.practice, overdueTest: false, lastRecordT: 0,
       endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true
     };
@@ -519,10 +524,12 @@
     readings = readings.filter(function (x) { return r.t - x.t <= 10 * MIN; });
     if (TripMath.isGood(r)) {
       lastGood = r;
-      if (!trip.startPoint) { trip.startPoint = { lat: r.lat, lon: r.lon }; saveTrip(); }
+      // Picked up after the first device had left the start: nothing to hide, so
+      // this device's spot is never taken as a new start (RJ's test, Dec 16).
+      if (!trip.startPoint && !(trip.continued && trip.gateOpened)) { trip.startPoint = { lat: r.lat, lon: r.lon }; saveTrip(); }
       gateOpenNow = trip.type === 'track'
         ? TripEvents.trackMayShare(TripMath.distNm(r, trip.endRule), trip.hideStart, trip.endRule.r)
-        : TripMath.mayShare(r, trip, RULES);
+        : TripMath.mayShare(r, trip, RULES, trip.endRule && trip.endRule.r);
       if (gateOpenNow && !trip.gateOpened) { trip.gateOpened = true; saveTrip(); }
       maybeRecord(r);
       checkArrival(r);
@@ -536,7 +543,8 @@
     if (!gateOpenNow || trip.status !== 'underway') return;
     // Never record inside the 500 yards round a home port (privacy page: followers
     // see the boat "to within about 500 yards" of where it is kept).
-    if (trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
+    // Only with "Hide my home" on (RJ, Dec 16): off, followers see the boat come all the way in.
+    if (trip.hideStart === true && trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
     var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(TripMath.avgSpeed(readings, r.t));
     var now = svcNow();
     if (now - (trip.lastRecordT || 0) < every) return;
@@ -579,6 +587,7 @@
   var pendingOk = null, pendingOd = null, okTimer = null, liveSince = Date.now();
 
   function showLive() {
+    show('practiceTag', !!(trip && trip.practice) || PRACTICE_URL);
     show('ready', false); show('ended', false); show('live', true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
@@ -592,7 +601,6 @@
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     show('destBtn', !tr);
     // Shown on its own once the trip has been handed over or picked up here (RJ, Dec 16).
-    show('contHand', !!(trip.handoverShown || trip.continued));
     if (trip.newDest) showDestMarker();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
       : trip.endRule && trip.endRule.kind === 'home'
@@ -664,7 +672,7 @@
     if (trip.status === 'underway') {
       if (gpsError) add(gpsError, 'bad');
       else if (Date.now() - (lastGood ? lastGood.t : liveSince) > NO_GPS_MS) add('No GPS position right now.', 'wait');
-      if (trip.hideStart !== false && !gateOpenNow) add(gateText(), 'wait');
+      if (trip.hideStart === true && !gateOpenNow) add(gateText(), 'wait');
       if (trip.passedLast) add('Past ' + DEST + ', heading in. Sharing until you are within about ' + ydText(tripYd()) + ' of your home port.');
     }
     if (q.notFound) add('The tracker can\'t find this trip. Still saving. Trying again each minute.', 'bad');
@@ -924,20 +932,75 @@
   };
 
   // ---- Continue on another device (piece 2): shown only behind a yes ----
-  $('contBtn').onclick = function () { show('contBox', true); show('contLinkBox', false); show('contBtn', false); };
-  $('contYes').onclick = function () {
-    $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip);
-    show('contLinkBox', true); show('contYes', false);
-    // From now on this trip may run on two devices: keep the stop button on Live.
-    trip.handoverShown = true; saveTrip();
-    show('contHand', true);
+  // Hand-over by 6-digit code (RJ, Dec 16): good once, for 10 minutes. The
+  // tracker keeps the hand-over details until the code is used or expires.
+  var codeTimer = null;
+  function getCode() {
+    clearTimeout(codeTimer);
+    text('contCode', '…'); text('contCodeNote', 'Getting a code…'); show('contNewCode', false);
+    var payload = decodeURIComponent(TripEvents.handoverHash(trip).slice(6));
+    Tracker.call('/v1/handover-code', { tripKey: trip.tripKey, payload: payload }).then(function (res) {
+      if (!trip || trip.status !== 'underway') return;
+      if (!res.ok) {
+        text('contCode', '– – –'); showQr(null);
+        text('contCodeNote', res.error === 'network' ? 'No signal: could not get a code. Try again when you have signal.'
+          : res.error === 'ended' ? 'This trip has ended.' : 'Could not get a code. Try again.');
+        show('contNewCode', true); return;
+      }
+      trip.handoverShown = true; saveTrip();
+      text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
+      showQr(res.data.code);
+      text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
+      show('contNewCode', true);
+      codeTimer = setTimeout(function () { text('contCode', '– – –'); showQr(null); text('contCodeNote', 'That code has expired.'); }, Math.max(0, res.data.expiresAt - svcNow()));
+    });
+  }
+  // QR code (RJ, Dec 16): the same 6 digits as a link for the other device's
+  // camera. It carries only the code, never the trip keys.
+  function showQr(code) {
+    var box = $('contQr');
+    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); show('contQrNote', false); return; }
+    var url = location.origin + location.pathname + '#pick=' + code;
+    var q = qrcode(0, 'M'); q.addData(url); q.make();
+    box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+    show('contQr', true); show('contQrNote', true);
+  }
+  $('contBtn').onclick = function () { show('contBox', true); show('contBtn', false); getCode(); };
+  $('contNewCode').onclick = getCode;
+
+  // The other device: type the code, then pick up the trip.
+  $('pickBtn').onclick = function () { show('pickBox', true); show('pickBtn', false); $('pickCode').focus(); };
+  var picking = false;
+  $('pickGo').onclick = function () {
+    if (picking) return;
+    var code = $('pickCode').value.replace(/\s+/g, '');
+    if (!/^[0-9]{6}$/.test(code)) { setResult($('pickResult'), 'Type the 6 digits shown on your other device.', 'bad'); return; }
+    picking = true; setResult($('pickResult'), 'Checking the code…', 'wait');
+    Tracker.call('/v1/pickup', { code: code }).then(function (res) {
+      picking = false;
+      if (!res.ok) {
+        setResult($('pickResult'), res.error === 'code' ? 'That code didn\'t work. Check the 6 digits, or get a new code (they last 10 minutes).'
+          : res.error === 'slow' ? 'Too many tries. Wait 10 minutes, then try again.'
+          : res.error === 'ended' ? 'That trip has already ended.'
+          : res.error === 'network' ? 'No signal. Try again when you have signal.' : 'Something went wrong. Try again.', 'bad');
+        return;
+      }
+      var hash = '#cont=' + encodeURIComponent(res.data.payload);
+      var c = TripEvents.readHandover(hash);
+      if (!c) { setResult($('pickResult'), 'Something went wrong. Get a new code and try again.', 'bad'); return; }
+      if (c.dir !== DIR) {                       // the other direction's page: go there and carry on
+        try { sessionStorage.setItem('cx:beta:pickGo', '1'); } catch (e) {}
+        location.href = linkWith(c.dir) + hash; return;
+      }
+      setResult($('pickResult'), '');
+      handIn = c; showReady(); $('contInYes').click();
+    });
   };
-  $('contCopy').onclick = function () {
-    var v = $('contLink').value;
-    var shown = function () { $('contLink').select(); setResult($('contResult'), 'Press and hold the link to copy it.', 'wait'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function () { setResult($('contResult'), 'Link copied', 'good'); }, shown);
-    else shown();
-  };
+  if (pickFromQr) setTimeout(function () {
+    if (trip && trip.status === 'underway') return;       // a trip already runs here
+    show('pickBox', true); show('pickBtn', false); $('pickCode').value = pickFromQr.slice(0, 3) + ' ' + pickFromQr.slice(3);
+    $('pickGo').click();
+  }, 0);
   // Stop tracking here (RJ, Dec 16: it refused while anything was queued, and
   // a moving boat always has something queued). Stop GPS first so nothing new
   // is added, give saved updates up to 20 s to go, then stop either way: the

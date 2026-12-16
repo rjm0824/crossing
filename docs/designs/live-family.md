@@ -9,6 +9,32 @@
 
 --------------------------------------------------------------------------------
 
+## Change (Dec 16, 2026): Whole Trip Shown; Hide My Home Is Optional
+
+RJ's decision, 2:39 AM: followers see the whole trip, dock to dock. The
+captain already chose to share; hiding the start and end mostly gets in the
+way. This replaces the Green Turtle line and the default 500-yard hiding
+described below (D1, "The Abaco house and the Palm Beach dock do not show").
+
+*   **Default:** "Hide my home" (was "Hide my start") is off. Positions are
+    shared from the first good reading to arrival.
+*   **Hide my home on:** nothing within the arrival circle (250, 500 or
+    1,000 yd) of where Start was pressed, nor of the home port.
+*   **Green Turtle line:** removed from the start gate. (It still marks
+    arrival on the trip over.)
+*   **Arrival circle:** still ends the trip automatically near the home port.
+*   **Hand-over:** a picked-up trip whose start was already passed shares
+    straight away. The link now carries the start point (RJ, Dec 16), never the home port.
+*   **Continue on another device:** two steps in the box, with "Stop tracking
+    on this device" as step 2. "Stop sharing now" warns that it ends the trip
+    on every device.
+*   **Open question for Joey:** is the captain's consent to share enough, or
+    should home and dock be hidden by default?
+*   `privacy.html` beta lines updated in the same pull request.
+
+Later the same night (2:44 AM), RJ chose a **6-digit code** over the hand-over
+link: see `tracker-service.md`, R2.
+
 ## Revision 4 (Dec 15, 2026): Friends Launch Order
 
 Revision 3 stays the design. This revision changes the **order** of its

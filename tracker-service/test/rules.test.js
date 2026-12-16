@@ -394,3 +394,35 @@ describe('R1 (Dec 7, 2026): trip type, Left at, new destination, replaced link',
     assert.equal(checkItem(ev('r1', NOW, 'replaced', { value: KEY }), full, NOW).ok, true);
   });
 });
+
+// ---- Hand-over by short code (Dec 16, 2026) ----
+import { cleanCode, newCode, validCodeRequest, tryWindow, CODE_LIFE_MS, MAX_WRONG_CODES } from '../src/rules.js';
+describe('hand-over code', () => {
+  test('a code is 6 digits; spaces are fine, anything else is not', () => {
+    assert.equal(cleanCode('482913'), '482913');
+    assert.equal(cleanCode('482 913'), '482913');
+    assert.equal(cleanCode(' 012345 '), '012345');
+    assert.equal(cleanCode('48291'), null);
+    assert.equal(cleanCode('4829134'), null);
+    assert.equal(cleanCode('48291a'), null);
+    assert.equal(cleanCode(482913), null);
+  });
+  test('new codes are 6 digits and vary', () => {
+    const seen = new Set();
+    for (let i = 0; i < 200; i++) { const c = newCode(); assert.match(c, /^[0-9]{6}$/); seen.add(c); }
+    assert.ok(seen.size > 190);
+  });
+  test('the payload must be text up to 2,000 characters', () => {
+    assert.equal(validCodeRequest({ payload: '{"k":"x"}' }), true);
+    assert.equal(validCodeRequest({ payload: '' }), false);
+    assert.equal(validCodeRequest({ payload: 'x'.repeat(2001) }), false);
+    assert.equal(validCodeRequest({ payload: { k: 1 } }), false);
+    assert.equal(validCodeRequest(null), false);
+  });
+  test('good for 10 minutes; 10 wrong codes per 10-minute window', () => {
+    assert.equal(CODE_LIFE_MS, 600000);
+    assert.equal(MAX_WRONG_CODES, 10);
+    assert.equal(tryWindow(NOW), tryWindow(NOW + 1));
+    assert.notEqual(tryWindow(NOW), tryWindow(NOW + 600000));
+  });
+});
