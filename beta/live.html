@@ -172,10 +172,10 @@
         <input type="text" id="contLink" class="linkbox" readonly aria-label="Continue link">
         <button type="button" class="bigbtn plain" id="contCopy">Copy the link</button>
         <div class="result" id="contResult" aria-live="polite"></div>
-        <span class="small">Open it on the other device. Then stop tracking here, so only one device shares:</span>
-        <button type="button" class="bigbtn plain" id="contHand">Stop tracking on this device (the trip keeps going)</button>
+        <span class="small">Open it on the other device. Then tap "Stop tracking on this device" below, so only one device shares.</span>
       </div>
     </div>
+    <button type="button" class="bigbtn plain" id="contHand" hidden>Stop tracking on this device (the trip keeps going)</button>
   </div>
   <div class="card" id="logCard" hidden>
     <h2>Check-ins and changes</h2>
@@ -240,7 +240,8 @@
 <div class="dialog" id="stopDialog" hidden role="dialog" aria-modal="true" aria-labelledby="stopQ">
   <div>
     <b id="stopQ">Stop sharing?</b>
-    <span>Your followers will no longer see the boat. To share again you would start a new trip.</span>
+    <span id="stopText">Your followers will no longer see the boat. To share again you would start a new trip.</span>
+    <button type="button" class="bigbtn" id="stopHere" hidden>Stop only this device (trip keeps going)</button>
     <button type="button" class="bigbtn danger" id="stopYes">Stop sharing</button>
     <button type="button" class="bigbtn plain" id="stopNo">Keep sharing</button>
   </div>
@@ -256,7 +257,7 @@
 <script src="js/queue.js?v=20261129"></script>
 <script src="js/tripmap.js?v=p62"></script>
 <script src="js/trip-events.js?v=p62b"></script>
-<script src="js/live.js?v=p62c"></script>
+<script src="js/live.js?v=hand3"></script>
 <script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=p62"></script>

@@ -511,6 +511,7 @@
   }
 
   function onReading(r) {
+    if (handing) return;            // stopping here: nothing new
     if (!trip || trip.status !== 'underway') return;
     lastAny = Date.now();
     cur = r;
@@ -590,6 +591,8 @@
     text('lLeft', tr ? 'From home port' : 'Left to go');
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     show('destBtn', !tr);
+    // Shown on its own once the trip has been handed over or picked up here (RJ, Dec 16).
+    show('contHand', !!(trip.handoverShown || trip.continued));
     if (trip.newDest) showDestMarker();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
       : trip.endRule && trip.endRule.kind === 'home'
@@ -925,6 +928,9 @@
   $('contYes').onclick = function () {
     $('contLink').value = location.origin + linkWith(DIR) + TripEvents.handoverHash(trip);
     show('contLinkBox', true); show('contYes', false);
+    // From now on this trip may run on two devices: keep the stop button on Live.
+    trip.handoverShown = true; saveTrip();
+    show('contHand', true);
   };
   $('contCopy').onclick = function () {
     var v = $('contLink').value;
@@ -932,9 +938,29 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function () { setResult($('contResult'), 'Link copied', 'good'); }, shown);
     else shown();
   };
+  // Stop tracking here (RJ, Dec 16: it refused while anything was queued, and
+  // a moving boat always has something queued). Stop GPS first so nothing new
+  // is added, give saved updates up to 20 s to go, then stop either way: the
+  // other device keeps the trip going.
+  var handing = false;
   $('contHand').onclick = function () {
-    if (Queue.status().waiting) { setResult($('contResult'), 'Still sending saved updates. Wait for signal, then try again.', 'wait'); return; }
+    if (handing) return;
+    handing = true;
     stopGps(); releaseAwake();
+    $('contHand').disabled = true;
+    var until = Date.now() + 20e3;
+    (function wait() {
+      if (Queue.status().waiting && Date.now() < until) {
+        setResult($('contResult'), 'Sending the last ' + Queue.status().waiting + ' update(s)…', 'wait');
+        Queue.sendNow();
+        setTimeout(wait, 1000);
+        return;
+      }
+      handing = false; $('contHand').disabled = false; setResult($('contResult'), '');
+      finishHandover();
+    })();
+  };
+  function finishHandover() {
     store.remove('trip'); store.remove('trail'); Queue.clear();
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
     if (map) map.clearBoat();
@@ -947,7 +973,34 @@
     window.scrollTo(0, 0);
   };
 
-  $('stopBtn').onclick = function () { show('stopDialog', true); $('stopNo').focus(); };
+  // On more than one device (RJ, Dec 16): "Stop sharing" ends the trip on every
+  // device, so say so, and offer stopping only this one.
+  function multiDevice() { return !!(trip && (trip.handoverShown || trip.continued)); }
+  $('stopBtn').onclick = function () {
+    var m = multiDevice();
+    text('stopQ', m ? 'Stop sharing on every device?' : 'Stop sharing?');
+    text('stopText', m ? 'This ends the trip everywhere, including your other device, and followers see that sharing stopped. To hand over instead, stop only this device.'
+      : 'Your followers will no longer see the boat. To share again you would start a new trip.');
+    text('stopYes', m ? 'End the trip everywhere' : 'Stop sharing');
+    show('stopHere', m);
+    show('stopDialog', true); $(m ? 'stopHere' : 'stopNo').focus();
+  };
+  $('stopHere').onclick = function () { show('stopDialog', false); $('contHand').click(); };
+
+  // A trip that may run on two devices: notice when the other one ends it,
+  // once a minute, so this one stops too instead of sharing into a closed trip.
+  setInterval(function () {
+    if (!multiDevice() || !trip || trip.status !== 'underway' || handing) return;
+    Tracker.call('/v1/read', { familyKey: trip.familyKey, after: 1e12 }).then(function (res) {
+      if (!res.ok || !trip || trip.status !== 'underway') return;
+      var st = res.data && res.data.status;
+      if (st !== 'arrived' && st !== 'stopped') return;
+      stopGps(); releaseAwake();
+      trip.status = 'ended'; trip.endedHow = st; trip.endedAt = res.data.endedAt || svcNow(); trip.endedElsewhere = true;
+      saveTrip(); Queue.clear();
+      showEnded();
+    });
+  }, 60e3);
   $('stopNo').onclick = function () { show('stopDialog', false); };
   $('stopYes').onclick = function () { show('stopDialog', false); endTrip('stopped'); };
 
@@ -978,6 +1031,7 @@
     text('eHow', trip.endedHow === 'arrived'
       ? (trip.endRule && trip.endRule.kind === 'home' ? 'Arrived at your home port ' : 'Arrived at ' + DEST + ' ') + tz(trip.endedAt) + '. Sharing has stopped.'
       : 'Sharing stopped at ' + tz(trip.endedAt) + '.');
+    if (trip.endedElsewhere) text('eHow', 'Your other device ended this trip at ' + tz(trip.endedAt) + '. This one has stopped too.');
     text('eUnder', 'Underway ' + dur(trip.endedAt - since(trip)) + (trip.practice ? ' · practice run' : ''));
     var q = Queue.status();
     var el = $('eStatus');
