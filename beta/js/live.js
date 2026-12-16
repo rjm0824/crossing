@@ -1066,12 +1066,13 @@
       showEnded();
     });
   }, 60e3);
-  // The first device: once a code is out, look every 15 s (for 20 min) for the
+  // The first device: once a code is out, look every 3 s (for 20 min) for the
   // other device's "picked up" note, then ask whether to stop here (RJ, Dec 16:
   // the Stop button in the Continue box was too easy to miss).
   var lookingPick = false;
   setInterval(function () {
     if (lookingPick || handing || !trip || trip.status !== 'underway' || !trip.codeAt || trip.pickupSeen) return;
+    if (document.visibilityState === 'hidden') return;      // looks again as soon as the page is back
     if (svcNow() - trip.codeAt > 20 * MIN) return;
     lookingPick = true;
     Tracker.call('/v1/read', { familyKey: trip.familyKey, after: trip.seenSeq || 0 }).then(function (res) {
@@ -1085,7 +1086,7 @@
       if (found) { trip.pickupSeen = true; show('tookDialog', true); $('tookStop').focus(); }
       saveTrip();
     });
-  }, 15e3);
+  }, 3e3);       // RJ, Dec 16: near-immediate. Stops once picked up or after 20 min.
   $('tookStop').onclick = function () { show('tookDialog', false); $('contHand').click(); };
   $('tookKeep').onclick = function () { show('tookDialog', false); };
   $('stopNo').onclick = function () { show('stopDialog', false); };
