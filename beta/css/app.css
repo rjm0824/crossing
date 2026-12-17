@@ -10,7 +10,7 @@ main{max-width:900px;margin:0 auto;padding:0 12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 .card h2{font-size:15px;margin:0 0 8px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
 .days{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
-.days button{flex:0 0 auto;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px}
+.days button{flex:0 0 auto;background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:999px;padding:7px 12px;font-size:14px}
 .days button.on{background:var(--sel);color:var(--onsel);border-color:var(--sel);font-weight:700}
 .call{display:flex;gap:14px;align-items:center}
 .badge{flex:0 0 auto;width:96px;height:96px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;color:var(--ongo);text-align:center;line-height:1.1}
@@ -19,7 +19,7 @@ main{max-width:900px;margin:0 auto;padding:0 12px}
 .call .why b{font-size:18px;display:block;margin-bottom:4px}
 .flags{margin:8px 0 0;padding-left:18px;color:var(--soft);font-size:14px}
 .deps{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:10px}
-.dep{border-radius:10px;padding:6px 8px;font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);background:var(--field);text-align:center;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dep{border-radius:10px;padding:6px 8px;font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--edge);background:var(--field);text-align:center;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dep b{display:block;font-size:15px}
 .dep.go{border-color:var(--go)}.dep.maybe{border-color:var(--maybefill)}.dep.no{border-color:var(--no);border-style:dashed}
 .dep.sel{outline:3px solid var(--accent);outline-offset:1px}
@@ -27,17 +27,19 @@ main{max-width:900px;margin:0 auto;padding:0 12px}
 .dep .darktag{display:block;font-size:14px;color:var(--maybe);line-height:1.25;margin-top:2px}
 .call .why .afterdark{display:block;margin-top:4px;color:var(--maybe);font-weight:700}
 .showall[hidden]{display:none}
-.showall{display:block;width:100%;min-height:44px;margin-top:10px;background:var(--field);color:var(--accent);border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.showall{display:block;width:100%;min-height:44px;margin-top:10px;background:var(--field);color:var(--accent);border:1px solid var(--edge);border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 #map{height:360px;border-radius:12px;border:1px solid var(--line)}
 body.mapfull{overflow:hidden}
 body.mapfull #mapwrap{position:fixed;inset:0;z-index:2000;background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column}
 body.mapfull #map{flex:1;height:auto;border-radius:0;border:0}
 body.mapfull .maprow{padding:8px 12px}
 .maprow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:14px;color:var(--soft);flex-wrap:wrap}
-.maprow button,.btn{background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;text-decoration:none;display:inline-block}
+.maprow button,.btn{background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:8px 12px;font-size:14px;text-decoration:none;display:inline-block}
 .btn.primary{background:var(--accent);color:var(--onaccent);border-color:var(--accent);font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#legs td:first-child{white-space:normal}
+.scrollcue{margin:0 0 4px;font-size:14px;color:var(--soft);text-align:right}   /* only when the table is wider than the phone (legsCue in plan.js) */   /* route points: the point name and its small lines wrap, so the table fits a phone */
 th{color:var(--soft);font-weight:600;font-size:14px;text-transform:uppercase}
 td.g{color:var(--go)}td.m{color:var(--maybe)}td.n{color:var(--no);font-weight:700}
 .scroll{overflow-x:auto}
@@ -73,7 +75,7 @@ td.g{color:var(--go)}td.m{color:var(--maybe)}td.n{color:var(--no);font-weight:70
 .capstatus{margin-top:10px;border-radius:10px;padding:9px 11px;font-size:14px;border:1px solid var(--line);background:var(--field)}
 .capstatus.ok{border-color:var(--go)}.capstatus.warn{border-color:var(--maybe)}
 .capstatus.ok b:first-child{color:var(--go)}.capstatus.warn b:first-child{color:var(--maybe)}
-input[type=password]{background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:15px;width:160px}
+input[type=password]{background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:8px;font-size:15px;width:160px}
 /* ---------- Trip map (Live and family pages) ---------- */
 /* Map buttons (F8, F13): words in one row, top right; they wrap on a narrow map. */
 .tm-hasbtns .leaflet-top.leaflet-right{left:0}
@@ -163,7 +165,7 @@ header{flex-wrap:wrap}
 .routeline{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .routeline .rt{font-size:16px;font-weight:600;min-width:0}
 .routeline .rt small{display:block;color:var(--soft);font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.6px}
-.routeline .flip{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--field);color:var(--accent);font-weight:700;font-size:14px;text-decoration:none}
+.routeline .flip{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--edge);background:var(--field);color:var(--accent);font-weight:700;font-size:14px;text-decoration:none}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .tiles:empty{display:none}
 .tiles div{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
@@ -175,7 +177,7 @@ header{flex-wrap:wrap}
 .brief{margin:10px 0 0;font-size:15px;line-height:1.45}
 .brief:empty{display:none}
 .bestdays{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.bestday{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:48px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer}
+.bestday{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:48px;background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer}
 .bestday.on{outline:3px solid var(--accent);outline-offset:1px}
 .bestday b{font-size:15px}
 .bestday small{color:var(--soft);font-size:14px}

@@ -28,6 +28,7 @@
   window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
   window.addEventListener('pageshow', apply);
   // Menu > Light or dark: Auto / Light / Dark (only menu.html has #lookSeg).
+  // Works like a set of radio buttons: one tab stop (the chosen side); the arrow keys move and choose.
   function wire() {
     var seg = document.getElementById('lookSeg');
     if (!seg) return;
@@ -37,14 +38,30 @@
       for (var i = 0; i < bs.length; i++) {
         var on = bs[i].getAttribute('data-look') === v;
         bs[i].setAttribute('aria-checked', on ? 'true' : 'false');
+        bs[i].setAttribute('tabindex', on ? '0' : '-1');
         bs[i].className = on ? 'on' : '';
       }
     }
+    function choose(b) { window.CXLook.set(b.getAttribute('data-look')); draw(); }
     for (var i = 0; i < bs.length; i++) {
-      bs[i].addEventListener('click', function () { window.CXLook.set(this.getAttribute('data-look')); draw(); });
+      bs[i].addEventListener('click', function () { choose(this); });
     }
+    seg.addEventListener('keydown', function (e) {
+      var k = e.key, at = -1, n = bs.length, to;
+      for (var i = 0; i < n; i++) if (bs[i] === document.activeElement) at = i;
+      if (at < 0) return;
+      if (k === 'ArrowRight' || k === 'ArrowDown') to = (at + 1) % n;
+      else if (k === 'ArrowLeft' || k === 'ArrowUp') to = (at + n - 1) % n;
+      else if (k === 'Home') to = 0;
+      else if (k === 'End') to = n - 1;
+      else return;
+      e.preventDefault();
+      choose(bs[to]);
+      bs[to].focus();
+    });
     draw();
     window.addEventListener('storage', function (e) { if (e.key === KEY) draw(); });
+    window.addEventListener('pageshow', draw);   // back to Menu from another page (iPhone keeps it in memory)
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
   window.CXLook = {

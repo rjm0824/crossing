@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Menu · Crossing</title>
-<link rel="stylesheet" href="css/look.css?v=ux5">
-<script src="js/look.js?v=ux5"></script>
-<link rel="stylesheet" href="css/app.css?v=ux5">
+<link rel="stylesheet" href="css/look.css?v=ux5b">
+<script src="js/look.js?v=ux5b"></script>
+<link rel="stylesheet" href="css/app.css?v=ux5b">
 <link rel="stylesheet" href="css/frame.css?v=ux5">
 </head>
 <body data-tab="menu">
@@ -31,9 +31,9 @@
 <section class="card" id="lookBox">
   <div class="ptitle" id="lookTitle">Light or dark</div>
   <div class="seg" id="lookSeg" role="radiogroup" aria-labelledby="lookTitle">
-    <button type="button" role="radio" data-look="auto" aria-checked="true" class="on">Auto</button>
-    <button type="button" role="radio" data-look="light" aria-checked="false">Light</button>
-    <button type="button" role="radio" data-look="dark" aria-checked="false">Dark</button>
+    <button type="button" role="radio" data-look="auto" aria-checked="true" tabindex="0" class="on">Auto</button>
+    <button type="button" role="radio" data-look="light" aria-checked="false" tabindex="-1">Light</button>
+    <button type="button" role="radio" data-look="dark" aria-checked="false" tabindex="-1">Dark</button>
   </div>
   <p class="note" id="lookNote">Auto follows your phone's setting. Saved on this device.</p>
 </section>

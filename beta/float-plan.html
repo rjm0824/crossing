@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Float plan · Crossing</title>
-<link rel="stylesheet" href="css/look.css?v=ux5">
-<script src="js/look.js?v=ux5"></script>
-<link rel="stylesheet" href="css/app.css?v=ux5">
+<link rel="stylesheet" href="css/look.css?v=ux5b">
+<script src="js/look.js?v=ux5b"></script>
+<link rel="stylesheet" href="css/app.css?v=ux5b">
 <link rel="stylesheet" href="css/frame.css?v=ux5">
 <style>
 /* Float plan (row 13): reads like a form on screen, prints as a plain black-on-white page. */
@@ -20,14 +20,15 @@
 .fp ol{margin:6px 0 0;padding-left:22px;font-size:14px}
 .fp ol li{padding:3px 0}
 .fp .lede{font-size:16px;font-weight:700;margin:0 0 6px}
-.fp textarea,.fp input[type=text]{width:100%;font:16px/1.4 inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:48px}
+.fp textarea,.fp input[type=text]{width:100%;font:16px/1.4 inherit;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:10px;padding:10px;min-height:48px}
 .fp textarea{min-height:84px;resize:vertical}
 .fp label{display:block;margin:0 0 12px}
 .fp label span{display:block;font-size:14px;color:var(--soft);margin-bottom:4px}
 .fp .printonly{display:none}
 .fp .emerg{font-weight:700}
 @media print{
-  :root{--ink:#000;--soft:#333;--line:#bbb;--panel:#fff;--bg:#fff}
+  /* Always light ink on paper, whatever the look (Dark, or Auto on a dark phone): same weight as look.css's dark lists, so it wins. */
+  :root,:root[data-look],:root:not([data-look=light]){color-scheme:light;--ink:#000;--soft:#333;--line:#bbb;--edge:#bbb;--panel:#fff;--bg:#fff;--field:#fff}
   html,body{background:#fff!important;color:#000}
   .preview,.tabbar,.noprint,.ftop.fback{display:none!important}
   body.framed{padding-bottom:0!important}

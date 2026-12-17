@@ -7,7 +7,7 @@
    Light: Plan A (quiet lists). Dark: Plan D, in the app's own teal.
    Undo: delete this file and its <link> lines; the pages fall back to their old colours in app.css. */
 :root{color-scheme:light;
-  --bg:#F4F7F8;--panel:#FFFFFF;--ink:#0E2433;--soft:#4A5D6B;--line:#DCE4E9;--edge:#B9C8D3;--field:#FFFFFF;
+  --bg:#F4F7F8;--panel:#FFFFFF;--ink:#0E2433;--soft:#4A5D6B;--line:#DCE4E9;--edge:#7A8FA0;--field:#FFFFFF;
   --accent:#0F6E8C;--onaccent:#FFFFFF;--sel:#0E2433;--onsel:#FFFFFF;--tint:#E6F1F6;
   --go:#1E7A46;--gofill:#1E7A46;--ongo:#FFFFFF;--gobg:#E3F3E9;--goline:#9FD8B4;
   --maybe:#8A4B00;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#8A4B00;--warnbg:#FCEFD9;--warnline:#E0B97A;

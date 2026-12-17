@@ -223,6 +223,47 @@ function smallText(page, only) {
   }, { only: only || null, min: MIN_PX });
 }
 
+
+// Fix wave b5 item 4 (WCAG 1.4.11), light look: a field or a button that is not filled with its own
+// colour (white on white, white on the pale page) needs an outline at least 3:1 against what is around it.
+function outlines(page, only) {
+  return page.evaluate(function (only) {
+    function parse(c) {
+      var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null;
+      var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat);
+      return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1];
+    }
+    function over(top, under) { var a = top[3]; return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat([1]); }
+    function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+    function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+    function bgOf(el) {
+      var layers = [];
+      for (var e = el; e; e = e.parentElement) {
+        var c = parse(getComputedStyle(e).backgroundColor);
+        if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+      }
+      if (!layers.length || layers[layers.length - 1][3] < 1) layers.push([255, 255, 255, 1]);
+      var out = layers.pop();
+      while (layers.length) out = over(layers.pop(), out);
+      return out;
+    }
+    var root = only ? document.querySelector(only) : document.body, out = [];
+    if (!root) return out;
+    root.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select, button').forEach(function (el) {
+      if (!el.checkVisibility() || el.closest('.leaflet-container')) return;
+      if (el.matches('.dep.go,.dep.maybe,.dep.no')) return;   // departure tiles: the outline is the call's colour (GO, Crossable, No-go), named in words inside
+      var cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0, bc = parse(cs.borderTopColor);
+      if (!bw || cs.borderTopStyle === 'none' || !bc || bc[3] === 0) return;   // no outline: a text-style button
+      var own = bgOf(el), around = bgOf(el.parentElement);
+      if (ratio(own, around) >= 3) return;                                    // filled: its own colour shows the edge
+      var edge = bc[3] < 1 ? over(bc, around) : bc, r = Math.min(ratio(edge, around), ratio(edge, own));
+      if (r < 3 - 0.005) out.push({ what: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ').join('.') : ''),
+        text: (el.textContent || el.placeholder || el.value || '').trim().slice(0, 30), ratio: Math.round(r * 100) / 100, edge: cs.borderTopColor });
+    });
+    return out;
+  }, only || null);
+}
+
 async function main() {
   var srv = await S.serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
@@ -246,8 +287,9 @@ async function main() {
         r.bad.forEach(function (b) { probs.push('  contrast ' + b.ratio + ' (needs ' + b.need + ') ' + b.fg + ' on ' + b.bg + ', ' + b.size + ' ' + b.weight + ': ' + b.target + '  ' + b.html); });
         own.forEach(function (o) { probs.push('  contrast ' + o.ratio + ' (needs ' + o.need + ', worked out here) ' + o.fg + ' on ' + o.bg + ': ' + o.target + '  "' + o.text + '"'); });
         small.forEach(function (s) { probs.push('  text ' + s.px + ' px: "' + s.text + '" ' + (s.where || '')); });
+        if (scheme === 'light') (await outlines(h.page, p.only)).forEach(function (o) { probs.push('  outline ' + o.ratio + ' (needs 3) ' + o.edge + ': ' + o.what + ' "' + o.text + '"'); });
         unsureAll += r.unsure.length;
-        if (probs.length) { fails++; console.log('FAIL ' + label + ': ' + (r.bad.length + own.length) + ' contrast, ' + small.length + ' small text'); console.log(probs.join('\n')); }
+        if (probs.length) { fails++; console.log('FAIL ' + label + ': ' + (r.bad.length + own.length) + ' contrast, ' + small.length + ' small text, outlines in the list'); console.log(probs.join('\n')); }
         else { passes++; console.log('PASS ' + label + (r.unsure.length ? ' (axe could not judge ' + r.unsure.length + ': ' + summary(r.unsure) + '; all worked out here)' : '')); }
         if (process.env.VERBOSE && r.unsure.length) r.unsure.forEach(function (u) { console.log('    unsure ' + u.why + ' ' + u.target + ' ' + u.html); });
       } catch (e) {
@@ -268,6 +310,36 @@ async function main() {
     if (good) passes++; else fails++;
     console.log((good ? 'PASS' : 'FAIL') + ' Menu switch "' + c.look + '" on a phone set to ' + c.scheme + ': data-look=' + st.attr + ', page ' + st.bg + ', bar colour ' + st.meta);
     await hh.ctx.close();
+  }
+  // Fix wave b5 item 1: the float plan always prints dark ink on white, whatever the look.
+  for (var pc of [{ name: 'Light', scheme: 'light', look: 'light' }, { name: 'Dark (Menu)', scheme: 'light', look: 'dark' }, { name: 'Auto on a dark phone', scheme: 'dark', look: null }]) {
+    if (process.env.ONLY && 'Float plan print'.indexOf(process.env.ONLY) < 0) continue;
+    var seed = pc.look ? { 'cx:beta:look': pc.look } : {};
+    var hp = await S.openLive(browser, base, 'phone', { noTrip: true, file: 'float-plan.html', query: '#captain', waitFor: 'nav.tabbar', scheme: pc.scheme, seed: seed });
+    await hp.page.emulateMedia({ media: 'print' });
+    await hp.page.waitForTimeout(200);
+    var pr = await hp.page.evaluate(function () {
+      function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+      function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+      function onWhite(c) { if (c[3] < 1) c = [0, 1, 2].map(function (i) { return c[i] * c[3] + 255 * (1 - c[3]); }); return 1.05 / (lum(c) + 0.05); }
+      var bad = [], count = 0, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) {
+        var t = n.textContent.replace(/\s+/g, ' ').trim(), el = n.parentElement;
+        if (!t || !el || el.closest('script,style,noscript')) continue;
+        if (!el.checkVisibility() || !el.getClientRects().length) continue;
+        count++;
+        var r = onWhite(parse(getComputedStyle(el).color));
+        if (r < 4.5 - 0.005) bad.push({ text: t.slice(0, 40), ratio: Math.round(r * 100) / 100, color: getComputedStyle(el).color });
+      }
+      var aid = document.querySelector('.nfn'), aidR = aid && aid.checkVisibility() ? onWhite(parse(getComputedStyle(aid).color)) : 0;
+      return { bad: bad, count: count, aid: aid ? aid.textContent.trim() : '', aidR: Math.round(aidR * 100) / 100, look: document.documentElement.getAttribute('data-look') };
+    });
+    if (SHOTS) await hp.page.screenshot({ path: path.join(SHOTS, 'print-float-plan-' + pc.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.png'), fullPage: true });
+    var pgood = !pr.bad.length && pr.count > 10 && /^Planning aid, not for navigation\./.test(pr.aid) && pr.aidR >= 7;
+    if (pgood) passes++; else fails++;
+    console.log((pgood ? 'PASS' : 'FAIL') + ' Float plan print, ' + pc.name + ': ' + pr.count + ' text items, ' + pr.bad.length + ' under 4.5:1 on white; Planning aid line ' + pr.aidR + ':1' +
+      (pr.bad.length ? '\n' + pr.bad.slice(0, 12).map(function (b) { return '  ' + b.ratio + ' ' + b.color + ' "' + b.text + '"'; }).join('\n') : ''));
+    await hp.ctx.close();
   }
   await browser.close();
   srv.close();

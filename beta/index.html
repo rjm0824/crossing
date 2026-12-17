@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Crossing</title>
-<link rel="stylesheet" href="css/look.css?v=ux5">
-<script src="js/look.js?v=ux5"></script>
+<link rel="stylesheet" href="css/look.css?v=ux5b">
+<script src="js/look.js?v=ux5b"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=ux5">
+<link rel="stylesheet" href="css/app.css?v=ux5b">
 <link rel="stylesheet" href="css/frame.css?v=ux5">
 </head>
 <body class="planpg" data-tab="plan">
@@ -76,14 +76,15 @@
 
 <section class="card" id="tideCard">
   <h2>Tides</h2>
-  <svg class="tide" id="tidePB" viewBox="0 0 540 150" aria-label="Palm Beach tide curve"></svg>
+  <svg class="tide" id="tidePB" viewBox="0 0 540 162" aria-label="Palm Beach tide curve"></svg>
   <p class="tideline" id="tidePBTxt"></p>
-  <svg class="tide" id="tideGT" viewBox="0 0 540 150" aria-label="Green Turtle tide curve"></svg>
+  <svg class="tide" id="tideGT" viewBox="0 0 540 162" aria-label="Green Turtle tide curve"></svg>
   <p class="tideline" id="tideGTTxt"></p>
 </section>
 
 <section class="card" id="legsCard">
   <h2>Hour by hour along the route</h2>
+  <p class="scrollcue" id="legsCue" hidden>Swipe the table sideways for more →</p>
   <div class="scroll"><table id="legs"></table></div>
   <button type="button" class="showall" id="legsAll" aria-controls="legs" aria-expanded="false" hidden></button>
 </section>
@@ -153,8 +154,8 @@
 <script src="js/forecast.js?v=20261126r17"></script>
 <script src="js/warnings.js?v=ux3"></script>
 <script src="js/trip-math.js?v=ux3b"></script>
-<script src="js/plan.js?v=ux5"></script>
-<script src="js/tides.js?v=ux5"></script>
+<script src="js/plan.js?v=ux5b"></script>
+<script src="js/tides.js?v=ux5b"></script>
 <script src="js/tripmap.js?v=ux4b"></script>
 <script src="js/map.js?v=ux4"></script>
 <script src="js/boot.js?v=ux3"></script>
