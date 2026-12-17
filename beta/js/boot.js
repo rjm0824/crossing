@@ -122,7 +122,7 @@ window.addEventListener('hashchange',()=>location.reload());
   if(!RT.abaco){$('depFrom').textContent='Departure options from '+RT.orig+'.';}
   else if(HOME){
     $('depFrom').textContent='Departure options from Guana Cay (via Whale Cay and Green Turtle).';
-    $('trackNote').textContent='Start the trip on the phone or iPad at the helm, then send the tracking link. Family follow the boat on their own page for the whole trip. Sharing stops when you\'re back home.';
+    $('trackNote').textContent='Start the trip on the phone or iPad at the helm, then send the tracking link. Family follow the boat on their own page for the whole trip. Sharing stops when you arrive.';
   }
 })();
 
