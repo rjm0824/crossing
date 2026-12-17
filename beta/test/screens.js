@@ -103,7 +103,7 @@ async function openLive(browser, base, sizeName, opts) {
   var s = SIZES[sizeName];
   var ctx = await browser.newContext({
     viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale, isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true,
-    serviceWorkers: 'block'
+    serviceWorkers: 'block', colorScheme: (opts && opts.scheme) || 'light'
   });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   var codeGiven = false;
@@ -1083,9 +1083,9 @@ function fakeHours() {
   for (var i = 0; i < 120; i++) out.push(new Date(base + i * 3600e3).toISOString().slice(0, 16));
   return out;
 }
-function fakeOne(kind, models) {
+function fakeOne(kind, models, add) {
   var T = fakeHours(), w = function (i) { return Math.sin(i / 7); };
-  var wave = T.map(function (_, i) { return +(1.4 + 0.4 * w(i)).toFixed(1); });
+  var wave = T.map(function (_, i) { return +(1.4 + (add || 0) + 0.4 * w(i)).toFixed(1); });
   if (models) {   // the three wave models: the US one runs 1.5 ft higher, so they differ by more than 1 ft
     return { utc_offset_seconds: -18000, hourly: { time: T, wave_height_ecmwf_wam025: wave,
       wave_height_ncep_gfswave016: wave.map(function (v) { return +(v + 1.5).toFixed(1); }),
@@ -1102,10 +1102,10 @@ function fakeOne(kind, models) {
     precipitation_probability: T.map(function () { return 10; }), weather_code: T.map(function () { return 1; }), temperature_2m: T.map(function () { return 76; }) },
     daily: { time: days, sunrise: days.map(function (d) { return d + 'T07:05'; }), sunset: days.map(function (d) { return d + 'T17:32'; }) } };
 }
-function fakeForecast(url) {
+function fakeForecast(url, add) {
   var u = new URL(url), kind = u.hostname.indexOf('marine') === 0 ? 'marine' : 'wind';
   var n = (u.searchParams.get('latitude') || '').split(',').length, models = !!u.searchParams.get('models');
-  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models));
+  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add));
   return n > 1 ? arr : arr[0];
 }
 // NOAA high and low tides every ~6 h 12 min from the day asked for, for 3 days.
@@ -1127,7 +1127,7 @@ function planSeed(opts) {
   var now = Date.now();
   var data = {
     'cx:beta:setup': JSON.stringify({ boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 },
-      limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
+      limits: opts.limits || { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
     'cx:beta:setupOffered': String(now)
   };
   if (opts.trip === 'ended') data['cx:beta:trip'] = JSON.stringify({ tripKey: 'old-trip', familyKey: 'old-family', dir: 'over',
@@ -1139,15 +1139,16 @@ async function openPlan(browser, base, sizeName, opts) {
   opts = opts || {};
   var s = SIZES[sizeName], state = { fail: !!opts.failForecast };
   var ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale,
-    isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York' });
+    isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York',
+    colorScheme: opts.scheme || 'light' });
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
     if (url.indexOf(base) === 0) return route.continue();
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
-    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url));
-    if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: [] });
+    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd));
+    if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: opts.alerts || [] });
     if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(opts.noTides ? { predictions: [] } : fakeTides(url));
     return route.abort();      // tiles, radar, anything else
   });
@@ -1478,7 +1479,7 @@ async function runPlan(browser, base, report, shot) {
   }
 }
 
-(async function main() {
+async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
   var browser = await chromium.launch();
@@ -1543,4 +1544,8 @@ async function runPlan(browser, base, report, shot) {
   srv.close();
   console.log(passes + ' passed, ' + fails + ' failed' + (SHOTS ? '; screenshots in ' + SHOTS : ''));
   process.exit(fails ? 1 : 0);
-})();
+}
+
+// contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
+if (require.main === module) main();
+module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };
