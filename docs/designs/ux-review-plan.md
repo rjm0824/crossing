@@ -303,6 +303,33 @@ Reviewers' choices (Dec 17): A agreed (after-dark tag), B agreed ("I've arrived"
 3. ~~How late today~~ **Decided (RJ, Dec 17): until an hour before dark** (sunset minus one hour).
 4. ~~Branches~~ **Decided (RJ, Dec 17): yes**, five branches `claude/ux-batch-1-words` … `claude/ux-batch-5-look`.
 
-## Not in this plan
+## Batches 6 to 9: the parked features (RJ, Dec 17: "Nothing is parked")
 
-The parked features (first-time walkthrough, route coloured by leg, wave period option, swipe views) each get a short design note and RJ's OK after Batch 5.
+RJ's rule for these: keep building after Batch 5. Where a batch needs a design decision from RJ, list the question at the top of that batch's PR and build every part that doesn't depend on the answer, behind a sensible default that is easy to change. Same process as Batches 1 to 5: one PR per batch from `main`, a fresh builder and checker per task, a whole-batch review, `/pr-check`, the 3-line note at the top of the PR. Source notes: `docs/designs/live-family.md` ("Parked for their own design notes").
+
+### Batch 6: first-time walkthrough
+**Why:** a new captain (Nick) should know where things are without RJ beside him.
+**Default design (built unless RJ says otherwise):** a few full-screen cards, not pop-up arrows over the screens (they work offline and with large text). Cards: 1) Plan: the GO / Crossable / No-go call and departure times; 2) Best day and More detail; 3) Live: Start trip and Adjust this trip; 4) During a trip: the thumb bar and Trip tools; 5) Family: the tracking link, and "planning aid, not for navigation". Shown once after Setup finishes or is skipped (saved as `cx:beta:tourSeen`), and again from Menu → "Show me around". Skip on every card. Plain words, 44 px buttons, the app's own look.
+**Questions for RJ (in the PR):** (a) cards (default) or pop-up arrows on the real screens? (b) the five steps above, or a different set? (c) who tries it fresh (Nick?) before friends get it.
+**Test:** screens.js: tour shows once on a new phone, not again, Menu reopens it, Skip works, every card fits at 390 x 664 and 200 % text.
+
+### Batch 7: route coloured by leg
+**Why:** see at a glance where the rough water is, like traffic on Google Maps.
+**Default design:** on the Plan map, each leg between route points is coloured by the chosen departure's forecast at the time the boat passes it, against the captain's limits: green (within limits), amber (within a foot of a limit or wind over the limit: crossable, not comfortable), red (over a limit). The colours come from the same scoring as the GO call (one function, tested in Node). A small legend under the map in words ("Green: within your limits · Amber: crossable, not comfortable · Red: over your limits"); red legs also dashed so colour isn't the only signal. Changes when a different departure time is tapped.
+**Questions for RJ:** (a) Plan map only (default), or the Live map too during a trip (forecast for the rest of the route)? (b) show it on the family page? (default: no; followers get the calm view).
+**Test:** Node checks for the leg colours; screens.js: legend present, colours change with the departure, red legs dashed.
+
+### Batch 8: wave period option
+**Why:** short-period head seas with wind behind them were the worst of Nov 30; seas height alone missed it.
+**Default design:** a switch in Settings, "Count wave period in the GO call", **off by default**; the GO / Crossable / No-go answer stays the one thing to read. When on, a leg with short-period seas lowers the call by one step (GO → Crossable, Crossable → No-go) and the call line says why ("short, steep seas at the Gulf Stream: 5 s period"). Wave period is already shown in hour by hour ("6s E"); it stays.
+**Questions for RJ:** (a) the threshold: default "period under 6 s with seas 2 ft or more" — what feels right from Nov 30? (b) only head seas (waves coming against the boat), or any direction? (default: any direction to start). (c) should Setup ask about it, or Settings only (default)?
+**Test:** Node checks for the rule at the threshold edges; screens.js: off by default, on changes the call and explains it.
+
+### Batch 9: swipe between views
+**Why:** at the helm, the weather for the rest of the route one swipe away from Live, without leaving the trip.
+**Default design:** on the Live trip screen, the area below the map swipes left and right between two views with dots: **Live** (the numbers and Trip tools, middle, default) and **Route weather** (hour by hour for the rest of the route from the forecast, the next point first). The map does not swipe (wet thumbs on the map pan it, not the page). Buttons for each view next to the dots for anyone who can't swipe; arrow keys work. The thumb bar stays put.
+**Questions for RJ:** (a) just those two views (default), or a third (e.g. the family view preview)? (b) only during a trip (default), or on the Plan page too?
+**Test:** screens.js: swipe and the dot buttons both switch views; the map doesn't switch views; thumb bar unchanged; iPad shows both views side by side if they fit (default).
+
+Also listed in `live-family.md` and not yet scheduled: the upscale map look (dark chartplotter style) and a check of the radar overlay on Live. Ask RJ whether they become Batch 10.
+
