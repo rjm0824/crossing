@@ -129,7 +129,7 @@
     $('typeTrack').setAttribute('aria-checked', String(tr));
     show('plannedRow', !tr); show('backByRow', tr); show('hideTrailBox', tr);
     text('rRoute', tr ? 'Fishing or a short run: no route. Followers see the boat, time out and when you\'ll be back.' : RULES.name);
-    text('typeHelp', tr ? 'Ends by itself when you\'re back within about ' + ydText(circle()) + ' of your home port.' + (homePort() ? '' : ' Set your home port first (below).')
+    text('typeHelp', tr ? 'Ends by itself when you\'re back within about ' + ydText(circle()) + ' of your home port.' + (homePort() ? '' : ' Set your home port first.')
       : 'A run on your route, with an arrival estimate.');
     var p = plannedNow(), o = overdueFor(p);
     text('rPlanned', 'about ' + tz(p));
@@ -148,11 +148,59 @@
     renderDoor();
     if (!$('capName').value) $('capName').value = TripEvents.names().captain;
     var saved = store.get('invite');
-    show('inviteBox', !saved);
-    show('inviteChange', !!saved);
+    if (!saved) show('inviteBox', true);
+    show('inviteChange', !!saved && $('inviteBox').hidden);
+    // Where to (Crossing) or Back by (Just tracking), above Start (F2)
+    text('whereLabel', tr ? 'Back by' : 'Where to');
+    text('whereVal', tr ? t(p) : DEST);
+    text('whereSub', tr ? (homePort() ? 'Ends by itself back at your home port.' : 'Ends at your home port: set it below.')
+      : 'from ' + ORIG + ' \u00b7 about ' + t(p).replace(' ', '\u00a0'));
+    if (tr) { $('whereChange').removeAttribute('aria-expanded'); $('whereChange').removeAttribute('aria-controls'); show('dirBox', false); }
+    else { $('whereChange').setAttribute('aria-controls', 'dirBox'); $('whereChange').setAttribute('aria-expanded', String(!$('dirBox').hidden)); }
+    $('dirOver').setAttribute('aria-pressed', String(DIR === 'over'));
+    $('dirHome').setAttribute('aria-pressed', String(DIR === 'home'));
+    text('adjSum', TripEvents.adjustSummary({ overdueMs: o, leftAtMs: la, homePort: homePort(), hideHome: $('hideStart').checked }));
   }
+  // First trip on this device (RJ, Dec 17): the name, the invite code and (for
+  // Just tracking) the home port show above Start only while they are missing;
+  // otherwise they live inside "Adjust this trip". Placed when the screen opens
+  // or the trip type changes, never while typing.
+  function put(id, slot) { var el = $(id), s = $(slot); if (el.parentNode !== s || el !== s.lastElementChild) s.appendChild(el); }
+  function placeFirst() {
+    put('nameWrap', TripEvents.names().captain ? 'nameSlot' : 'firstSlot');
+    put('inviteBox', store.get('invite') ? 'inviteSlot' : 'firstSlot');
+    put('hpWrap', TYPE === 'track' && !homePort() ? 'firstSlot' : 'hpSlot');
+  }
+  // "Adjust this trip" (F2): a row button that opens the options; Done closes it.
+  function setAdj(open) {
+    show('adjPanel', open);
+    $('adjBtn').setAttribute('aria-expanded', String(open));
+  }
+  function reveal(id) {
+    if ($('adjPanel').contains($(id))) setAdj(true);
+    $(id).focus();
+  }
+  $('adjBtn').onclick = function () { setAdj($('adjPanel').hidden); };
+  $('adjSum').onclick = function () { $('adjBtn').click(); };
+  $('adjDone').onclick = function () { setAdj(false); $('adjBtn').focus(); };
+  // Change: Crossing picks the direction (the page opens on that route);
+  // Just tracking opens the options at Back by.
+  text('dirOver', DIRS.over.name);
+  text('dirHome', DIRS.home.name);
+  $('whereChange').onclick = function () {
+    if (TYPE === 'track') { setAdj(true); $('bbPlus').focus(); return; }
+    show('dirBox', $('dirBox').hidden);
+    $('whereChange').setAttribute('aria-expanded', String(!$('dirBox').hidden));
+  };
+  function pickDir(d) {
+    if (d === DIR) { show('dirBox', false); $('whereChange').setAttribute('aria-expanded', 'false'); return; }
+    location.href = linkWith(d);
+  }
+  $('dirOver').onclick = function () { pickDir('over'); };
+  $('dirHome').onclick = function () { pickDir('home'); };
   function showReady() {
     show('ready', true); show('live', false); show('ended', false);
+    tripScreen(false);
     show('contIn', !!handIn);
     if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
       ' on this device. Same trip, same tracking link. Your followers won\'t notice a thing.');
@@ -162,6 +210,10 @@
     if (go && handIn) setTimeout(function () { $('contInYes').click(); }, 0);   // the code was already typed
     $('hideStart').checked = false;         // off by default (RJ, Dec 16); not remembered between trips
     odSteps = 0; laSteps = 0;
+    show('inviteBox', !store.get('invite'));
+    show('dirBox', false);
+    setAdj(false);
+    placeFirst();
     renderReady();
   }
   // ---- The captain's own names (friends launch) ----
@@ -260,7 +312,7 @@
     if (!handIn) return;
     var h = homePort(), c = handIn;
     var rule = c.type === 'track' ? (h ? { kind: 'home', lat: h.lat, lon: h.lon } : null) : TripMath.endRule(RULES, h);
-    if (!rule) { setResult($('contInResult'), 'Fishing trips end at the home port: set it on this device first (below), then tap Continue again.', 'bad'); return; }
+    if (!rule) { put('hpWrap', 'firstSlot'); setResult($('contInResult'), 'Fishing trips end at the home port: set it on this device first, then tap Continue again.', 'bad'); return; }
     if (rule.kind === 'home') rule.r = TripEvents.ydToNm(circle());
     Queue.clear(); store.remove('trail');
     trip = {
@@ -276,8 +328,8 @@
     // Tell the first device (it asks whether to stop). A hidden note: the family page skips it.
     Queue.enqueue({ id: QueueRules.eventId(), t: svcNow(), kind: 'waypoint', label: TripEvents.PICKED });
   };
-  $('typeCross').onclick = function () { TYPE = 'crossing'; store.set('tripType', TYPE); renderReady(); };
-  $('typeTrack').onclick = function () { TYPE = 'track'; store.set('tripType', TYPE); bbSteps = 0; renderReady(); };
+  $('typeCross').onclick = function () { TYPE = 'crossing'; store.set('tripType', TYPE); placeFirst(); renderReady(); };
+  $('typeTrack').onclick = function () { TYPE = 'track'; store.set('tripType', TYPE); bbSteps = 0; placeFirst(); renderReady(); };
   $('bbMinus').onclick = function () { bbSteps--; renderReady(); };
   $('bbPlus').onclick = function () { bbSteps++; renderReady(); };
   // "Use my location (I'm at the dock)" (A2): one sharp GPS fix, kept on this device.
@@ -299,7 +351,7 @@
   $('odMinus').onclick = function () { odSteps--; renderReady(); };
   $('odPlus').onclick = function () { odSteps++; renderReady(); };
   $('hideStart').onchange = renderReady;
-  $('inviteChange').onclick = function (e) { e.preventDefault(); show('inviteBox', true); show('inviteChange', false); $('invite').focus(); };
+  $('inviteChange').onclick = function (e) { e.preventDefault(); show('inviteBox', true); show('inviteChange', false); reveal('invite'); };
   setInterval(function () { if (!$('ready').hidden && !startBusy) renderReady(); }, 30e3);
 
   function startFail(msg, help) {
@@ -325,8 +377,8 @@
     if (startBusy) return;
     var inviteTyped = ($('invite').value || '').trim();
     var invite = !$('inviteBox').hidden ? inviteTyped : store.get('invite');
-    if (!captainName()) { setResult($('startResult'), 'Type your first name first. Your followers see it.', 'bad'); $('capName').focus(); return; }
-    if (!invite) { setResult($('startResult'), 'Type the invite code first.', 'bad'); $('invite').focus(); return; }
+    if (!captainName()) { setResult($('startResult'), 'Type your first name first. Your followers see it.', 'bad'); put('nameWrap', 'firstSlot'); reveal('capName'); return; }
+    if (!invite) { setResult($('startResult'), 'Type the invite code first.', 'bad'); put('inviteBox', 'firstSlot'); reveal('invite'); return; }
     TripEvents.saveCaptain(captainName());
     startBusy = true;
     $('startBtn').disabled = true;
@@ -400,7 +452,7 @@
     Tracker.call('/v1/start', send).then(function (res) {
       if (res.ok) { started(res.data, body, reading, hideStart, sentAt); return; }
       var e = res.error;
-      if (e === 'invite') { show('inviteBox', true); show('inviteChange', false); return startFail('Invite code not accepted. Check it and try again.'); }
+      if (e === 'invite') { show('inviteBox', true); show('inviteChange', false); put('inviteBox', 'firstSlot'); return startFail('Invite code not accepted. Check it and try again.'); }
       if (e === 'cap') return startFail('The tracker has reached today\'s limit for new trips. Try again after 7 PM Eastern.');
       if (e === 'bad_request') return startFail('The tracker did not accept this trip. Nothing was started.');
       if (attempt < 3) {
@@ -591,6 +643,7 @@
   function showLive() {
     show('practiceTag', !!(trip && trip.practice) || PRACTICE_URL);
     show('ready', false); show('ended', false); show('live', true);
+    tripScreen(true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
       (trip.practice ? ' · practice run, the boat is made up' : ''));
@@ -602,6 +655,9 @@
     text('lLeft', tr ? 'From home port' : 'Left to go');
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     show('destBtn', !tr);
+    // A new trip on the same page starts with the hand-over box shut (review fix 3).
+    clearTimeout(codeTimer); showQr(null);
+    show('contBox', false); show('contBtn', true); show('handAskDialog', false);
     // Shown on its own once the trip has been handed over or picked up here (RJ, Dec 16).
     if (trip.newDest) showDestMarker();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
@@ -615,6 +671,76 @@
     startGps();
     keepAwake();
     render();
+  }
+
+  // ---- Trip tools sheet (F3) ----
+  // A native dialog: Escape and Close shut it and focus goes back to Trip tools.
+  // Any action shuts it first (before the action's own handler runs, so the
+  // action's question gets the focus); the result shows in the status line.
+  var tools = $('toolsSheet');
+  // Old Safari has no <dialog>: the open attribute is set and removed by hand.
+  function toolsOpen() { return !!tools.open || tools.hasAttribute('open'); }
+  function closeTools() {
+    if (!toolsOpen()) return;
+    if (typeof tools.close === 'function') tools.close(); else tools.removeAttribute('open');
+  }
+  $('toolsBtn').onclick = function () {
+    if (toolsOpen()) return;
+    if (typeof tools.showModal === 'function') tools.showModal(); else tools.setAttribute('open', '');
+  };
+  $('toolsClose').onclick = function () { closeTools(); $('toolsBtn').focus(); };
+  tools.addEventListener('cancel', function () { setTimeout(function () { $('toolsBtn').focus(); }, 0); });
+  tools.addEventListener('click', function (e) {
+    if (e.target === tools) {          // the sheet's own padding, or the dimmed page around it
+      var r = tools.getBoundingClientRect();
+      var outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      if (outside) { closeTools(); $('toolsBtn').focus(); }   // only a tap on the dimmed page closes it
+      return;
+    }
+    var b = e.target.closest && e.target.closest('.toolRows button');
+    if (b) closeTools();
+  }, true);
+  // Only the latest action's result shows (review b). id: the one about to show.
+  function lastAction(id) {
+    var els = $('tripStatus').querySelectorAll('.tsAct .result');
+    for (var i = 0; i < els.length; i++) if (els[i].id !== id) setResult(els[i], '');
+    show('shareBox', false); show('linkBox', false);
+  }
+
+  // The thumb bar sits right above the tab bar (frame.js draws that one, after
+  // this file runs). Their heights are measured, the page leaves room for both,
+  // and the map gives up height so the numbers and Trip tools stay above the bars.
+  function tripScreen(on) {
+    document.body.classList.toggle('tripOn', on);
+    if (!on) closeTools();
+    if (on) setTimeout(layoutBars, 0);
+  }
+  var mapMax = 0;
+  function layoutBars() {
+    if ($('live').hidden) return;
+    var root = document.documentElement, tab = document.querySelector('nav.tabbar');
+    var tabH = tab && getComputedStyle(tab).display !== 'none' ? tab.offsetHeight : 0;
+    root.style.setProperty('--tabbar-h', tabH + 'px');
+    root.style.setProperty('--thumb-h', $('thumbBar').offsetHeight + 'px');
+    fitMap(tabH + $('thumbBar').offsetHeight);
+  }
+  function fitMap(barsH) {
+    var m = $('map'), tb = $('toolsBtn');
+    m.style.height = '';
+    mapMax = m.offsetHeight;                            // the CSS height is the most it gets
+    var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + window.pageYOffset);
+    var h = Math.max(120, Math.min(mapMax, mapMax + room));
+    if (h !== mapMax) m.style.height = h + 'px';
+    if (map) map.invalidate();
+  }
+  var barsTimer = null;
+  function layoutSoon() { clearTimeout(barsTimer); barsTimer = setTimeout(layoutBars, 120); }
+  window.addEventListener('resize', layoutSoon);
+  window.addEventListener('orientationchange', layoutSoon);
+  window.addEventListener('load', layoutSoon);
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(layoutSoon);
+    ['awake', 'odAlert', 'started', 'tripStatus', 'thumbBar'].forEach(function (id) { ro.observe($(id)); });
   }
 
   function heading() {
@@ -660,9 +786,11 @@
 
     // Overdue.
     var over = now > trip.overdueAt;
+    if (over && $('odAlert').hidden) closeTools();       // the notice comes first (review d)
     show('odAlert', over);
     if (over) text('odAlertText', 'You are past your overdue time (' + tz(trip.overdueAt) + '). Your followers see an overdue notice.');
-    text('odLine', 'If not arrived by ' + tz(trip.overdueAt) + ' your followers see an overdue notice.');
+    text('odLine', over ? 'Overdue notice showing since ' + tz(trip.overdueAt) + '.'
+      : 'Overdue notice at ' + tz(trip.overdueAt) + ' if you\'re not in.');
 
     renderStatus($('status'), Queue.status());
   }
@@ -712,13 +840,13 @@
     if (pendingOk) {
       var r = rowOf(pendingOk);
       if (r && r.state === 'received') {
-        setResult($('okResult'), '✓ Received ' + t(r.rt), 'good');
+        setResult($('okResult'), '✓ "All good" received ' + t(r.rt), 'good');
         pendingOk = null; resetOk();
       } else if (r && r.state === 'refused') {
-        setResult($('okResult'), 'The tracker did not accept it. Followers may not see it.', 'bad');
+        setResult($('okResult'), 'The tracker did not accept "All good". Followers may not see it.', 'bad');
         pendingOk = null; resetOk();
       } else if (!q.sending && q.lastError) {
-        setResult($('okResult'), 'Couldn\'t send. Saved, will retry.', 'wait');
+        setResult($('okResult'), 'Couldn\'t send "All good". Saved, will retry.', 'wait');
         resetOk();
       }
     }
@@ -743,7 +871,8 @@
     if (!trip || trip.status !== 'underway') return;
     $('okBtn').disabled = true;
     text('okBtn', 'Sending…');
-    setResult($('okResult'), '');
+    lastAction('okResult');
+    setResult($('okResult'), 'Sending "All good"…', 'wait');
     var now = svcNow();
     pendingOk = QueueRules.eventId();
     Queue.enqueue({ id: pendingOk, t: now, kind: 'checkin' }, 'All good');
@@ -761,6 +890,7 @@
     trip.overdueAt = value;           // shown at once, marked saved until the tracker confirms
     saveTrip();
     setOdButtons(true);
+    lastAction();
     var els = document.querySelectorAll('.odResult');
     for (var i = 0; i < els.length; i++) setResult(els[i], '');
     pendingOd = { id: QueueRules.eventId(), value: value, before: before, wasOver: now > before };
@@ -789,7 +919,7 @@
   }
   $('shareBtn').onclick = function () {
     var msg = familyText();
-    show('shareBox', false);
+    lastAction('shareResult');
     var copyInstead = function () {
       var shown = function () {
         $('shareBox').value = msg; show('shareBox', true); $('shareBox').select();
@@ -808,14 +938,21 @@
     } else copyInstead();
   };
 
+  var copiedTimer = null;
   $('copyBtn').onclick = function () {
     var link = familyLink();
+    lastAction('copyResult');
+    clearTimeout(copiedTimer); text('copyBtn', 'Copy tracking link');
     var shown = function () {
       $('linkBox').value = link; show('linkBox', true); $('linkBox').select();
       setResult($('copyResult'), 'Couldn\'t copy by itself. The link is below: press and hold it to copy.', 'wait');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(link).then(function () { setResult($('copyResult'), 'Link copied', 'good'); show('linkBox', false); }, shown);
+      navigator.clipboard.writeText(link).then(function () {
+        setResult($('copyResult'), '✓ Tracking link copied. Paste it into a text or email.', 'good'); show('linkBox', false);
+        text('copyBtn', 'Copied \u2713');            // on the button too, for 2 seconds (review fix 2)
+        copiedTimer = setTimeout(function () { text('copyBtn', 'Copy tracking link'); }, 2000);
+      }, shown);
     } else shown();
   };
 
@@ -926,6 +1063,7 @@
     Queue.enqueue({ id: QueueRules.eventId(), t: now, kind: 'dest', lat: d.lat, lon: d.lon, label: d.name }, 'New destination: ' + d.name);
     Queue.enqueue({ id: QueueRules.eventId(), t: now + 1, kind: 'overdue', value: od }, 'Overdue time changed to ' + t(od));
     show('destDialog', false);
+    lastAction('destResult');
     setResult($('destResult'), '✓ Now heading to ' + d.name + '. Your followers see it with the new estimate.', 'good');
     text('stopsAt', trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + d.name + '.'
       : 'Stops by itself within about ' + ydText(tripYd()) + ' of your home port.');
@@ -950,7 +1088,7 @@
         show('contNewCode', true); return;
       }
       trip.handoverShown = true; trip.codeAt = svcNow(); trip.pickupSeen = false; saveTrip();
-      text('contWatch', 'Watching for your other device\u2026');
+      text('contWatch', 'Waiting for your other device\u2026');
       text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
       showQr(res.data.code);
       text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
@@ -962,13 +1100,18 @@
   // camera. It carries only the code, never the trip keys.
   function showQr(code) {
     var box = $('contQr');
-    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); show('contQrNote', false); return; }
+    // The line on how to pick up shows whenever a code is out, with or without the square.
+    show('contQrNote', !!code); show('contQrCam', false);
+    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); return; }
     var url = location.origin + location.pathname + '#pick=' + code;
     var q = qrcode(0, 'M'); q.addData(url); q.make();
     box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
-    show('contQr', true); show('contQrNote', true);
+    show('contQr', true); show('contQrCam', true);
   }
-  $('contBtn').onclick = function () { show('contBox', true); show('contBtn', false); getCode(); };
+  $('contBtn').onclick = function () {
+    show('contBox', true); show('contBtn', false); getCode();
+    setTimeout(function () { $('contBox').scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+  };
   $('contNewCode').onclick = getCode;
 
   // The other device: type the code, then pick up the trip.
@@ -1009,7 +1152,16 @@
   // is added, give saved updates up to 20 s to go, then stop either way: the
   // other device keeps the trip going.
   var handing = false;
+  // Before the other device has picked up, ask first (review fix 1): stopping
+  // here then leaves followers without the boat.
   $('contHand').onclick = function () {
+    if (handing || !trip) return;
+    if (!trip.pickupSeen) { show('handAskDialog', true); $('handAskKeep').focus(); return; }
+    handOver();
+  };
+  $('handAskKeep').onclick = function () { show('handAskDialog', false); $('contHand').focus(); };
+  $('handAskStop').onclick = function () { show('handAskDialog', false); handOver(); };
+  function handOver() {
     if (handing) return;
     handing = true;
     stopGps(); releaseAwake();
@@ -1025,7 +1177,7 @@
       handing = false; $('contHand').disabled = false; setResult($('contResult'), '');
       finishHandover();
     })();
-  };
+  }
   function finishHandover() {
     store.remove('trip'); store.remove('trail'); Queue.clear();
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
@@ -1052,6 +1204,8 @@
     show('stopDialog', true); $(m ? 'stopHere' : 'stopNo').focus();
   };
   $('stopHere').onclick = function () { show('stopDialog', false); $('contHand').click(); };
+  // "I've arrived" (review a): does exactly what the I've arrived button does.
+  $('stopArr').onclick = function () { show('stopDialog', false); $('arrBtn').click(); };
 
   // A trip that may run on two devices: notice when the other one ends it,
   // once a minute, so this one stops too instead of sharing into a closed trip.
@@ -1083,14 +1237,14 @@
     Tracker.call('/v1/read', { familyKey: trip.familyKey, after: trip.seenSeq || 0 }).then(function (res) {
       lookingPick = false;
       if (!trip || trip.status !== 'underway') return;
-      if (!res.ok || !res.data || !res.data.items) { if (fast) text('contWatch', 'No signal: still watching for your other device.'); return; }
-      if (fast) text('contWatch', 'Watching for your other device… (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
+      if (!res.ok || !res.data || !res.data.items) { if (fast) text('contWatch', 'No signal: still waiting for your other device.'); return; }
+      if (fast) text('contWatch', 'Waiting for your other device… (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
       var found = false, since = Math.max(joinedAt() + 5000, trip.codeAt ? trip.codeAt - 2 * MIN : 0);
       res.data.items.forEach(function (it) {
         if (it.seq > (trip.seenSeq || 0)) trip.seenSeq = it.seq;
         if (it.kind === 'waypoint' && it.label === TripEvents.PICKED && it.t > since) found = true;
       });
-      if (found) { trip.pickupSeen = true; text('contWatch', '✓ Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
+      if (found) { closeTools(); trip.pickupSeen = true; text('contWatch', '✓ Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
       saveTrip();
     });
   }, 3e3);
@@ -1117,6 +1271,7 @@
   // =====================================================================
   function showEnded() {
     show('ready', false); show('live', false); show('ended', true);
+    tripScreen(false);
     show('practiceTag', !!trip.practice);
     Queue.start(trip.tripKey);      // anything still waiting goes when there is signal
     renderEnded();
@@ -1127,6 +1282,9 @@
       ? (trip.endRule && trip.endRule.kind === 'home' ? 'Arrived at your home port ' : 'Arrived at ' + DEST + ' ') + tz(trip.endedAt) + '. Sharing has stopped.'
       : 'Sharing stopped at ' + tz(trip.endedAt) + '.');
     if (trip.endedElsewhere) text('eHow', 'Your other device ended this trip at ' + tz(trip.endedAt) + '. This one has stopped too.');
+    var arrived = trip.endedHow === 'arrived';
+    $('eIcon').textContent = arrived ? '\u2713' : '\u25A0';
+    $('eIcon').className = 'endIcon' + (arrived ? '' : ' stop');
     text('eUnder', 'Underway ' + dur(trip.endedAt - since(trip)) + (trip.practice ? ' · practice run' : ''));
     var q = Queue.status();
     var el = $('eStatus');
@@ -1220,9 +1378,15 @@
     var el = $('awake');
     if (!underway()) return;
     var awake = !!(wakeLock && !wakeLock.released);
-    el.className = 'note' + (awake ? ' ok' : '');
-    el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>⚠ The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
-      + '<br><b>Keep this page open in front while sharing.</b> Switching apps or tabs pauses it, even with the screen awake.';
+    var mode = TripEvents.lockNoteMode(store.get('lockNoteSeen'), awake, trip.tripKey);
+    var line = '<b>Keep this page open in front while sharing.</b>';
+    el.className = 'note' + (mode === 'line' ? ' quiet' : awake ? ' ok' : '');
+    if (mode === 'line') el.innerHTML = line;
+    else {
+      el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>⚠ The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
+        + '<br>' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
+      if (mode === 'full' && !store.get('lockNoteSeen')) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
+    }
     if (pauseNote) { var s = document.createElement('div'); s.textContent = pauseNote; el.appendChild(s); }
   }
   function keepAwake() {
