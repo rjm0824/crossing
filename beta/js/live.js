@@ -1068,7 +1068,7 @@
         show('contNewCode', true); return;
       }
       trip.handoverShown = true; trip.codeAt = svcNow(); trip.pickupSeen = false; saveTrip();
-      text('contWatch', 'Watching for your other device\u2026');
+      text('contWatch', 'Waiting for your other device\u2026');
       text('contCode', res.data.code.slice(0, 3) + ' ' + res.data.code.slice(3));
       showQr(res.data.code);
       text('contCodeNote', 'Works once, until ' + tz(res.data.expiresAt) + '.');
@@ -1206,8 +1206,8 @@
     Tracker.call('/v1/read', { familyKey: trip.familyKey, after: trip.seenSeq || 0 }).then(function (res) {
       lookingPick = false;
       if (!trip || trip.status !== 'underway') return;
-      if (!res.ok || !res.data || !res.data.items) { if (fast) text('contWatch', 'No signal: still watching for your other device.'); return; }
-      if (fast) text('contWatch', 'Watching for your other device… (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
+      if (!res.ok || !res.data || !res.data.items) { if (fast) text('contWatch', 'No signal: still waiting for your other device.'); return; }
+      if (fast) text('contWatch', 'Waiting for your other device… (checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ')');
       var found = false, since = Math.max(joinedAt() + 5000, trip.codeAt ? trip.codeAt - 2 * MIN : 0);
       res.data.items.forEach(function (it) {
         if (it.seq > (trip.seenSeq || 0)) trip.seenSeq = it.seq;

@@ -163,7 +163,7 @@
     <div id="pickCard" class="pickRow">
       <button type="button" class="linkbtn" id="pickBtn">Already tracking on another device? Pick it up</button>
       <div id="pickBox" hidden>
-        <span class="small">On the device that is tracking, tap <b>Continue on another device</b> to see a 6-digit code.</span>
+        <span class="small">On the device that is tracking, open <b>Trip tools</b> and tap <b>Continue on another device</b> to see a 6-digit code.</span>
         <input type="text" id="pickCode" class="linkbox codein" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code">
         <button type="button" class="bigbtn go" id="pickGo">Pick up the trip</button>
         <div class="result" id="pickResult" aria-live="polite"></div>
@@ -211,17 +211,16 @@
   <div class="card contCard" id="contBox" hidden>
     <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same tracking link, to your other device. Don't give it to family: it hands over control of the trip.</span>
     <div id="contLinkBox">
-      <p class="step"><b>Step 1.</b> On your other device, open Crossing, go to Live, tap <b>Pick up a trip from my other device</b> and type this code:</p>
       <div class="hcode" id="contCode" aria-live="polite">…</div>
       <div class="small" id="contCodeNote"></div>
       <div id="contQr" hidden aria-label="QR code for the same code"></div>
       <div class="small" id="contWatch" aria-live="polite"></div>
-      <div class="small" id="contQrNote" hidden>Or point the other device's camera at this square and tap the link it shows.</div>
-      <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
-      <p class="step"><b>Step 2.</b> Once the other device shows the trip, stop this one so only one device shares. Your followers won't notice.</p>
-      <button type="button" class="bigbtn" id="contHand">Stop tracking on this device (the trip keeps going)</button>
+      <div class="contBtns">
+        <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
+        <button type="button" class="bigbtn" id="contHand">Stop this device now</button>
+      </div>
       <div class="result" id="contResult" aria-live="polite"></div>
-      <span class="small">To end the trip for everyone instead, use "Stop sharing now".</span>
+      <div class="small" id="contQrNote" hidden>On your other device: open Crossing, go to Live, tap "Already tracking on another device? Pick it up", and type this code. Or point its camera at the square.</div>
     </div>
   </div>
   <div class="card" id="logCard" hidden>

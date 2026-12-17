@@ -187,13 +187,13 @@ header{flex-wrap:wrap}
 .stale{background:rgba(242,179,61,.12);border:1px solid var(--maybe);color:var(--maybe);border-radius:10px;padding:8px 10px;margin:0 0 10px;font-size:14px;font-weight:700}
 
 /* Continue on another device: the two steps (RJ, Dec 16) */
-#contLinkBox .step { margin: 14px 0 6px; line-height: 1.4; }
 #contCode { font-size: 2.6rem; font-weight: 800; letter-spacing: .12em; text-align: center; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 #contCodeNote { text-align: center; margin-bottom: 8px; }
 .codein { font-size: 1.6rem; text-align: center; letter-spacing: .15em; }
 #contQr { width: 200px; margin: 4px auto 0; }
 #contQr svg { width: 100%; height: auto; display: block; }
-#contQrNote { text-align: center; margin-bottom: 8px; }
+#contQrNote { text-align: center; margin-top: 12px; }
+.contBtns { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 #contWatch { text-align: center; margin: 4px 0 8px; }
 
 /* Live: Start screen with "Adjust this trip" (F2, Dec 17) and Trip ended. Scoped to Live's #ready and #ended. */

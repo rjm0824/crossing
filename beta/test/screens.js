@@ -117,6 +117,9 @@ async function openLive(browser, base, sizeName, opts) {
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [] }) });
     }
+    if (/workers\.dev\/v1\/handover-code/.test(url) && !(opts && opts.noSignal)) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: '123456', expiresAt: Date.now() + 600e3 }) });
+    }
     return route.abort();      // tiles, radar, address search, anything else
   });
   await ctx.addInitScript(seedScript(opts || {}));
@@ -305,6 +308,28 @@ var CHECKS = [
     ok(st.stop && !st.arr, 'stop dialog hidden=' + st.stop + ', arrival question hidden=' + st.arr);
     await page.click('#arrNo');
   } },
+  { name: 'hand-over box: code, QR, waiting line, two 44 px buttons apart, no long steps (F14)', sizes: ['phone', 'ipad'], shot: 'handover', run: async function (page) {
+    await page.click('#toolsBtn'); await page.waitForTimeout(200);
+    await page.click('#contBtn');
+    await page.waitForFunction(function () { return /\d{3} \d{3}/.test(document.getElementById('contCode').textContent); }, null, { timeout: 5000 });
+    await page.waitForTimeout(700);
+    var code = await page.$eval('#contCode', function (e) { return e.textContent.trim(); });
+    ok(/^\d{3} \d{3}$/.test(code), 'code "' + code + '"');
+    var qr = await rect(page, '#contQr svg');
+    ok(qr && qr.shown, 'QR not shown');
+    var w = await page.$eval('#contWatch', function (e) { return e.textContent.trim(); });
+    ok(/^Waiting for your other device/.test(w), 'watch line "' + w + '"');
+    var b = await visibleButtons(page, '#contBox button');
+    var got = b.map(function (x) { return x.text; });
+    ok(JSON.stringify(got) === JSON.stringify(['Get a new code', 'Stop this device now']), 'buttons: ' + got.join(' | '));
+    ok(b.every(function (x) { return x.h >= 44; }), 'a button is under 44 px');
+    var r1 = await rect(page, '#contNewCode'), r2 = await rect(page, '#contHand');
+    ok(r2.top - r1.bottom >= 8, 'buttons only ' + px(r2.top - r1.bottom) + ' apart');
+    var t = await page.$eval('#contBox', function (e) { return e.textContent.replace(/\s+/g, ' '); });
+    ok(!/Step 1|Step 2/.test(t), 'old step text still there');
+    ok(!/Stop sharing now/.test(t), 'says "Stop sharing now"');
+    ok(/Already tracking on another device\? Pick it up/.test(t) && /Trip tools|Stop sharing/.test(t) || /Already tracking on another device\? Pick it up/.test(t), 'fallback line missing');
+  }, after: async function (page) { await page.evaluate(function () { document.getElementById('contBox').hidden = true; document.getElementById('contBtn').hidden = false; }); } },
   { name: 'no script errors on the page', sizes: ALL, run: async function (page, size, h) {
     ok(h.errors.length === 0, h.errors.join(' / '));
   } }
