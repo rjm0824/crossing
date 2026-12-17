@@ -672,6 +672,24 @@
     eq(FO.setupUrl('/beta/'), 'setup.html?first=1', 'folder');
   });
 
+  // ---- Start screen: the "Adjust this trip" summary (F2, Dec 17) ----
+  function at(h, m) { return new Date(2026, 11, 17, h, m).getTime(); }   // this device's own time zone
+  check('Adjust summary: the default wording', function () {
+    eq(TE.adjustSummary({ overdueMs: at(6, 1), leftAtMs: null, homePort: null, hideHome: false }),
+      'Overdue at 6:01 AM · leaving now · no home port · Hide my home off');
+  });
+  check('Adjust summary: Left at set, home port saved, Hide my home on', function () {
+    eq(TE.adjustSummary({ overdueMs: at(18, 30), leftAtMs: at(9, 15), homePort: { lat: 26.7, lon: -80 }, hideHome: true }),
+      'Overdue at 6:30 PM · left 9:15 AM · home port set · Hide my home on');
+  });
+  check('Adjust summary: each part on its own', function () {
+    var s = TE.adjustSummary({ overdueMs: at(6, 1), leftAtMs: at(9, 15), homePort: null, hideHome: false });
+    ok(s.indexOf('left 9:15 AM') >= 0, s);
+    ok(TE.adjustSummary({ overdueMs: at(6, 1), homePort: { lat: 1, lon: 2 } }).indexOf('home port set') >= 0, 'home port set');
+    ok(TE.adjustSummary({ overdueMs: at(6, 1), hideHome: true }).indexOf('Hide my home on') >= 0, 'hide on');
+    ok(!/Privacy/.test(TE.adjustSummary({ overdueMs: at(6, 1) })), 'never says Privacy');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

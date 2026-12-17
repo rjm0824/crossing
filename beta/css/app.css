@@ -194,3 +194,31 @@ header{flex-wrap:wrap}
 #contQr svg { width: 100%; height: auto; display: block; }
 #contQrNote { text-align: center; margin-bottom: 8px; }
 #contWatch { text-align: center; margin: 4px 0 8px; }
+
+/* Live: Start screen with "Adjust this trip" (F2, Dec 17) and Trip ended. Scoped to Live's #ready and #ended. */
+.tp #ready .startCard,.tp #ended .endCard{gap:12px}
+.tp #ready .linkbtn{background:none;border:0;padding:0 6px;min-height:44px;min-width:44px;color:var(--accent);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.tp #ready .where{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 14px}
+.tp #ready .whereText{display:flex;flex-direction:column;min-width:0;padding-top:2px}
+.tp #ready .whereLabel{font-size:13px;color:var(--soft)}
+.tp #ready .whereVal{font-size:20px;font-weight:700;line-height:1.25}
+.tp #ready .where .linkbtn{flex:none}
+.tp #ready .dirBox,.tp #ready .firstSlot,.tp #ready .field,.tp #ready .hpWrapBox{display:flex;flex-direction:column;gap:8px}
+.tp #ready .firstSlot{gap:12px}
+.tp #ready .firstSlot:empty,.tp #ready #nameSlot:empty,.tp #ready #inviteSlot:empty,.tp #ready #hpSlot:empty{display:none}
+.tp #ready .startBtn,.tp #ended .startBtn{min-height:58px;font-size:19px}
+.tp #ready .startSays{margin-top:-4px;text-align:center;font-size:13px}
+.tp #ready .adj{border:1px solid var(--line);border-radius:14px}
+.tp #ready .adjBtn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 16px 2px 14px;background:none;border:0;font:inherit;font-size:17px;font-weight:700;color:var(--ink);text-align:left;cursor:pointer}
+.tp #ready .chev{flex:none;width:10px;height:10px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);margin-top:-5px;transition:transform .15s}
+.tp #ready .adjBtn[aria-expanded="true"] .chev{transform:rotate(-135deg);margin-top:5px}
+.tp #ready .adjSum{margin:0;padding:0 14px 12px;font-size:14px;line-height:1.4;color:var(--soft);cursor:pointer}
+.tp #ready .adjPanel{display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px;border-top:1px solid var(--line)}
+.tp #ready .adjPanel .linkrow{min-height:44px;display:flex;align-items:center}
+.tp #ready .pickRow{display:flex;flex-direction:column;align-items:center;gap:8px}
+.tp #ready .pickRow .linkbtn{text-decoration:underline;font-size:15px;font-weight:600;text-align:center}
+.tp #ready #pickBox{align-self:stretch;display:flex;flex-direction:column;gap:8px}
+.tp #ended .endHead{display:flex;align-items:center;gap:12px}
+.tp #ended .endHead b{font-size:18px;line-height:1.3}
+.tp #ended .endIcon{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--go);color:#fff;font-size:24px;font-weight:800}
+.tp #ended .endIcon.stop{background:#5B6B78;font-size:16px}

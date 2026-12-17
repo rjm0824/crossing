@@ -199,12 +199,25 @@ var TripEvents = (function () {
     return isNum(speedKt) && speedKt >= MOVING_KT ? 60e3 : 5 * 60e3;
   }
 
+  // Start screen, "Adjust this trip" (F2, RJ Dec 17): one line that says what
+  // the closed options are set to. Times in this device's own time zone.
+  function clock(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' '); }
+  function adjustSummary(o) {
+    o = o || {};
+    return [
+      'Overdue at ' + (isNum(o.overdueMs) ? clock(o.overdueMs) : '\u2013'),
+      isNum(o.leftAtMs) ? 'left ' + clock(o.leftAtMs) : 'leaving now',
+      o.homePort ? 'home port set' : 'no home port',
+      'Hide my home ' + (o.hideHome === true ? 'on' : 'off')
+    ].join(' \u00b7 ');
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   return {
     PAUSED: PAUSED, BACK: BACK, PICKED: PICKED, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
+    adjustSummary: adjustSummary, names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,

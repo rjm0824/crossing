@@ -42,15 +42,6 @@
     <b>✓ This iPhone stopped tracking.</b>
     <span id="handedText">Your trip keeps going on your other device, with the same tracking link. Nothing was sent to your followers.</span>
   </div>
-  <div class="card" id="pickCard">
-    <button type="button" class="bigbtn plain" id="pickBtn">Pick up a trip from my other device</button>
-    <div id="pickBox" hidden>
-      <span class="small">On the device that is tracking, tap <b>Continue on another device</b> to see a 6-digit code.</span>
-      <input type="text" id="pickCode" class="linkbox codein" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code">
-      <button type="button" class="bigbtn go" id="pickGo">Pick up the trip</button>
-      <div class="result" id="pickResult" aria-live="polite"></div>
-    </div>
-  </div>
   <div class="card" id="contIn" hidden>
     <h2>Continue a trip</h2>
     <span id="contInText"></span>
@@ -58,80 +49,126 @@
     <button type="button" class="bigbtn plain" id="contInNo">Not now</button>
     <div class="result" id="contInResult" aria-live="polite"></div>
   </div>
-  <div class="card">
+  <div class="card startCard">
     <h2>Start a trip</h2>
-    <div class="note" id="doorNote" role="note"></div>
     <div class="seg" role="radiogroup" aria-label="Trip type">
       <button type="button" id="typeCross" role="radio" aria-checked="true">Crossing</button>
       <button type="button" id="typeTrack" role="radio" aria-checked="false">Just tracking</button>
     </div>
-    <span class="small" id="typeHelp"></span>
-    <b id="rRoute"></b>
-    <div class="row">
-      <span>Left at</span>
-      <span class="stepper">
-        <button type="button" id="laMinus" aria-label="15 minutes earlier">−</button>
-        <b id="rLeftAt">now</b>
-        <button type="button" id="laPlus" aria-label="15 minutes later">+</button>
-      </span>
+    <!-- Where to (Crossing) or Back by (Just tracking), with Change -->
+    <div class="where">
+      <div class="whereText">
+        <span class="whereLabel" id="whereLabel">Where to</span>
+        <b class="whereVal" id="whereVal"></b>
+        <span class="small" id="whereSub"></span>
+      </div>
+      <button type="button" class="linkbtn" id="whereChange" aria-describedby="whereLabel">Change</button>
     </div>
-    <span class="small">Already underway, or starting again? Set when you really left, so your followers see true times.</span>
-    <div class="row" id="plannedRow"><span>Planned arrival</span><b id="rPlanned">–</b></div>
-    <div class="row" id="backByRow" hidden>
-      <span>Back by</span>
-      <span class="stepper">
-        <button type="button" id="bbMinus" aria-label="30 minutes earlier">−</button>
-        <b id="rBackBy">–</b>
-        <button type="button" id="bbPlus" aria-label="30 minutes later">+</button>
-      </span>
+    <div id="dirBox" class="dirBox" hidden>
+      <span class="small">Which way? The page opens on that route.</span>
+      <div class="destPlaces">
+        <button type="button" id="dirOver" aria-pressed="false"></button>
+        <button type="button" id="dirHome" aria-pressed="false"></button>
+      </div>
     </div>
-    <div class="row">
-      <span>Overdue time</span>
-      <span class="stepper">
-        <button type="button" id="odMinus" aria-label="30 minutes earlier">−</button>
-        <b id="rOverdue">–</b>
-        <button type="button" id="odPlus" aria-label="30 minutes later">+</button>
-      </span>
+    <!-- First trip on this device: only what is missing shows here (RJ, Dec 17) -->
+    <div id="firstSlot" class="firstSlot">
+      <div id="nameWrap" class="field">
+        <label for="capName"><b>Your first name</b> <span class="small">(your followers see it)</span></label>
+        <input type="text" id="capName" maxlength="30" autocomplete="given-name" placeholder="e.g. Nick">
+      </div>
+      <div id="inviteBox" class="field" hidden>
+        <label for="invite"><b>Invite code</b> <span class="small">(once on this device; it is in your password manager)</span></label>
+        <input type="password" id="invite" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div id="hpWrap" class="hpWrapBox">
+        <div class="row"><span>Home port</span><b id="hpState">not set</b></div>
+        <span class="small" id="hpHelp"></span>
+        <button type="button" class="bigbtn plain" id="hpHere">Use my location (I'm at the dock)</button>
+        <div class="result" id="hpHereResult" aria-live="polite"></div>
+        <button type="button" class="bigbtn plain" id="hpBtn">Set home port</button>
+        <div id="hpBox" hidden>
+          <label for="hpAddr"><b>Type an address</b> <span class="small">(or move the map)</span></label>
+          <div class="addr"><input type="text" id="hpAddr" maxlength="120" autocomplete="street-address" placeholder="e.g. 200 E 13th St, Riviera Beach"><button type="button" class="bigbtn plain" id="hpFind">Find</button></div>
+          <div class="result" id="hpAddrResult" aria-live="polite"></div>
+          <span class="small"><b>Is this where you tie up?</b> Move the map until the red crosshair is right on your slip or dock, then tap Save. Zoom in with + for accuracy. Only the pin is saved, on this device: never sent to the tracker and never in a link.</span>
+          <div class="hpWrap"><div id="hpMap" aria-label="Map for choosing the home port"></div><div class="hpCross" aria-hidden="true"></div></div>
+          <button type="button" class="bigbtn" id="hpSave">Save as home port</button>
+          <button type="button" class="bigbtn plain" id="hpRemove" hidden>Remove home port</button>
+          <button type="button" class="bigbtn plain" id="hpCancel">Cancel</button>
+        </div>
+      </div>
     </div>
-    <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
-    <label class="switch"><input type="checkbox" id="hideStart"> Hide my home</label>
-    <span class="small" id="hideHelp"></span>
-    <div id="hideTrailBox" hidden>
-      <label class="switch"><input type="checkbox" id="hideTrail"> Hide my trail</label>
-      <span class="small">On: family see only where the boat is now, not where it has been (keeps your spots private).</span>
-    </div>
-    <div class="row"><span>Home port</span><b id="hpState">not set</b></div>
-    <span class="small" id="hpHelp"></span>
-    <div class="row"><span>Arrival circle</span>
-      <span class="seg segsm" id="circleSeg" role="radiogroup" aria-label="Arrival circle">
-        <button type="button" role="radio" data-yd="250">250 yd</button><button type="button" role="radio" data-yd="500">500 yd</button><button type="button" role="radio" data-yd="1000">1,000 yd</button>
-      </span>
-    </div>
-    <span class="small" id="circleHelp"></span>
-    <button type="button" class="bigbtn plain" id="hpHere">Use my location (I'm at the dock)</button>
-    <div class="result" id="hpHereResult" aria-live="polite"></div>
-    <button type="button" class="bigbtn plain" id="hpBtn">Set home port</button>
-    <div id="hpBox" hidden>
-      <label for="hpAddr"><b>Type an address</b> <span class="small">(or move the map)</span></label>
-      <div class="addr"><input type="text" id="hpAddr" maxlength="120" autocomplete="street-address" placeholder="e.g. 200 E 13th St, Riviera Beach"><button type="button" class="bigbtn plain" id="hpFind">Find</button></div>
-      <div class="result" id="hpAddrResult" aria-live="polite"></div>
-      <span class="small"><b>Is this where you tie up?</b> Move the map until the red crosshair is right on your slip or dock, then tap Save. Zoom in with + for accuracy. Only the pin is saved, on this device: never sent to the tracker and never in a link.</span>
-      <div class="hpWrap"><div id="hpMap" aria-label="Map for choosing the home port"></div><div class="hpCross" aria-hidden="true"></div></div>
-      <button type="button" class="bigbtn" id="hpSave">Save as home port</button>
-      <button type="button" class="bigbtn plain" id="hpRemove" hidden>Remove home port</button>
-      <button type="button" class="bigbtn plain" id="hpCancel">Cancel</button>
-    </div>
-    <label for="capName"><b>Your first name</b> <span class="small">(your followers see it)</span></label>
-    <input type="text" id="capName" maxlength="30" autocomplete="given-name" placeholder="e.g. Nick">
-    <div id="inviteBox" hidden>
-      <label for="invite"><b>Invite code</b></label>
-      <input type="password" id="invite" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <span class="small">Typed once on this device. It is in your password manager.</span>
-    </div>
-    <a href="#" id="inviteChange" class="small" hidden>Use a different invite code</a>
-    <button type="button" class="bigbtn" id="startBtn">Start trip</button>
+    <button type="button" class="bigbtn startBtn" id="startBtn">Start trip</button>
+    <span class="small startSays">Starts sharing your position. Send the tracking link once you're under way.</span>
     <div class="result" id="startResult" role="status" aria-live="polite"></div>
     <div class="small" id="startHelp" hidden></div>
+    <!-- Adjust this trip (F2): closed by default, one line says what it is set to -->
+    <div class="adj">
+      <button type="button" class="adjBtn" id="adjBtn" aria-expanded="false" aria-controls="adjPanel" aria-describedby="adjSum">
+        <span>Adjust this trip</span><span class="chev" aria-hidden="true"></span>
+      </button>
+      <p class="adjSum" id="adjSum"></p>
+      <div id="adjPanel" class="adjPanel" hidden>
+        <span class="small" id="typeHelp"></span>
+        <b id="rRoute" hidden></b>
+        <div class="row">
+          <span>Left at</span>
+          <span class="stepper">
+            <button type="button" id="laMinus" aria-label="15 minutes earlier">−</button>
+            <b id="rLeftAt">now</b>
+            <button type="button" id="laPlus" aria-label="15 minutes later">+</button>
+          </span>
+        </div>
+        <span class="small">Already underway, or starting again? Set when you really left, so your followers see true times.</span>
+        <div class="row" id="plannedRow"><span>Planned arrival</span><b id="rPlanned">–</b></div>
+        <div class="row" id="backByRow" hidden>
+          <span>Back by</span>
+          <span class="stepper">
+            <button type="button" id="bbMinus" aria-label="30 minutes earlier">−</button>
+            <b id="rBackBy">–</b>
+            <button type="button" id="bbPlus" aria-label="30 minutes later">+</button>
+          </span>
+        </div>
+        <div class="row">
+          <span>Overdue time</span>
+          <span class="stepper">
+            <button type="button" id="odMinus" aria-label="30 minutes earlier">−</button>
+            <b id="rOverdue">–</b>
+            <button type="button" id="odPlus" aria-label="30 minutes later">+</button>
+          </span>
+        </div>
+        <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
+        <label class="switch"><input type="checkbox" id="hideStart"> Hide my home</label>
+        <span class="small" id="hideHelp"></span>
+        <div id="hideTrailBox" hidden>
+          <label class="switch"><input type="checkbox" id="hideTrail"> Hide my trail</label>
+          <span class="small">On: family see only where the boat is now, not where it has been (keeps your spots private).</span>
+        </div>
+        <div id="hpSlot"></div>
+        <div class="row"><span>Arrival circle</span>
+          <span class="seg segsm" id="circleSeg" role="radiogroup" aria-label="Arrival circle">
+            <button type="button" role="radio" data-yd="250">250 yd</button><button type="button" role="radio" data-yd="500">500 yd</button><button type="button" role="radio" data-yd="1000">1,000 yd</button>
+          </span>
+        </div>
+        <span class="small" id="circleHelp"></span>
+        <div id="nameSlot"></div>
+        <a href="#" id="inviteChange" class="small linkrow" hidden>Use a different invite code</a>
+        <div id="inviteSlot"></div>
+        <span class="small" id="doorNote" role="note"></span>
+        <button type="button" class="bigbtn plain" id="adjDone">Done</button>
+      </div>
+    </div>
+    <!-- Pick up a trip from another device (piece 2) -->
+    <div id="pickCard" class="pickRow">
+      <button type="button" class="linkbtn" id="pickBtn">Already tracking on another device? Pick it up</button>
+      <div id="pickBox" hidden>
+        <span class="small">On the device that is tracking, tap <b>Continue on another device</b> to see a 6-digit code.</span>
+        <input type="text" id="pickCode" class="linkbox codein" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code">
+        <button type="button" class="bigbtn go" id="pickGo">Pick up the trip</button>
+        <div class="result" id="pickResult" aria-live="polite"></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -200,16 +237,19 @@
 
 <!-- Ended screen -->
 <section id="ended" hidden>
-  <div class="card">
+  <div class="card endCard">
     <h2>Trip ended</h2>
-    <b id="eHow"></b>
+    <div class="endHead">
+      <span class="endIcon" id="eIcon" aria-hidden="true"></span>
+      <b id="eHow"></b>
+    </div>
     <span class="sub" id="eUnder"></span>
+    <div class="status" id="eStatus" role="status" aria-live="polite"></div>
+    <button type="button" class="bigbtn go" id="resumeBtn" hidden>Not in yet? Resume sharing</button>
+    <button type="button" class="bigbtn startBtn" id="newBtn" hidden>Start a new trip</button>
+    <button type="button" class="bigbtn stop" id="delBtn" hidden>Delete this trip from the tracker</button>
+    <div class="result" id="delResult" aria-live="polite"></div>
   </div>
-  <div class="status" id="eStatus" role="status" aria-live="polite"></div>
-  <button type="button" class="bigbtn go" id="resumeBtn" hidden>Not in yet? Resume sharing</button>
-  <button type="button" class="bigbtn" id="newBtn" hidden>Start a new trip</button>
-  <button type="button" class="bigbtn stop" id="delBtn" hidden>Delete this trip from the tracker</button>
-  <div class="result" id="delResult" aria-live="polite"></div>
 </section>
 
 <div class="dialog" id="delDialog" hidden role="dialog" aria-modal="true" aria-labelledby="delQ">
