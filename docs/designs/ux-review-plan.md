@@ -17,7 +17,7 @@
 - One pull request per batch, each branched from `main`; never stacked. RJ merges.
 - Every PR: bump `VERSION` in `beta/sw.js`, give each changed js/css file a new `?v=` tag in every page that loads it, list any new file in `FILES`, run `/pr-check` (all PASS).
 - The line "Planning aid, not for navigation. The captain decides." stays visible on `beta/index.html`, `beta/live.html` and `beta/family.html`.
-- Never the word "safe" (or "safely"). No course-to-steer or turn-by-turn.
+- No "s-word" wording (the house rule in CLAUDE.md and `.claude/pr-check/check.sh`). No course-to-steer or turn-by-turn.
 - App words say **"tracking link"**, never "family link" (comments and test names may keep the old words).
 - Tap targets at least 44 px; text at least 14 px on dark screens (F16).
 - Anything that collects new data updates `privacy.html` in the same PR (none expected: the only new saved item is `cx:beta:lockNoteSeen`, a date kept on the phone).
@@ -166,7 +166,7 @@ Branch `claude/ux-batch-2-live` from `main`. Layout: Superdesign Start **A** and
 
 - [ ] **Step 1: Write `beta/test/screens.js`** (Playwright; serves the repo, routes Leaflet to a local copy, seeds an underway practice trip) with assertions: exactly two buttons in `#thumbBar` ("Stop sharing", "Copy tracking link"), equal width (±2 px); `#toolsBtn` text "Trip tools" and no list of its contents; the sheet holds, in order: Send "All good" to family, I've arrived, I'm fine, add 1 hour, Change destination, Send tracking link (text or email), Continue on another device; the Planning aid line can scroll fully above the bars.
 - [ ] **Step 2: Run** `node beta/test/screens.js`, expect FAIL.
-- [ ] **Step 3: Implement.** Order: lock line (Task 2.3), map, numbers, send status, **Trip tools ⌄**, the log card, Planning aid line. `#thumbBar` is fixed above the tab bar: Stop sharing (outlined red, opens the existing stop dialog) and Copy tracking link (solid). The sheet is a native `<dialog>` opened with `showModal()`, titled "Trip tools", with a 44 px Close, Escape closes it, focus returns to `#toolsBtn`; rows in the decided order, all the same weight (RJ, Dec 17: "All good" is not pushed; the family assume all is well unless there is an issue). An action closes the sheet and its result shows in the page's one status line. Overdue: the red `#odAlert` with its own "I'm fine, add 1 hour" stays at the top as today. Page bottom padding = thumb bar + tab bar + safe area.
+- [ ] **Step 3: Implement.** Order: lock line (Task 2.3), map, numbers, send status, **Trip tools ⌄**, the log card, Planning aid line. `#thumbBar` is fixed above the tab bar: Stop sharing (outlined red, opens the existing stop dialog) and Copy tracking link (solid). The sheet is a native `<dialog>` opened with `showModal()`, titled "Trip tools", with a 44 px Close, Escape closes it, focus returns to `#toolsBtn`; rows in the decided order, all the same weight (RJ, Dec 17: "All good" is not pushed; the family assume all is well unless there is an issue). An action closes the sheet and its result shows in the page's one status line. Overdue: the red `#odAlert` with its own "I'm fine, add 1 hour" stays at the top as today. Page bottom padding = thumb bar + tab bar + the bottom safe-area inset.
 - [ ] **Step 4: Run** screens.js, expect PASS at 390 x 844 and 820 x 1180.
 - [ ] **Step 5: Commit** `"beta: thumb bar and Trip tools sheet during a trip (F3)"`
 
