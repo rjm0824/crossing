@@ -9,6 +9,8 @@
   var CF = inNode ? require('../js/calendar.js') : window.CalendarFile;
   var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
   var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
+  // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
+  var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
   function check(name, fn) { checks.push({ name: name, fn: fn }); }
@@ -704,6 +706,37 @@
     eq(TE.lockNoteMode('', false, 'k1'), 'warn');
     eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k1'), 'warn');
     eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k2'), 'warn');
+  });
+
+  // ---- Plan page: More detail one-line summaries (F5, Dec 17) ----
+  // A boat that burns 30 to 36 gal an hour at 26 kt, with a 300 gal tank.
+  var PMY = { cruiseKt: 26, tankGal: 300, fuel: function (d) { var h = d / 26; return { lo: Math.round(30 * h), hi: Math.round(36 * h) }; } };
+  var PX = { nm: 153, ready: { done: 0, total: 11 }, inside: { wind: 5.2, dir: 'E', whaleWave: 1.0, rage: false } };
+  check('planSummaries: the four More detail lines for a calm run', function () {
+    if (!PL) return;
+    var s = PL.planSummaries({ level: 0, worstWave: 1.0 }, PMY, PX);
+    eq(s.getReady, '0 of 11 done');
+    eq(s.inside, '5 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay looks passable');
+    eq(s.fuel, '153 nm \u00b7 5 h 53 min \u00b7 reserve 88\u2013123 gal');
+    eq(s.sources, 'NWS, NHC, Windy, buoys \u00b7 route file (GPX)');
+  });
+  check('planSummaries: fuel adds the seas allowance and says when it is more than the tank', function () {
+    if (!PL) return;
+    eq(PL.planSummaries({ level: 1, worstWave: 3.2 }, PMY, PX).fuel, '153 nm \u00b7 5 h 53 min \u00b7 reserve 67\u2013105 gal', '+10% for 3 to 4 ft');
+    var small = { cruiseKt: 26, tankGal: 150, fuel: PMY.fuel };
+    eq(PL.planSummaries({ level: 0, worstWave: 1.0 }, small, PX).fuel, '153 nm \u00b7 5 h 53 min \u00b7 more than your tank');
+  });
+  check('planSummaries: plain fallbacks with no forecast', function () {
+    if (!PL) return;
+    var s = PL.planSummaries(null, PMY, { nm: 153, ready: null, inside: null });
+    eq(s.inside, 'Forecast not loaded');
+    eq(s.fuel, '153 nm \u00b7 5 h 53 min \u00b7 reserve 88\u2013123 gal', 'fuel before any allowance');
+    eq(s.getReady, '');
+    eq(PL.planSummaries(null, PMY, { nm: 153, inside: { wind: null } }).inside, 'Forecast not loaded');
+    eq(PL.planSummaries({ level: 0, worstWave: 1 }, PMY, { nm: 153, inside: { wind: 18, dir: 'NE', whaleWave: 6, rage: true } }).inside,
+      '18 kt NE \u00b7 chop 2\u20133 ft \u00b7 Whale Cay: possible rage');
+    eq(PL.planSummaries({ level: 0, worstWave: 1 }, PMY, { nm: 153, inside: { wind: 8, dir: 'E', whaleWave: null } }).inside, '8 kt E \u00b7 chop under 1 ft');
+    eq(PL.planSummaries(null, PMY, null).fuel, 'Forecast not loaded');
   });
 
   // ---- Run ----

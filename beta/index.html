@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/app.css?v=ux2b">
 <link rel="stylesheet" href="css/frame.css?v=p62">
 </head>
-<body data-tab="plan">
+<body class="planpg" data-tab="plan">
 <div class="preview" id="previewBar">BETA · trying new features, not the crossing copy</div>
 <header>
   <h1>⚓ Crossing · <span id="boatTitle">My boat</span></h1>
@@ -23,34 +23,41 @@
 
 <section class="card tripcard" id="tripCard" hidden></section>
 
-<section class="card">
+<section class="card" id="callCard">
   <div class="stale" id="stale" role="status" hidden></div>
   <div class="days" id="days"></div>
   <div class="call" id="call"><div class="badge na">…</div><div class="why">Pulling the forecast…</div></div>
   <div class="tiles" id="tiles"></div>
   <p class="brief" id="brief" aria-live="polite"></p>
+  <p class="differ" id="modelsDiffer"></p>
   <ul class="warnings" id="warnings"></ul>
   <ul class="flags" id="flags"></ul>
-  <h2 class="sub">Departure times · tap to compare</h2>
-  <div class="deps" id="deps"></div>
-  <div class="note"><span id="depHow">Tap a time to see it; your pick is saved on this device. ★ marks the best departure.</span> <span id="depFrom">Departure options from the Palm Beach Inlet.</span> <span id="callHow">The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ~26 kt / 30 mph). Your limits: under 3 ft = go; 3–4 ft = crossable, not comfortable; over 4 ft = no; no north wind against the Gulf Stream.</span> <b>A draft, not a decision:</b> check NWS and your charts, then make the call.</div>
+  <details class="howcall" id="howCall">
+    <summary>How the call works</summary>
+    <div class="howbody">
+      <p class="note"><span id="depHow">Tap a time to see it; your pick is saved on this device. ★ marks the best departure.</span> <span id="depFrom">Departure options from the Palm Beach Inlet.</span></p>
+      <p class="note" id="callHow">The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ~26 kt / 30 mph). Your limits: under 3 ft = go; 3–4 ft = crossable, not comfortable; over 4 ft = no; no north wind against the Gulf Stream.</p>
+      <p class="note"><b>A draft, not a decision:</b> check NWS and your charts, then make the call.</p>
+      <p class="note">Best day this week: the best morning departure for each day, scored the same way. Tap a day to plan it.</p>
+      <p class="note models" id="models"></p>
+      <p class="note">Hour by hour: seas = significant wave height (ft) and period (s). Wind in knots with the direction it blows from. Model data (Open-Meteo / NOAA GFS-Wave, ECMWF); it smooths things out, so expect bigger sets.</p>
+      <p class="note" id="tideNote"></p>
+    </div>
+  </details>
 </section>
 
-<section class="card">
+<section class="card" id="depCard">
+  <h2>Departure times</h2>
+  <div class="deps" id="deps"></div>
+</section>
+
+<section class="card" id="bestCard">
   <h2>Best day this week</h2>
   <div class="bestdays" id="bestDays"></div>
-  <div class="note">The best morning departure for each day, scored the same way as the answer above. Tap a day to plan it.</div>
 </section>
 
-<section class="card">
-  <h2>Hour by hour along the route</h2>
-  <div class="scroll"><table id="legs"></table></div>
-  <div class="note models" id="models"></div>
-  <div class="note">Seas = significant wave height (ft) and period (s). Wind in knots with direction it blows from. Model data (Open-Meteo / NOAA GFS-Wave, ECMWF); it smooths things out, so expect bigger sets.</div>
-</section>
-
-<section class="card">
-  <h2>Route map + radar</h2>
+<section class="card" id="mapCard">
+  <h2>Route map</h2>
   <div id="mapwrap">
   <div id="map"></div>
   <div class="maprow">
@@ -64,55 +71,69 @@
   </div>
 </section>
 
-<section class="card">
+<section class="card" id="tideCard">
   <h2>Tides</h2>
   <svg class="tide" id="tidePB" viewBox="0 0 540 112" aria-label="Palm Beach tide curve"></svg>
+  <p class="tideline" id="tidePBTxt"></p>
   <svg class="tide" id="tideGT" viewBox="0 0 540 112" aria-label="Green Turtle tide curve"></svg>
-  <div class="note" id="tideNote"></div>
+  <p class="tideline" id="tideGTTxt"></p>
 </section>
 
-<section class="card" id="insideCard">
-  <h2>Inside water (Sea of Abaco)</h2>
-  <div class="kv" id="inside"></div>
-  <div class="note">Inside chop is estimated from the wind (the cays block ocean swell). Whale Cay passage goes outside: watch for a rage when there's big northeast swell, and wait it out or take the inside route on a good tide.</div>
+<section class="card" id="legsCard">
+  <h2>Hour by hour along the route</h2>
+  <div class="scroll"><table id="legs"></table></div>
 </section>
 
-<section class="card">
-  <h2>Fuel and arrival</h2>
-  <div class="kv" id="tff"></div>
+<section class="card" id="moreDetail">
+  <h2>More detail</h2>
+  <details class="mdrow" id="goday" style="display:none">
+    <summary><span><b>Get ready</b><small id="sumReady"></small></span></summary>
+    <div class="mdbody">
+      <ol class="chk" id="chkList"></ol>
+      <div class="track" style="margin-top:8px"><span class="note" id="chkCount"></span><button class="btn" id="chkReset">Reset</button></div>
+      <div class="track" id="captainLinks" style="margin-top:10px"></div>
+      <div class="note">Captain mode only. Ticks save on this device.</div>
+    </div>
+  </details>
+  <details class="mdrow" id="insideCard">
+    <summary><span><b>Inside water</b><small id="sumInside">Forecast not loaded</small></span></summary>
+    <div class="mdbody">
+      <p class="mdsub">Sea of Abaco</p>
+      <div class="kv" id="inside"></div>
+      <div class="note">Inside chop is estimated from the wind (the cays block ocean swell). Whale Cay passage goes outside: watch for a rage when there's big northeast swell, and wait it out or take the inside route on a good tide.</div>
+    </div>
+  </details>
+  <details class="mdrow" id="fuelRow">
+    <summary><span><b>Fuel and arrival</b><small id="sumFuel">Forecast not loaded</small></span></summary>
+    <div class="mdbody">
+      <div class="kv" id="tff"></div>
+    </div>
+  </details>
+  <details class="mdrow" id="sourcesRow">
+    <summary><span><b>Check the sources</b><small id="sumSources">NWS, NHC, Windy, buoys · route file (GPX)</small></span></summary>
+    <div class="mdbody">
+      <div class="links">
+        <a class="btn" href="https://forecast.weather.gov/product.php?site=MFL&amp;issuedby=MFL&amp;product=CWF">NWS Miami waters</a>
+        <a class="btn" href="https://www.nhc.noaa.gov/text/MIAOFFNT3.shtml">NHC offshore (Bahamas)</a>
+        <a class="btn" href="https://www.windfinder.com/#8/26.85/-78.70">Windfinder</a>
+        <a class="btn" href="https://www.windy.com/26.85/-78.70?waves,26.85,-78.70,8">Windy waves</a>
+        <a class="btn" href="https://www.buoyweather.com/">Buoyweather</a>
+        <a class="btn" href="https://www.ndbc.noaa.gov/station_page.php?station=41114">Nearest buoy</a>
+        <a class="btn" href="https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G19&amp;sector=car">Satellite</a>
+        <a class="btn" href="https://claude.ai">Ask Claude</a>
+      </div>
+      <div style="margin-top:10px" class="links">
+        <button class="btn primary" id="gpxBtn">Download route (GPX file)</button>
+      </div>
+      <div class="note" id="gpxNote">GPX: save it, then send it to your chartplotter (Garmin, Simrad, Raymarine) with its app or a memory card. Check it against your charts before you run it.</div>
+    </div>
+  </details>
 </section>
 
-<section class="card" id="goday" style="display:none">
-  <h2>Get ready</h2>
-  <ol class="chk" id="chkList"></ol>
-  <div class="track" style="margin-top:8px"><span class="note" id="chkCount"></span><button class="btn" id="chkReset">Reset</button></div>
-  <div class="track" id="captainLinks" style="margin-top:10px"></div>
-  <div class="note">Captain mode only. Ticks save on this device.</div>
-</section>
-
-<section class="card">
-  <h2>Start trip</h2>
-  <div class="note" id="trackNote" style="margin-top:0">Start the trip on the phone or iPad at the helm, then send the tracking link. Family follow the boat on their own page for the whole trip. Sharing stops when you arrive.</div>
-  <a class="btn primary" id="liveBtn" href="live.html" style="display:block;text-align:center;min-height:48px;line-height:30px;margin-top:10px;font-size:16px">Start trip &amp; share with family</a>
-</section>
-
-<section class="card">
-  <h2>Check the sources</h2>
-  <div class="links">
-    <a class="btn" href="https://forecast.weather.gov/product.php?site=MFL&amp;issuedby=MFL&amp;product=CWF">NWS Miami waters</a>
-    <a class="btn" href="https://www.nhc.noaa.gov/text/MIAOFFNT3.shtml">NHC offshore (Bahamas)</a>
-    <a class="btn" href="https://www.windfinder.com/#8/26.85/-78.70">Windfinder</a>
-    <a class="btn" href="https://www.windy.com/26.85/-78.70?waves,26.85,-78.70,8">Windy waves</a>
-    <a class="btn" href="https://www.buoyweather.com/">Buoyweather</a>
-    <a class="btn" href="https://www.ndbc.noaa.gov/station_page.php?station=41114">Nearest buoy</a>
-    <a class="btn" href="https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G19&amp;sector=car">Satellite</a>
-    <a class="btn" href="https://claude.ai">Ask Claude</a>
-  </div>
-  <div style="margin-top:10px" class="links">
-    <button class="btn primary" id="gpxBtn">Download route (GPX file)</button>
-  </div>
-  <div class="note" id="gpxNote">GPX: save it, then send it to your chartplotter (Garmin, Simrad, Raymarine) with its app or a memory card. Check it against your charts before you run it.</div>
-</section>
+<div class="startrow" id="startCard">
+  <a class="btn primary" id="liveBtn" href="live.html">Ready? Start the trip on Live</a>
+  <p class="note" id="trackNote" hidden>Start the trip on the phone or iPad at the helm, then send the tracking link. Family follow the boat on their own page for the whole trip. Sharing stops when you arrive.</p>
+</div>
 
 </main>
 

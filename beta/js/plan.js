@@ -51,24 +51,23 @@ function showCall(o,isBest){
 }
 // Seas · Wind · Arrive for the chosen departure (Plan page part A, row 11): the
 // worst seas and the strongest wind along the route, and the arrival time.
-function clearTiles(){$('tiles').innerHTML='';$('brief').textContent='';if(typeof renderAlerts==='function')renderAlerts(null);if($('models'))$('models').textContent='';}
+function clearTiles(){$('tiles').innerHTML='';$('brief').textContent='';$('modelsDiffer').textContent='';if(typeof renderAlerts==='function')renderAlerts(null);if($('models'))$('models').textContent='';}
 function renderTiles(o,arr){
   const has=k=>o.rows.filter(r=>r.v[k]!=null);
   const ws=has('wave'),wd=has('wind');
   const sea=ws.length?ws.reduce((a,b)=>b.v.wave>a.v.wave?b:a):null;
   const win=wd.length?wd.reduce((a,b)=>b.v.wind>a.v.wind?b:a):null;
-  const sun=sunFor(DAY);
   const tile=(l,v,sub)=>`<div><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
   $('tiles').innerHTML=
     tile('Seas',sea?sea.v.wave.toFixed(1)+' ft':'–',sea?'worst, at '+esc(sea.wp.name):'')+
     tile('Wind',win?Math.round(win.v.wind)+' kt '+dirName(win.v.dir):'–',win?'strongest, at '+esc(win.wp.name):'')+
-    tile('Arrive',fmtT(arr),esc(RT.dest))+
-    tile('Water',range(o.rows,'sst','°F'),'along the route')+
-    tile('Air',range(o.rows,'air','°F'),'while underway')+
-    tile('Sunrise',sun?fmtT(sun.rise):'–',sun?'sunset '+fmtT(sun.set):'');
+    tile('Arrive',fmtT(arr),esc(RT.dest));
   $('brief').textContent=briefText(o);
   // Row 13 part 2 (warnings.js): US marine warnings and the forecast models for this run.
   if(typeof renderAlerts==='function'){renderAlerts(o);renderModels(o);}
+  // F5: when the wave models differ by more than 1 ft, one short line under the call says so.
+  const md=typeof modelsDiffer==='function'?modelsDiffer(o):null;
+  $('modelsDiffer').textContent=md?'Forecast models differ by '+md.spread.toFixed(1)+' ft on this run (worst seas '+md.lo.toFixed(1)+' to '+md.hi.toFixed(1)+' ft).':'';
 }
 // Low to high along the run, rounded: "79°F" or "75–81°F".
 function range(rows,k,unit){
@@ -76,13 +75,6 @@ function range(rows,k,unit){
   if(!v.length)return '–';
   const lo=Math.min(...v),hi=Math.max(...v);
   return lo===hi?lo+unit:lo+'–'+hi+unit;
-}
-// Sunrise and sunset for the planned day (Open-Meteo daily).
-function sunFor(day){
-  if(!FC||!FC.daily||!FC.daily.time)return null;
-  const i=FC.daily.time.indexOf(day);
-  if(i<0||!FC.daily.sunrise[i])return null;
-  return {rise:new Date(etMs(FC.daily.sunrise[i])),set:new Date(etMs(FC.daily.sunset[i]))};
 }
 // ---------- The written summary (row 12) ----------
 // Fixed rules from the forecast numbers; no AI. It only describes conditions:
@@ -147,11 +139,13 @@ function renderLegs(o){
     return `<tr><td>${esc(r.wp.name)}<br><small style="color:var(--soft)">${Math.round(RT.cum[RT.wp.indexOf(r.wp)])} nm${v.sst!=null||v.air!=null?'<br>Water '+(v.sst==null?'–':Math.round(v.sst)+'°')+' · Air '+(v.air==null?'–':Math.round(v.air)+'°'):''}</small></td><td>${fmtT(r.t)}</td><td class="${cls(v.wave,MY.seasFt-1,MY.seasFt)}">${v.wave==null?'–':v.wave.toFixed(1)+' ft'}<br><small>${v.per==null?'':v.per.toFixed(0)+'s '+dirName(v.wdir)}</small></td><td class="${windCls}">${v.wind==null?'–':Math.round(v.wind)+' kt '+dirName(v.dir)}<br><small>${v.gust==null?'':'gusts '+Math.round(v.gust)}</small></td><td>${v.rain==null?'–':v.rain+'%'}</td></tr>`;}).join('');
 }
 function chop(w){if(w==null)return '–';if(w<10)return 'under 1 ft';if(w<15)return '1–2 ft';if(w<20)return '2–3 ft';return '3+ ft, sloppy';}
+// A possible rage at Whale Cay: big seas, or a big swell from the north to east-southeast.
+function whaleRage(wv){return wv.wave!=null&&(wv.wave>=5||(wv.swell>=4&&wv.sdir!=null&&wv.sdir>=0&&wv.sdir<=110));}
 function renderInside(o){
   if(!RT.abaco)return;   // Sea of Abaco and Whale Cay: the Abaco route only
   const when=o?o.rows[o.rows.length-1].t:etTime(DAY,14);
   const k=hourKey(when), iv=at(FC.inside,k), wv=at(FC.whale,k);
-  const rage=wv.wave!=null&&(wv.wave>=5||(wv.swell>=4&&wv.sdir!=null&&wv.sdir>=0&&wv.sdir<=110));
+  const rage=whaleRage(wv);
   $('inside').innerHTML=`
     <div><span>Wind inside at ${fmtT(when)}</span><b>${iv.wind==null?'–':Math.round(iv.wind)+' kt '+dirName(iv.dir)}</b></div>
     <div><span>Estimated chop inside</span><b>${chop(iv.wind)}</b></div>
@@ -164,11 +158,9 @@ async function renderTFF(o){
   const dist=RT.totalNm, hrs=dist/MY.cruiseKt;
   // Row 13: a fixed allowance for the worst forecast seas on this run (RJ, Nov 26):
   // under 2 ft 0%, 2 to 3 ft +5%, 3 to 4 ft +10%, over 4 ft +15%. Planning numbers.
-  const ww=o&&o.level>=0?Math.round(o.worstWave*10)/10:null;   // the band follows the number shown (one decimal)
-  const seaPct=ww==null?0:ww<2?0:ww<3?5:ww<=4?10:15;
-  const fu=MY.fuel(dist), tank=MY.tankGal;
-  const fuelLo=Math.round(fu.lo*(1+seaPct/100)), fuelHi=Math.round(fu.hi*(1+seaPct/100));
+  const fu=fuelFor(o,MY,dist), tank=fu.tank, seaPct=fu.seaPct, fuelLo=fu.lo, fuelHi=fu.hi;
   FUELNOW={lo:fuelLo,hi:fuelHi};
+  renderSummaries(o);
   const di=FC.daily.time.indexOf(DAY);
   const sunrise=di>=0?new Date(etMs(FC.daily.sunrise[di])):null;
   let tideTxt='–',tideNote='';
@@ -181,13 +173,16 @@ async function renderTFF(o){
     tideNote='Palm Beach tides: NOAA Lake Worth Pier (8722670). ';
     const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'}):(dep&&{ms:dep,color:'#2fbf71',label:'leave'})],nowTxt(lv,true));}
   catch(e){tideTxt='Tide service didn\'t load';$('tidePB').innerHTML='';}
+  $('tidePBTxt').textContent=RT.abaco?'Palm Beach: '+tideTxt:'';
   const gpt=FC.route[RT.abaco?GTI:FC.route.length-1];
   const glv=modelLevel(gpt);
   if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,color:'#2fbf71',label:'leave'}):(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'})],nowTxt(glv,false)))$('tideGT').innerHTML='';
   const gt=tideAt(gpt,DAY);
+  // F5: the highs and lows in words under each chart.
+  $('tideGTTxt').textContent=$('tideGT').childNodes.length?(RT.abaco?'Green Turtle':RT.dest)+' (model): '+gt:'';
   $('tff').innerHTML=`
     <div><span>Distance (${esc(RT.orig)} → ${esc(RT.dest)})</span><b>${Math.round(dist)} nm</b></div>
-    <div><span>Run time at ${MY.cruiseKt} kt</span><b>${Math.floor(hrs)}h ${Math.round((hrs%1)*60)}m</b></div>
+    <div><span>Run time at ${MY.cruiseKt} kt</span><b>${runTime(hrs)}</b></div>
     <div><span>Arrive ${esc(RT.dest)}</span><b>${arr?fmtT(arr):'–'}</b></div>
     <div style="grid-column:1/-1"><span>Fuel needed (${tank} gal tank${fu.estimate?', estimated burn':''})</span><b>${fuelLo}–${fuelHi} gal of ${tank} · ${tank-fuelHi<0?'more than your tank':'reserve left '+(tank-fuelHi)+'–'+(tank-fuelLo)+' gal'}</b><span style="margin-top:2px">${seaPct?'Includes +'+seaPct+'% for the forecast seas (worst '+o.worstWave.toFixed(1)+' ft)':o&&o.level>=0?'No allowance added: forecast seas under 2 ft':'Before any allowance for the seas'}</span></div>
     <div><span>Sunrise / first light</span><b>${sunrise?fmtT(sunrise)+' / ~'+fmtT(new Date(sunrise.getTime()-25*60e3)):'–'}</b></div>
@@ -208,3 +203,50 @@ function floatPlanHref(){
   const q=p.toString();
   return 'float-plan.html'+(q?'?'+q:'');
 }
+
+// ---------- More detail (F5): the one-line summaries ----------
+// Run time as "5 h 53 min".
+function runTime(hrs){const m=Math.round(hrs*60);return Math.floor(m/60)+' h '+(m%60)+' min';}
+// Fuel for the run (row 13): the boat's figures, plus a fixed allowance for the worst
+// forecast seas (RJ, Nov 26): under 2 ft 0%, 2 to 3 ft +5%, 3 to 4 ft +10%, over 4 ft +15%.
+function fuelFor(o,my,dist){
+  const ww=o&&o.level>=0?Math.round(o.worstWave*10)/10:null;   // the band follows the number shown (one decimal)
+  const seaPct=ww==null?0:ww<2?0:ww<3?5:ww<=4?10:15;
+  const fu=my.fuel(dist);
+  return {lo:Math.round(fu.lo*(1+seaPct/100)),hi:Math.round(fu.hi*(1+seaPct/100)),seaPct,estimate:!!fu.estimate,tank:my.tankGal};
+}
+// planSummaries(o, my, x): o = the chosen run (or null), my = readMySetup(), x = plain facts
+// from the page: {nm, ready:{done,total}, inside:{wind, dir, whaleWave, rage}}. Pure: no page reads.
+function planSummaries(o,my,x){
+  x=x||{};
+  const out={getReady:'',inside:'Forecast not loaded',fuel:'Forecast not loaded',sources:'NWS, NHC, Windy, buoys \u00b7 route file (GPX)'};
+  if(x.ready&&x.ready.total)out.getReady=x.ready.done+' of '+x.ready.total+' done';
+  const iv=x.inside;
+  if(iv&&iv.wind!=null){
+    const parts=[Math.round(iv.wind)+' kt'+(iv.dir?' '+iv.dir:''),'chop '+chop(iv.wind)];
+    if(iv.whaleWave!=null)parts.push(iv.rage?'Whale Cay: possible rage':'Whale Cay looks passable');
+    out.inside=parts.join(' \u00b7 ');
+  }
+  if(x.nm&&my&&my.fuel&&my.cruiseKt){
+    const f=fuelFor(o,my,x.nm);
+    out.fuel=Math.round(x.nm)+' nm \u00b7 '+runTime(x.nm/my.cruiseKt)+' \u00b7 '+(f.tank-f.hi<0?'more than your tank':'reserve '+(f.tank-f.hi)+'\u2013'+(f.tank-f.lo)+' gal');
+  }
+  return out;
+}
+// The checklist count, set by the Get ready list in boot.js (captain mode).
+let GODAY=null;
+// The page's facts for planSummaries.
+function planFacts(o){
+  const x={nm:FC?RT.totalNm:null,ready:GODAY,inside:null};   // the Fuel and arrival table needs the forecast too
+  if(FC&&RT.abaco&&FC.inside&&FC.whale){
+    const when=o&&o.rows?o.rows[o.rows.length-1].t:etTime(DAY,14);
+    const k=hourKey(when),iv=at(FC.inside,k),wv=at(FC.whale,k);
+    x.inside={wind:iv.wind,dir:iv.dir==null?'':dirName(iv.dir),whaleWave:wv.wave,rage:whaleRage(wv)};
+  }
+  return x;
+}
+function renderSummaries(o){
+  const s=planSummaries(o,MY,planFacts(o));
+  $('sumReady').textContent=s.getReady;$('sumInside').textContent=s.inside;$('sumFuel').textContent=s.fuel;$('sumSources').textContent=s.sources;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={planSummaries,fuelFor,runTime};

@@ -270,3 +270,34 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 .tp .toolsSheet .toolRows{display:flex;flex-direction:column;gap:8px}
 .tp .toolsSheet .toolRows .bigbtn{background:var(--panel);color:var(--ink);border:1px solid #B9C8D3;text-align:left;font-size:17px;font-weight:600;min-height:52px;line-height:1.25}
 .tp .toolsSheet .tsInfo{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+/* ---------- Plan page, shorter (F5, Dec 17): Plan A order, quiet lists. Plan page only (body.planpg). ---------- */
+.planpg .days button{min-height:44px}
+.planpg .differ{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--maybe)}
+.planpg .differ:empty{display:none}
+.planpg .howcall{margin-top:8px}
+.planpg .howcall>summary{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--accent);font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
+.planpg .howcall>summary::-webkit-details-marker{display:none}
+.planpg .howcall>summary::after{content:'\203A';display:inline-block;font-size:20px;line-height:1;text-decoration:none;transition:transform .15s}
+.planpg .howcall[open]>summary::after{transform:rotate(90deg)}
+.planpg .howbody .note{margin:0 0 8px;font-size:13px;line-height:1.45}
+.planpg .howbody .note:empty{display:none}
+.planpg .card>h2:first-child{margin-bottom:10px}
+.planpg .tideline{margin:-4px 0 12px;font-size:14px;color:var(--ink)}
+.planpg .tideline:empty{display:none}
+/* Empty sections hide (no forecast, a day the forecast doesn't reach, the captain's own time). */
+.planpg #depCard:has(#deps:empty),.planpg #depCard:has(#deps[style*="none"]),.planpg #bestCard:has(#bestDays:empty),
+.planpg #legsCard:has(#legs:empty),.planpg #tideCard:not(:has(svg.tide:not(:empty))){display:none}
+/* More detail: four rows, a title and a one-line summary each, opening in place. */
+.planpg .mdrow{border-top:1px solid var(--line)}
+.planpg .mdrow:first-of-type{border-top:0}
+.planpg .mdrow>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:8px 2px;cursor:pointer;list-style:none}
+.planpg .mdrow>summary::-webkit-details-marker{display:none}
+.planpg .mdrow>summary b{display:block;font-size:16px;color:var(--ink)}
+.planpg .mdrow>summary small{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+.planpg .mdrow>summary::after{content:'\203A';flex:none;font-size:24px;line-height:1;color:var(--soft);transition:transform .15s}
+.planpg .mdrow[open]>summary::after{transform:rotate(90deg)}
+.planpg .mdbody{padding:2px 0 14px}
+.planpg .mdsub{margin:0 0 8px;color:var(--soft);font-size:13px}
+.planpg .startrow{margin:14px 0 10px}
+.planpg #liveBtn{display:block;text-align:center;min-height:52px;padding:14px 16px;font-size:17px;border-radius:14px}
+.planpg #trackNote{margin-top:8px}

@@ -1,11 +1,14 @@
-// Screen checks for the Live page during a trip (local only, not run by GitHub Actions).
+// Screen checks for the Live page during a trip and for the Plan page (local only, not run by GitHub Actions).
 // Run:  LEAFLET_DIR=/path/to/leaflet/dist SHOTS=/some/folder node beta/test/screens.js
 //  * serves this repo on a free port and opens beta/live.html in Playwright Chromium;
 //  * Leaflet comes from LEAFLET_DIR when set (otherwise it is blocked and the map stays blank);
 //    map tiles, radar, the tracker and address search are always blocked;
 //  * seeds a practice trip that is under way (saved under cx:beta: only);
 //  * prints PASS or FAIL for each check and exits 1 on any FAIL;
-//  * saves screenshots to SHOTS when set.
+//  * saves screenshots to SHOTS when set;
+//  * then opens beta/index.html#captain with a made-up forecast, tides and no warnings
+//    (Open-Meteo, NOAA and api.weather.gov are answered here) and checks the Plan order (F5).
+//    ONLY_LIVE=1 skips the Plan checks.
 // To add checks (e.g. hand-over in Task 2.4): push { name, sizes, run } onto CHECKS.
 // `sizes` lists size names from SIZES (or 'all'); `run(page, size, h)` throws to fail.
 'use strict';
@@ -446,6 +449,280 @@ var SCENARIOS = [
   } }
 ];
 
+// ======================= Plan page (index.html#captain, F5) =======================
+// A made-up forecast (calm, gentle east wind, 5 days, hourly), with hour labels in
+// Eastern time so they match the page's day keys whatever this computer's clock zone.
+function etToday() {
+  var p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return p;   // YYYY-MM-DD
+}
+function fakeHours() {
+  var d = etToday().split('-').map(Number), base = Date.UTC(d[0], d[1] - 1, d[2]), out = [];
+  for (var i = 0; i < 120; i++) out.push(new Date(base + i * 3600e3).toISOString().slice(0, 16));
+  return out;
+}
+function fakeOne(kind, models) {
+  var T = fakeHours(), w = function (i) { return Math.sin(i / 7); };
+  var wave = T.map(function (_, i) { return +(1.4 + 0.4 * w(i)).toFixed(1); });
+  if (models) {   // the three wave models: the US one runs 1.5 ft higher, so they differ by more than 1 ft
+    return { utc_offset_seconds: -18000, hourly: { time: T, wave_height_ecmwf_wam025: wave,
+      wave_height_ncep_gfswave016: wave.map(function (v) { return +(v + 1.5).toFixed(1); }),
+      wave_height_meteofrance_wave: wave.map(function (v) { return +(v + 0.2).toFixed(1); }) } };
+  }
+  if (kind === 'marine') return { utc_offset_seconds: -18000, hourly: { time: T,
+    wave_height: wave, wave_period: T.map(function () { return 6; }), wave_direction: T.map(function () { return 95; }),
+    swell_wave_height: T.map(function () { return 1; }), swell_wave_direction: T.map(function () { return 90; }),
+    sea_level_height_msl: T.map(function (_, i) { return +(1.2 * Math.sin(i * 2 * Math.PI / 12.4)).toFixed(2); }),
+    sea_surface_temperature: T.map(function () { return 77; }) } };
+  var days = T.map(function (t) { return t.slice(0, 10); }).filter(function (d, i, a) { return a.indexOf(d) === i; });
+  return { utc_offset_seconds: -18000, hourly: { time: T, wind_speed_10m: T.map(function (_, i) { return Math.round(8 + 3 * w(i)); }),
+    wind_direction_10m: T.map(function () { return 100; }), wind_gusts_10m: T.map(function (_, i) { return Math.round(12 + 3 * w(i)); }),
+    precipitation_probability: T.map(function () { return 10; }), weather_code: T.map(function () { return 1; }), temperature_2m: T.map(function () { return 76; }) },
+    daily: { time: days, sunrise: days.map(function (d) { return d + 'T07:05'; }), sunset: days.map(function (d) { return d + 'T17:32'; }) } };
+}
+function fakeForecast(url) {
+  var u = new URL(url), kind = u.hostname.indexOf('marine') === 0 ? 'marine' : 'wind';
+  var n = (u.searchParams.get('latitude') || '').split(',').length, models = !!u.searchParams.get('models');
+  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models));
+  return n > 1 ? arr : arr[0];
+}
+// NOAA high and low tides every ~6 h 12 min from the day asked for, for 3 days.
+function fakeTides(url) {
+  var b = new URL(url).searchParams.get('begin_date'), t0 = Date.UTC(+b.slice(0, 4), +b.slice(4, 6) - 1, +b.slice(6, 8), 4, 0), out = [];
+  for (var i = 0; i < 12; i++) {
+    var t = new Date(t0 + i * 372 * 60e3).toISOString();
+    out.push({ t: t.slice(0, 10) + ' ' + t.slice(11, 16), v: i % 2 ? '0.2' : '2.6', type: i % 2 ? 'L' : 'H' });
+  }
+  return { predictions: out };
+}
+function planSeed(opts) {
+  var now = Date.now();
+  var data = {
+    'cx:beta:setup': JSON.stringify({ boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 },
+      limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
+    'cx:beta:setupOffered': String(now)
+  };
+  if (opts.trip === 'ended') data['cx:beta:trip'] = JSON.stringify({ tripKey: 'old-trip', familyKey: 'old-family', dir: 'over',
+    startedAt: now - 8 * 3600e3, status: 'ended', endedAt: now - 2 * 3600e3, endedHow: 'arrived', boat: 'My boat' });
+  return 'try{if(!sessionStorage.getItem("cx:test:seeded")){var d=' + JSON.stringify(data) +
+    ';for(var k in d)localStorage.setItem(k,d[k]);sessionStorage.setItem("cx:test:seeded","1");}}catch(e){}';
+}
+async function openPlan(browser, base, sizeName, opts) {
+  opts = opts || {};
+  var s = SIZES[sizeName], state = { fail: !!opts.failForecast };
+  var ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale,
+    isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York' });
+  await ctx.route('**/*', function (route) {
+    var url = route.request().url();
+    if (url.indexOf(base) === 0) return route.continue();
+    var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
+    if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
+    var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
+    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url));
+    if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: [] });
+    if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(fakeTides(url));
+    return route.abort();      // tiles, radar, anything else
+  });
+  await ctx.addInitScript(planSeed(opts));
+  var page = await ctx.newPage();
+  page.setDefaultTimeout(4000);
+  var errors = [];
+  page.on('pageerror', function (e) { errors.push(e.message); });
+  await page.goto(base + '/beta/index.html#captain', { waitUntil: 'load' });
+  await page.waitForSelector('nav.tabbar', { timeout: 10000 });
+  if (!state.fail) {
+    await page.waitForFunction(function () { return document.querySelectorAll('#days button').length > 1 && /^Updated/.test(document.getElementById('upd').textContent); }, null, { timeout: 10000 });
+    await page.click('#days button:nth-child(2)');   // tomorrow (today may have no departures left)
+    await page.waitForFunction(function () { return document.querySelector('#call .badge:not(.na)'); }, null, { timeout: 10000 });
+    try { await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /High|Low/.test(e.textContent); }, null, { timeout: 10000 }); }
+    catch (e) { console.log('(the Palm Beach tide line never filled in; the Tides check will say more)'); }
+  } else {
+    await page.waitForFunction(function () { return /fail|Saved/.test(document.getElementById('upd').textContent); }, null, { timeout: 10000 });
+  }
+  await page.waitForTimeout(400);
+  return { ctx: ctx, page: page, errors: errors, state: state };
+}
+function shownTop(page, sel) {
+  return page.evaluate(function (sel) {
+    var e = document.querySelector(sel); if (!e) return { missing: true };
+    var r = e.getBoundingClientRect();
+    return { top: r.top + scrollY, bottom: r.bottom + scrollY, h: r.height, shown: e.checkVisibility() && r.height > 0 };
+  }, sel);
+}
+
+var PLAN_ORDER = [['#days', 'day chips'], ['#call', 'the call'], ['#tiles', 'three numbers'], ['#howCall', 'How the call works'],
+  ['#depCard', 'Departure times'], ['#bestCard', 'Best day this week'], ['#mapCard', 'Route map'], ['#tideCard', 'Tides'],
+  ['#legsCard', 'Hour by hour'], ['#moreDetail', 'More detail'], ['#liveBtn', 'Start the trip on Live']];
+var MD_TITLES = ['Get ready', 'Inside water', 'Fuel and arrival', 'Check the sources'];
+var PLAN_CHECKS = [
+  { name: 'Plan order: call with day chips, Departure times, Best day, Route map, Tides, Hour by hour, More detail, Live button', run: async function (page) {
+    var last = -1, lastName = 'top';
+    for (var i = 0; i < PLAN_ORDER.length; i++) {
+      var r = await shownTop(page, PLAN_ORDER[i][0]);
+      ok(!r.missing, PLAN_ORDER[i][1] + ' (' + PLAN_ORDER[i][0] + ') is missing');
+      ok(r.shown, PLAN_ORDER[i][1] + ' is not showing');
+      ok(r.top >= last, PLAN_ORDER[i][1] + ' sits above ' + lastName);
+      last = r.top; lastName = PLAN_ORDER[i][1];
+    }
+    var heads = await page.$$eval('#depCard h2, #bestCard h2, #mapCard h2, #tideCard h2, #legsCard h2, #moreDetail h2', function (l) { return l.map(function (e) { return e.textContent.trim(); }); });
+    ok(heads.join('|') === 'Departure times|Best day this week|Route map|Tides|Hour by hour along the route|More detail', 'headings: ' + heads.join(' | '));
+  } },
+  { name: 'the call shows three numbers: Seas, Wind, Arrive', run: async function (page) {
+    var t = await page.$$eval('#tiles > div > span', function (l) { return l.map(function (e) { return e.textContent.trim(); }); });
+    ok(t.join(',') === 'Seas,Wind,Arrive', 'tiles: ' + t.join(', '));
+  } },
+  { name: 'no grey note shows above Departure times (only the warnings line)', run: async function (page) {
+    var bad = await page.evaluate(function () {
+      var top = document.getElementById('depCard').getBoundingClientRect().top;
+      return Array.prototype.filter.call(document.querySelectorAll('.note, #models, #depHow, #depFrom, #callHow, #tideNote'), function (e) {
+        return !e.closest('#warnings') && !e.closest('#tripCard') && e.checkVisibility() && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().top < top;
+      }).map(function (e) { return (e.id || e.className) + ': ' + e.textContent.trim().slice(0, 50); });
+    });
+    ok(!bad.length, 'showing: ' + bad.join(' / '));
+  } },
+  { name: '"How the call works" is closed, 44 px tall and holds the explanations', run: async function (page) {
+    var d = await page.evaluate(function () {
+      var h = document.getElementById('howCall'), s = h && h.querySelector('summary');
+      return h && { tag: h.tagName, open: h.open, text: s.textContent.trim(), h: s.getBoundingClientRect().height,
+        holds: ['depHow', 'depFrom', 'callHow', 'models', 'tideNote'].filter(function (id) { return !h.contains(document.getElementById(id)); }) };
+    });
+    ok(d && d.tag === 'DETAILS', 'no <details id="howCall">');
+    ok(!d.open, 'open at the start');
+    ok(d.text === 'How the call works', 'says "' + d.text + '"');
+    ok(d.h >= 44, 'tap height ' + px(d.h));
+    ok(!d.holds.length, 'not inside it: ' + d.holds.join(', '));
+    await page.click('#howCall summary');
+    var shown = await page.evaluate(function () { return document.getElementById('callHow').checkVisibility(); });
+    ok(shown, 'opening it does not show the explanation');
+    await page.click('#howCall summary');
+  } },
+  { name: 'models differ by more than 1 ft: one line under the call says so', run: async function (page) {
+    var r = await page.evaluate(function () {
+      var e = document.getElementById('modelsDiffer'), dep = document.getElementById('depCard').getBoundingClientRect().top;
+      return e && { text: e.textContent.trim(), shown: e.checkVisibility(), above: e.getBoundingClientRect().bottom <= dep,
+        below: e.getBoundingClientRect().top >= document.getElementById('call').getBoundingClientRect().bottom };
+    });
+    ok(r, 'no #modelsDiffer');
+    ok(r.shown && /differ by 1\.5 ft/.test(r.text), 'says "' + (r && r.text) + '"');
+    ok(r.above && r.below, 'not between the call and Departure times');
+  } },
+  { name: 'day chips are at least 44 px tall', run: async function (page) {
+    var b = await visibleButtons(page, '#days button');
+    ok(b.length >= 2, 'chips: ' + b.length);
+    ok(b.every(function (x) { return x.h >= 44; }), 'a chip is ' + px(Math.min.apply(null, b.map(function (x) { return x.h; }))));
+  } },
+  { name: 'Radar, Fit route and Full screen sit under the map', run: async function (page) {
+    var m = await rect(page, '#map');
+    for (var id of ['#radarBtn', '#fitBtn', '#fullBtn']) {
+      var r = await rect(page, id);
+      ok(r && r.shown && r.top >= m.bottom - 1, id + ' not under the map');
+    }
+  } },
+  { name: 'Tides: open under the map, each chart with a text line of highs and lows', run: async function (page) {
+    var r = await page.evaluate(function () {
+      var t = function (id) { var e = document.getElementById(id); return e ? { text: e.textContent.trim(), shown: e.checkVisibility() } : null; };
+      return { pb: t('tidePBTxt'), gt: t('tideGTTxt'), chart: document.getElementById('tidePB').childNodes.length };
+    });
+    ok(r.chart > 0, 'Palm Beach chart is empty');
+    ok(r.pb && r.pb.shown && /^Palm Beach: (High|Low) \d/.test(r.pb.text), 'Palm Beach line: ' + JSON.stringify(r.pb));
+    ok(r.gt && r.gt.shown && /^Green Turtle \(model\): (High|Low) ~\d/.test(r.gt.text), 'Green Turtle line: ' + JSON.stringify(r.gt));
+  } },
+  { name: 'More detail: 4 rows with a one-line summary, each 44 px or taller', run: async function (page) {
+    var rows = await page.$$eval('#moreDetail details.mdrow', function (l) {
+      return l.filter(function (d) { return d.checkVisibility(); }).map(function (d) {
+        var s = d.querySelector('summary');
+        return { id: d.id, open: d.open, title: s.querySelector('b').textContent.trim(), sum: s.querySelector('small').textContent.trim(), h: s.getBoundingClientRect().height };
+      });
+    });
+    ok(rows.map(function (r) { return r.title; }).join('|') === MD_TITLES.join('|'), 'rows: ' + rows.map(function (r) { return r.title; }).join(', '));
+    ok(rows.every(function (r) { return !r.open; }), 'a row starts open');
+    ok(rows.every(function (r) { return r.h >= 44; }), 'a row is under 44 px');
+    ok(/^\d+ of 11 done$/.test(rows[0].sum), 'Get ready: ' + rows[0].sum);
+    ok(/^\d+ kt [NESW]+ · chop under 1 ft · Whale Cay looks passable$/.test(rows[1].sum), 'Inside water: ' + rows[1].sum);
+    ok(/^\d+ nm · \d+ h \d+ min · reserve \d+–\d+ gal$/.test(rows[2].sum), 'Fuel: ' + rows[2].sum);
+    ok(rows[3].sum === 'NWS, NHC, Windy, buoys · route file (GPX)', 'Sources: ' + rows[3].sum);
+  } },
+  { name: 'More detail rows open their content in place (Fuel table, checklist, source links and GPX)', run: async function (page) {
+    await page.click('#fuelRow summary');
+    ok(await page.evaluate(function () { var e = document.getElementById('tff'); return e.checkVisibility() && /Fuel needed/.test(e.textContent); }), 'Fuel and arrival did not open');
+    await page.click('#fuelRow summary');
+    await page.click('#goday summary');
+    ok(await page.evaluate(function () { return document.getElementById('chkList').checkVisibility() && document.querySelectorAll('#chkList li').length === 11; }), 'checklist did not open');
+    await page.click('#chkList li input');
+    var sum = await page.$eval('#sumReady', function (e) { return e.textContent.trim(); });
+    ok(sum === '1 of 11 done', 'after a tick the row says "' + sum + '"');
+    await page.click('#chkReset');
+    await page.click('#goday summary');
+    await page.click('#sourcesRow summary');
+    ok(await page.evaluate(function () { return document.getElementById('gpxBtn').checkVisibility() && document.querySelectorAll('#sourcesRow .links a').length >= 8; }), 'sources did not open');
+    await page.click('#sourcesRow summary');
+  } },
+  { name: 'one button at the end: "Ready? Start the trip on Live" to live.html, 44 px or taller', run: async function (page) {
+    var b = await page.evaluate(function () {
+      var e = document.getElementById('liveBtn'), box = e.parentElement, r = e.getBoundingClientRect();
+      return { text: e.textContent.trim(), href: e.getAttribute('href'), h: r.height, others: Array.prototype.filter.call(box.querySelectorAll('a,button'), function (x) { return x !== e && x.checkVisibility(); }).length };
+    });
+    ok(b.text === 'Ready? Start the trip on Live', 'says "' + b.text + '"');
+    ok(b.href === 'live.html', 'goes to ' + b.href);
+    ok(b.h >= 44, 'tap height ' + px(b.h));
+    ok(b.others === 0, b.others + ' other buttons beside it');
+  } },
+  { name: 'Planning aid line still shows', run: async function (page) {
+    var t = await page.$eval('.nfn', function (e) { return e.checkVisibility() ? e.textContent.trim() : ''; });
+    ok(t === 'Planning aid, not for navigation. The captain decides.', t);
+  } },
+  { name: 'no script errors on the Plan page', run: async function (page, size, h) {
+    ok(!h.errors.length, h.errors.join(' | '));
+  } }
+];
+var PLAN_SCENARIOS = [
+  { name: 'Plan: saved forecast banner stays on top of the call', size: 'phone', shot: 'plan-saved', run: async function (h) {
+    h.state.fail = true;
+    await h.page.reload({ waitUntil: 'load' });
+    await h.page.waitForFunction(function () { return /Saved/.test(document.getElementById('upd').textContent); }, null, { timeout: 10000 });
+    var st = await shownTop(h.page, '#stale'), call = await shownTop(h.page, '#call'), dep = await shownTop(h.page, '#depCard');
+    ok(st.shown, 'no saved-forecast banner');
+    ok(st.bottom <= call.top && call.bottom <= dep.top, 'banner or call not on top');
+  } },
+  { name: 'Plan: "Forecast failed" stays on top; empty sections hide; summaries fall back', size: 'phone', opts: { failForecast: true }, shot: 'plan-failed', run: async function (h) {
+    var call = await shownTop(h.page, '#call');
+    ok(call.shown && /Couldn.t reach the forecast/.test(await h.page.$eval('#call', function (e) { return e.textContent; })), 'no failed message');
+    for (var id of ['#depCard', '#bestCard', '#tideCard', '#legsCard']) ok(!(await shownTop(h.page, id)).shown, id + ' shows while empty');
+    var md = await shownTop(h.page, '#moreDetail');
+    ok(md.shown && call.bottom <= md.top, 'More detail (with the sources) should show under the call');
+    var ins = await h.page.$eval('#sumInside', function (e) { return e.textContent.trim(); });
+    ok(ins === 'Forecast not loaded', 'Inside water says "' + ins + '"');
+    var fuel = await h.page.$eval('#sumFuel', function (e) { return e.textContent.trim(); });
+    ok(fuel === 'Forecast not loaded', 'Fuel and arrival says "' + fuel + '"');
+    var src = await h.page.$eval('#sourcesRow', function (e) { return e.checkVisibility(); });
+    ok(src, 'Check the sources row is not showing');
+  } }
+];
+
+async function runPlan(browser, base, report, shot) {
+  for (var sizeName of ['phone', 'ipad']) {
+    for (var trip of ['fresh', 'ended']) {
+      var h = await openPlan(browser, base, sizeName, { trip: trip });
+      var s = SIZES[sizeName], tag = 'plan-' + trip + '-' + sizeName + '-' + s.w + 'x' + s.h;
+      if (SHOTS) await h.page.screenshot({ path: path.join(SHOTS, tag + '-full.png'), fullPage: true });
+      await shot(h.page, tag + '-top');
+      for (var c of PLAN_CHECKS) {
+        try { await c.run(h.page, sizeName, h); report(true, c.name, sizeName + ', ' + trip); }
+        catch (e) { report(false, c.name, sizeName + ', ' + trip, e.message.split('\n')[0]); }
+        try { await h.page.evaluate(function () { document.querySelectorAll('details[open]').forEach(function (d) { d.open = false; }); window.scrollTo(0, 0); }); } catch (e) {}
+      }
+      await h.ctx.close();
+    }
+  }
+  for (var sc of PLAN_SCENARIOS) {
+    var hh = await openPlan(browser, base, sc.size, sc.opts);
+    try { await sc.run(hh); report(true, sc.name, sc.size); }
+    catch (e) { report(false, sc.name, sc.size, e.message.split('\n')[0]); }
+    if (SHOTS && sc.shot) await hh.page.screenshot({ path: path.join(SHOTS, sc.size + '-' + sc.shot + '.png'), fullPage: true });
+    await hh.ctx.close();
+  }
+}
+
 (async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
@@ -499,6 +776,7 @@ var SCENARIOS = [
       if (sc.shot) await shot(hh.page, sc.size + '-' + sc.shot);
       await hh.ctx.close();
     }
+    if (!process.env.ONLY_LIVE) await runPlan(browser, base, report, shot);
   } catch (e) {
     fails++; console.log('FAIL the check run stopped: ' + e.message);
   }
