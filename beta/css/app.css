@@ -18,11 +18,15 @@ main{max-width:900px;margin:0 auto;padding:0 12px}
 .call .why b{font-size:18px;display:block;margin-bottom:4px}
 .flags{margin:8px 0 0;padding-left:18px;color:var(--soft);font-size:14px}
 .deps{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:10px}
-.dep{border-radius:10px;padding:6px 8px;font-size:13px;border:1px solid var(--line);background:#0e2333;text-align:center}
+.dep{border-radius:10px;padding:6px 8px;font:inherit;font-size:13px;color:var(--ink);border:1px solid var(--line);background:#0e2333;text-align:center;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dep b{display:block;font-size:15px}
 .dep.go{border-color:var(--go)}.dep.maybe{border-color:var(--maybe)}.dep.no{border-color:var(--no);opacity:.75}
 .dep.sel{outline:3px solid var(--accent);outline-offset:1px}
 .dep .star{display:block;font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.3px}
+.dep .darktag{display:block;font-size:14px;color:#ffd27a;line-height:1.25;margin-top:2px}
+.call .why .afterdark{display:block;margin-top:4px;color:var(--maybe);font-weight:700}
+.showall[hidden]{display:none}
+.showall{display:block;width:100%;min-height:44px;margin-top:10px;background:#0e2333;color:var(--accent);border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 #map{height:360px;border-radius:12px;border:1px solid var(--line)}
 body.mapfull{overflow:hidden}
 body.mapfull #mapwrap{position:fixed;inset:0;z-index:2000;background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column}
@@ -270,5 +274,38 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 .tp .toolsSheet .toolRows{display:flex;flex-direction:column;gap:8px}
 .tp .toolsSheet .toolRows .bigbtn{background:var(--panel);color:var(--ink);border:1px solid #B9C8D3;text-align:left;font-size:17px;font-weight:600;min-height:52px;line-height:1.25}
 .tp .toolsSheet .tsInfo{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+/* ---------- Plan page, shorter (F5, Dec 17): Plan A order, quiet lists. Plan page only (body.planpg). ---------- */
+.planpg .days button{min-height:44px}
+.planpg .differ{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--maybe)}
+.planpg .differ:empty{display:none}
+.planpg .howcall{margin-top:8px}
+.planpg .howcall>summary{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--accent);font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
+.planpg .howcall>summary::-webkit-details-marker{display:none}
+.planpg .howcall>summary::after{content:'\203A';display:inline-block;font-size:20px;line-height:1;text-decoration:none;transition:transform .15s}
+.planpg .howcall[open]>summary::after{transform:rotate(90deg)}
+.planpg .howbody .note{margin:0 0 8px;font-size:13px;line-height:1.45}
+.planpg .howbody .note:empty{display:none}
+.planpg .card>h2:first-child{margin-bottom:10px}
+.planpg .tideline{margin:-4px 0 12px;font-size:14px;color:var(--ink)}
+.planpg .tideline:empty{display:none}
+/* Empty sections hide (no forecast, a day the forecast doesn't reach, the captain's own time). */
+.planpg #depCard:has(#deps:empty),.planpg #depCard:has(#deps[style*="none"]),.planpg #bestCard:has(#bestDays:empty),
+.planpg #legsCard:has(#legs:empty),.planpg #tideCard:not(:has(svg.tide:not(:empty))){display:none}
+/* More detail: four rows, a title and a one-line summary each, opening in place. */
+.planpg .mdrow{border-top:0}
+/* Only a row that follows another visible row gets the divider (the Get ready row is hidden on the plain link). */
+.planpg .mdrow:not([style*="none"])~.mdrow:not([style*="none"]){border-top:1px solid var(--line)}
+.planpg .mdrow>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:8px 2px;cursor:pointer;list-style:none}
+.planpg .mdrow>summary::-webkit-details-marker{display:none}
+.planpg .mdrow>summary b{display:block;font-size:16px;color:var(--ink)}
+.planpg .mdrow>summary small{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+.planpg .mdrow>summary::after{content:'\203A';flex:none;font-size:24px;line-height:1;color:var(--soft);transition:transform .15s}
+.planpg .mdrow[open]>summary::after{transform:rotate(90deg)}
+.planpg .mdbody{padding:2px 0 14px}
+.planpg .mdsub{margin:0 0 8px;color:var(--soft);font-size:13px}
+.planpg .startrow{margin:14px 0 10px}
+.planpg #liveBtn{display:block;text-align:center;min-height:52px;padding:14px 16px;font-size:17px;border-radius:14px}
+.planpg #trackNote,.planpg #stopNote{margin-top:8px}
+.planpg #depHint{margin:-4px 0 6px}
 /* While typing (frame.js adds body.kbd) the bottom bars step aside so they never cover the fields above the keyboard. */
 body.kbd .tabbar,body.kbd .thumbbar{display:none!important}

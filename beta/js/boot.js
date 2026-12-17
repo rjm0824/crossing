@@ -19,8 +19,9 @@ window.addEventListener('hashchange',()=>location.reload());
     // The Live screen is frozen until after the crossing and only knows the Abaco route.
     $('liveBtn').style.display='none';
     $('trackNote').textContent='Live tracking follows West Palm \u2192 Abaco until after the crossing (Dec 1). To start a trip now, pick that route in Menu \u2192 Setup.';
+    $('trackNote').hidden=false;
   }
-  // Start trip & share with family: opens the Live page, keeping the direction.
+  // Ready? Start the trip on Live: opens the Live page, keeping the direction.
   try{const tr=JSON.parse(localStorage.getItem('cx:beta:trip')||'null');$('liveBtn').href='live.html'+(HOME?'?trip=home':'');
     if(tr&&tr.status==='underway')$('liveBtn').textContent='Back to your trip';}catch(e){}
   // Row 13 part 2: the models and US marine warnings load after the main forecast and never hold it up.
@@ -36,7 +37,7 @@ window.addEventListener('hashchange',()=>location.reload());
   };
   const extras=()=>Promise.allSettled([loadModels(),loadAlerts()]).then(()=>{if(FC)render();});
   try{await loadForecast();stamp();render();extras();}
-  catch(e){$('upd').textContent='Forecast failed to load';$('call').innerHTML='<div class="badge na">Offline</div><div class="why">Couldn\'t reach the forecast service. Pull to refresh, or use the source links below.</div>';}
+  catch(e){$('upd').textContent='Forecast failed to load';$('call').innerHTML='<div class="badge na">Offline</div><div class="why">Couldn\'t reach the forecast service. Pull to refresh, or use Check the sources below.</div>';renderSummaries(null);}
   // Move the tide "now" marker every minute.
   setInterval(()=>{if(FC)renderTFF(LASTSEL);},60e3);
   setInterval(async()=>{try{await loadForecast();stamp();render();extras();}catch(e){}},30*60e3);
@@ -99,6 +100,7 @@ window.addEventListener('hashchange',()=>location.reload());
       li.append(cb,sp);ol.append(li);
     });
     $('chkCount').textContent=n+' of '+ITEMS.length+' done';
+    GODAY={done:n,total:ITEMS.length};renderSummaries(LASTSEL);   // the Get ready row's summary (F5)
   }
   $('chkReset').onclick=()=>{t={};save();draw();};
   // Buttons under the list: the captain's own papers (when a link is saved) and Bahamas Customs (Abaco only).
@@ -122,7 +124,6 @@ window.addEventListener('hashchange',()=>location.reload());
   if(!RT.abaco){$('depFrom').textContent='Departure options from '+RT.orig+'.';}
   else if(HOME){
     $('depFrom').textContent='Departure options from Guana Cay (via Whale Cay and Green Turtle).';
-    $('trackNote').textContent='Start the trip on the phone or iPad at the helm, then send the tracking link. Family follow the boat on their own page for the whole trip. Sharing stops when you arrive.';
   }
 })();
 
