@@ -594,6 +594,34 @@
     eq(TE.recordEveryMs(null), 300e3, 'no speed yet');
   });
 
+  check('Words: app pages never say "family link"', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');
+    var files = fs.readdirSync(dir).filter(function (f) { return /\.html$/.test(f) && !/test/.test(f); })
+      .concat(fs.readdirSync(path.join(dir, 'js')).map(function (f) { return 'js/' + f; }));
+    files.forEach(function (f) {
+      var lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n')
+        .filter(function (l) { return !/^\s*(\/\/|\*|<!--)/.test(l); });
+      lines.forEach(function (l) {
+        ok(!/family link/i.test(l), f + ' still says "family link": ' + l.trim().slice(0, 80));
+        ok(!/Trip (over|home)\b/.test(l), f + ' still shows "Trip over/home": ' + l.trim().slice(0, 80));
+      });
+    });
+  });
+  check('Words: no "nothing is shared until" promise left', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path');
+    ['index.html', 'family-tab.html', 'js/boot.js'].forEach(function (f) {
+      ok(!/Nothing is shared until|once you are clear of the start/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), f);
+    });
+  });
+  check('Words: family page and tab drop the open-water wording', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path');
+    ok(!/in open water|away from the dock/.test(fs.readFileSync(path.join(__dirname, '..', 'js/family.js'), 'utf8')), 'family.js');
+    ok(!/Go to Start trip/.test(fs.readFileSync(path.join(__dirname, '..', 'family-tab.html'), 'utf8')), 'family-tab.html');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

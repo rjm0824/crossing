@@ -48,10 +48,10 @@
   );
 
   // Trip
-  $('fpDir').textContent = (HOME ? 'Trip home' : 'Trip over') + (TRIP_PLAN && TRIP_PLAN.name ? ' (' + TRIP_PLAN.name + ')' : '') + ': ' + RT.orig + ' → ' + RT.dest;
+  $('fpDir').textContent = (HOME ? 'Crossing home' : 'Crossing over') + (TRIP_PLAN && TRIP_PLAN.name ? ' (' + TRIP_PLAN.name + ')' : '') + ': ' + RT.orig + ' → ' + RT.dest;
   var trip = $('fpTrip');
   trip.append(
-    row('Route', RT.name + (HOME ? ' (reversed for the trip home)' : '') + ', about ' + Math.round(RT.totalNm) + ' nm'),
+    row('Route', RT.name + (HOME ? ' (reversed for the crossing home)' : '') + ', about ' + Math.round(RT.totalNm) + ' nm'),
     dep ? row('Planned departure', fmtWhen(dep)) : blank('Planned departure'),
     arr ? row('Planned arrival (forecast)', fmtWhen(arr)) : blank('Planned arrival'),
     arr ? row('Overdue after', fmtWhen(arr + overdueMin * 60e3) + ' (' + overdueMin + ' min after arrival)') : blank('Overdue after'),
