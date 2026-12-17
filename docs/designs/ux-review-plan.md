@@ -331,5 +331,9 @@ RJ's rule for these: keep building after Batch 5. Where a batch needs a design d
 **Questions for RJ:** (a) just those two views (default), or a third (e.g. the family view preview)? (b) only during a trip (default), or on the Plan page too?
 **Test:** screens.js: swipe and the dot buttons both switch views; the map doesn't switch views; thumb bar unchanged; iPad shows both views side by side if they fit (default).
 
-Also listed in `live-family.md` and not yet scheduled: the upscale map look (dark chartplotter style) and a check of the radar overlay on Live. Ask RJ whether they become Batch 10.
+### Batch 10: upscale map look and radar check
+**Why:** RJ's Nov 30 pick (the seas view) looked better than the plain map; and radar on Live "didn't seem to function well" (RJ).
+**Default design:** (a) a darker chartplotter-style chart for the captain's maps (Plan and Live), with satellite up close as today; the family page keeps the calm light map; same "Satellite / Chart" button. (b) Radar on Live: find why it misbehaves (loading, timing, opacity, zoom levels) and fix it; one "Radar" text button beside the map buttons, off by default, with the time of the radar picture shown.
+**Questions for RJ:** (a) which tile style for the dark chart (I'll show 2 or 3 options as screenshots in the PR before switching); (b) radar on the family page too? (default: no). Map tile and radar licences need checking before selling (CLAUDE.md); this batch stays on the free tiers already used and notes any licence change.
+**Test:** screens.js: map style follows the choice, Radar button toggles and shows its time; a real-phone check of radar on signal.
 
