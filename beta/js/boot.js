@@ -25,7 +25,6 @@ window.addEventListener('hashchange',()=>location.reload());
   if(MY.saved)$('callHow').textContent=`The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ${MY.cruiseKt} kt, from your setup). Your limits: seas over ${MY.seasFt} ft = no, within a foot of it = crossable, not comfortable; wind over ${MY.windKt} kt = crossable, not comfortable`+(MY.noNorth?`; north wind of ${MY.windKt} kt or more against the Gulf Stream = no.`:'.');
   if(!RT.abaco){
     $('insideCard').style.display='none';
-    $('gpxNote').textContent='GPX: save it, then send it to your plotter (for a Garmin, through the ActiveCaptain app or a microSD card). This route is the points you set, joined by straight lines. Check it against your charts before you run it.';
     // The Live screen is frozen until after the crossing and only knows the Abaco route.
     $('liveBtn').style.display='none';
     $('trackNote').textContent='Live tracking follows West Palm \u2192 Abaco until after the crossing (Dec 1). To start a trip now, pick that route in Menu \u2192 Setup.';

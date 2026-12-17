@@ -622,6 +622,20 @@
     ok(!/Go to Start trip/.test(fs.readFileSync(path.join(__dirname, '..', 'family-tab.html'), 'utf8')), 'family-tab.html');
   });
 
+  check('Words: generic chartplotter and sources wording (F6)', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');
+    var files = ['index.html'].concat(fs.readdirSync(path.join(dir, 'js')).filter(function (f) { return /\.js$/.test(f); }).map(function (f) { return 'js/' + f; }));
+    var banned = ['GPSMAP 1242xsv', 'your own Aug 14', 'BlueChart', 'ActiveCaptain', 'Buoy: Fort Pierce'];
+    files.forEach(function (f) {
+      fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach(function (line) {
+        if (/^\s*(\/\/|\/\*|\*|<!--)/.test(line)) return;
+        banned.forEach(function (b) { ok(line.indexOf(b) < 0, f + ' says "' + b + '"'); });
+      });
+    });
+    ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').indexOf('your chartplotter (Garmin, Simrad, Raymarine)') >= 0, 'generic note in index.html');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');
