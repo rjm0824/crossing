@@ -305,3 +305,5 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 .planpg .startrow{margin:14px 0 10px}
 .planpg #liveBtn{display:block;text-align:center;min-height:52px;padding:14px 16px;font-size:17px;border-radius:14px}
 .planpg #trackNote{margin-top:8px}
+/* While typing (frame.js adds body.kbd) the bottom bars step aside so they never cover the fields above the keyboard. */
+body.kbd .tabbar,body.kbd .thumbbar{display:none!important}
