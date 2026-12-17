@@ -270,3 +270,5 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 .tp .toolsSheet .toolRows{display:flex;flex-direction:column;gap:8px}
 .tp .toolsSheet .toolRows .bigbtn{background:var(--panel);color:var(--ink);border:1px solid #B9C8D3;text-align:left;font-size:17px;font-weight:600;min-height:52px;line-height:1.25}
 .tp .toolsSheet .tsInfo{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+/* While typing (frame.js adds body.kbd) the bottom bars step aside so they never cover the fields above the keyboard. */
+body.kbd .tabbar,body.kbd .thumbbar{display:none!important}

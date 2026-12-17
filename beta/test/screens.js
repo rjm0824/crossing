@@ -84,6 +84,7 @@ function seedScript(opts) {
     'cx:beta:setupOffered': String(now),
     'cx:beta:trip': JSON.stringify(trip)
   };
+  if (opts.noTrip) delete data['cx:beta:trip'];
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
   var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;return Promise.resolve();}};' +
@@ -135,8 +136,8 @@ async function openLive(browser, base, sizeName, opts) {
   page.setDefaultTimeout(4000);
   var errors = [];
   page.on('pageerror', function (e) { errors.push(e.message); });
-  await page.goto(base + '/beta/live.html' + ((opts && opts.query) || ''), { waitUntil: 'load' });
-  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  await page.goto(base + '/beta/' + ((opts && opts.file) || 'live.html') + ((opts && opts.query) || ''), { waitUntil: 'load' });
+  if (!(opts && (opts.noTrip || opts.file))) await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
   await page.waitForSelector('nav.tabbar', { timeout: 10000 });
   await page.waitForTimeout(600);
   return { ctx: ctx, page: page, errors: errors };
@@ -373,7 +374,52 @@ var CHECKS = [
 ];
 
 // A separate page load: the overdue time passes while the sheet is open.
+// Headless Chromium has no real keyboard, so these check the focus behaviour:
+// while a text field has focus the bottom bars hide; when focus leaves they return.
+async function barsHidden(page) {
+  return page.evaluate(function () {
+    return ['nav.tabbar', '#thumbBar'].map(function (sel) {
+      var e = document.querySelector(sel); if (!e) return null;
+      var r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      return cs.display === 'none' || cs.visibility === 'hidden' || r.width === 0 || r.height === 0;
+    });
+  });
+}
 var SCENARIOS = [
+  { name: 'typing on the Start screen hides the tab bar; leaving the field brings it back', size: 'phone', opts: { noTrip: true }, run: async function (page) {
+    await page.waitForSelector('#capName', { state: 'visible' });
+    ok((await barsHidden(page))[0] === false, 'tab bar not showing before focus');
+    await page.focus('#capName');
+    await page.waitForTimeout(100);
+    ok((await barsHidden(page))[0] === true, 'tab bar still showing while typing in the first-name field');
+    await page.evaluate(function () { document.activeElement.blur(); });
+    await page.waitForTimeout(500);
+    ok((await barsHidden(page))[0] === false, 'tab bar did not come back after leaving the field');
+  } },
+  { name: 'moving between two fields keeps the bars hidden (no flicker)', size: 'phone', opts: { noTrip: true }, run: async function (page) {
+    var ids = ['capName', 'invite'];
+    var vis = await page.evaluate(function (l) { return l.map(function (i) { var e = document.getElementById(i); return !!(e && e.offsetParent); }); }, ids);
+    if (!vis[0] || !vis[1]) throw new Error('need the first-name and invite fields showing');
+    await page.focus('#' + ids[0]); await page.waitForTimeout(50);
+    await page.evaluate(function (id) { document.getElementById(id).focus(); }, ids[1]);
+    await page.waitForTimeout(100);
+    ok((await barsHidden(page))[0] === true, 'tab bar showed between fields');
+  } },
+  { name: 'typing in a text field on the Plan page hides the tab bar', size: 'phone', opts: { noTrip: true, file: 'index.html', query: '#captain' }, run: async function (page) {
+    var id = await page.evaluate(function () { var e = Array.prototype.filter.call(document.querySelectorAll('input[type=text], input[type=search], input[type=number], input:not([type]), textarea'), function (x) { return x.offsetParent; })[0]; return e && e.id; });
+    if (!id) { console.log('SKIP typing on the Plan page: no text field on that screen'); return; }
+    await page.focus('#' + id); await page.waitForTimeout(100);
+    ok((await barsHidden(page))[0] === true, 'tab bar still showing while typing');
+    await page.evaluate(function () { document.activeElement.blur(); }); await page.waitForTimeout(500);
+    ok((await barsHidden(page))[0] === false, 'tab bar did not come back');
+  } },
+  { name: 'typing in a field during a trip hides the thumb bar and tab bar', size: 'phone', run: async function (page) {
+    var id = await page.evaluate(function () { var e = Array.prototype.filter.call(document.querySelectorAll('#live input[type=text], #live input[type=number], #live input[type=tel], #live textarea'), function (x) { return x.offsetParent; })[0]; return e && e.id; });
+    if (!id) { console.log('SKIP a field during a trip: none reachable on the trip screen'); return; }
+    await page.focus('#' + id); await page.waitForTimeout(100);
+    var h = await barsHidden(page);
+    ok(h[0] === true && h[1] === true, 'bars still showing: ' + JSON.stringify(h));
+  } },
   { name: 'an overdue notice closes an open sheet', size: 'phone', opts: { overdueInMs: 4000 }, run: async function (page) {
     ok(await page.$eval('#odAlert', function (e) { return e.hidden; }), 'overdue notice already showing');
     await page.click('#toolsBtn'); await page.waitForTimeout(150);
