@@ -116,6 +116,9 @@ async function openLive(browser, base, sizeName, opts) {
       var results = (body.items || []).map(function (it) { return { id: it.id, r: 'stored' }; });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: results }) });
     }
+    if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer()) });
+    }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [{ seq: 5, kind: 'waypoint', label: '#pickedup', t: Date.now() }] }) });
@@ -138,10 +141,115 @@ async function openLive(browser, base, sizeName, opts) {
   page.on('pageerror', function (e) { errors.push(e.message); });
   await page.goto(base + '/beta/' + ((opts && opts.file) || 'live.html') + ((opts && opts.query) || ''), { waitUntil: 'load' });
   if (!(opts && (opts.noTrip || opts.file))) await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
-  await page.waitForSelector('nav.tabbar', { timeout: 10000 });
+  await page.waitForSelector((opts && opts.waitFor) || 'nav.tabbar', { timeout: 10000 });
   await page.waitForTimeout(600);
   return { ctx: ctx, page: page, errors: errors };
 }
+
+// What the tracker tells the family page (opened with #k=test-family-key): a trip
+// under way with a named route and a few positions along the first leg.
+function familyAnswer() {
+  var now = Date.now();
+  var pts = [{ name: 'Palm Beach Inlet', lat: 26.772, lon: -80.034 }, { name: 'Memory Rock', lat: 26.95, lon: -79.12 }, { name: 'Green Turtle Cay', lat: 26.77, lon: -77.33 }];
+  var pos = [[26.80, -79.85], [26.84, -79.70], [26.87, -79.55]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (3 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 22 }; });
+  var last = pos[pos.length - 1];
+  return {
+    status: 'underway', type: 'crossing', boat: 'Practice run', captain: 'Test',
+    route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 22 },
+    startedAt: now - 20 * 60e3, plannedArrival: now + 3 * 3600e3, overdueAt: now + 4 * 3600e3,
+    last: { t: last.t, lat: last.lat, lon: last.lon, sog: 22 }, items: pos, more: false, now: now, pollSeconds: 30
+  };
+}
+
+// ---- Map buttons (Task 4.1: F8, F13) ----
+// The labelled buttons in the map's top-right corner, in order.
+function mapButtons(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel);
+    if (!m) return null;
+    var mr = m.getBoundingClientRect();
+    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button'), function (b) {
+      var r = b.getBoundingClientRect();
+      return {
+        text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label') || b.textContent.trim(),
+        pressed: b.hasAttribute('aria-pressed'), h: r.height, w: r.width,
+        inside: r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5 && r.left >= mr.left - 0.5 && r.right <= mr.right + 0.5,
+        shown: r.height > 0 && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden'
+      };
+    }).filter(function (b) { return b.shown; });
+    return {
+      zoom: !!m.querySelector('.leaflet-control-zoom'),
+      oldLinks: m.querySelectorAll('.leaflet-control-container a[role=button]').length,
+      pinch: m.classList.contains('leaflet-touch-zoom'),
+      mapH: mr.height, buttons: bs
+    };
+  }, mapSel);
+}
+async function checkMapButtons(page, mapSel, want) {
+  var r = await mapButtons(page, mapSel);
+  ok(r, 'no map ' + mapSel);
+  ok(!r.zoom, 'the + and \u2212 buttons are still there');
+  ok(r.oldLinks === 0, r.oldLinks + ' old icon buttons still there');
+  ok(r.pinch, 'pinch zoom is off');
+  var got = r.buttons.map(function (b) { return b.text; });
+  ok(JSON.stringify(got) === JSON.stringify(want), 'buttons: ' + got.join(' | ') + ' (want ' + want.join(' | ') + ')');
+  r.buttons.forEach(function (b) {
+    ok(b.h >= 44, b.text + ' is ' + px(b.h) + ' tall');
+    ok(b.inside, b.text + ' is not fully inside the ' + px(r.mapH) + ' map');
+    ok(!b.pressed, b.text + ' has aria-pressed');
+  });
+}
+function mapBtn(mapSel, text) { return mapSel + ' .leaflet-control-container button:text-is("' + text + '")'; }
+async function btnState(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var b = document.querySelector(mapSel + ' .leaflet-control-container button');
+    return { text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label'), pressed: b.hasAttribute('aria-pressed'), saved: localStorage.getItem('cx:beta:mapSat') };
+  }, mapSel);
+}
+// Tap Satellite: it reads Chart ("Show chart"); tap again: back to Satellite.
+// remembered: whether cx:beta:mapSat is saved (captain's phone yes, family page no).
+async function checkSatToggle(page, mapSel, remembered) {
+  var a = await btnState(page, mapSel);
+  ok(a.text === 'Satellite' && a.name === 'Show satellite', 'before: "' + a.text + '" / "' + a.name + '"');
+  await page.click(mapBtn(mapSel, 'Satellite')); await page.waitForTimeout(100);
+  var b = await btnState(page, mapSel);
+  ok(b.text === 'Chart' && b.name === 'Show chart', 'after a tap: "' + b.text + '" / "' + b.name + '"');
+  ok(!b.pressed, 'has aria-pressed');
+  ok(remembered ? b.saved === '1' : b.saved === null, 'cx:beta:mapSat is ' + b.saved);
+  await page.click(mapBtn(mapSel, 'Chart')); await page.waitForTimeout(100);
+  var c = await btnState(page, mapSel);
+  ok(c.text === 'Satellite' && c.name === 'Show satellite', 'after a second tap: "' + c.text + '" / "' + c.name + '"');
+}
+// Whole route: the dashed route line is all inside the map.
+async function checkWholeRoute(page, mapSel) {
+  await page.click(mapBtn(mapSel, 'Whole route')); await page.waitForTimeout(400);
+  var r = await page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel), mr = m.getBoundingClientRect();
+    var line = m.querySelector('path[stroke-dasharray="6 6"]');
+    if (!line) return null;
+    var b = line.getBoundingClientRect();
+    return { out: Math.max(mr.top - b.top, b.bottom - mr.bottom, mr.left - b.left, b.right - mr.right) };
+  }, mapSel);
+  ok(r, 'no route line');
+  ok(r.out <= 2, 'route line runs ' + px(r.out) + ' outside the map');
+}
+// Find boat: the boat ends up in the middle of the map.
+async function boatOffCentre(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel), mr = m.getBoundingClientRect();
+    var b = m.querySelector('.boat-ico');
+    if (!b) return null;
+    var br = b.getBoundingClientRect();
+    return Math.hypot((br.left + br.right) / 2 - (mr.left + mr.right) / 2, (br.top + br.bottom) / 2 - (mr.top + mr.bottom) / 2);
+  }, mapSel);
+}
+async function checkFindBoat(page, mapSel) {
+  await page.click(mapBtn(mapSel, 'Find boat')); await page.waitForTimeout(400);
+  var d = await boatOffCentre(page, mapSel);
+  ok(d !== null, 'no boat on the map');
+  ok(d <= 4, 'boat is ' + px(d) + ' from the middle of the map');
+}
+var TRIP_BUTTONS = ['Satellite', 'Find boat', 'Whole route'];
 
 // ---- Helpers run in the page ----
 function rect(page, sel) {
@@ -368,6 +476,25 @@ var CHECKS = [
     });
     ok(looks[0] === looks[1], 'Get a new code and Stop this device now look different: ' + looks.join(' / '));
   }, after: async function (page) { await page.evaluate(function () { document.getElementById('contBox').hidden = true; document.getElementById('contBtn').hidden = false; }); } },
+  { name: 'Live map: no + and −; Satellite, Find boat, Whole route buttons (44 px, inside the map); pinch zoom on (F8, F13)', sizes: ['phone', 'ipad'], shot: 'map-buttons', run: async function (page) {
+    await checkMapButtons(page, '#map', TRIP_BUTTONS);
+  } },
+  { name: 'Live map at its smallest (120 px tall): all three buttons fit inside, in one row', sizes: ['phone', 'small'], run: async function (page) {
+    await page.evaluate(function () { document.getElementById('map').style.height = '120px'; });
+    await page.waitForTimeout(100);
+    if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-120px-' + page.viewportSize().width + '.png') });
+    var tops = await page.$$eval('#map .tm-btn', function (l) { return l.filter(function (b) { return !b.hidden; }).map(function (b) { return Math.round(b.getBoundingClientRect().top); }); });
+    ok(tops.every(function (t) { return Math.abs(t - tops[0]) <= 1; }), 'buttons are not in one row on a 120 px map (tops ' + tops.join(', ') + ')');
+    try { await checkMapButtons(page, '#map', TRIP_BUTTONS); }
+    finally { await page.evaluate(function () { document.getElementById('map').style.height = ''; window.dispatchEvent(new Event('resize')); }); await page.waitForTimeout(300); }
+  } },
+  { name: 'Live map: Satellite reads Chart ("Show chart") while on, remembered on this phone', sizes: ['phone'], run: async function (page) {
+    await checkSatToggle(page, '#map', true);
+  } },
+  { name: 'Live map: Whole route shows the full route; Find boat puts the boat in the middle', sizes: ['phone'], run: async function (page) {
+    await checkWholeRoute(page, '#map');
+    await checkFindBoat(page, '#map');
+  } },
   { name: 'no script errors on the page', sizes: ALL, run: async function (page, size, h) {
     ok(h.errors.length === 0, h.errors.join(' / '));
   } }
@@ -489,6 +616,36 @@ var SCENARIOS = [
     var rows = await visibleButtons(page, '#toolsSheet .toolRows button');
     var got = rows.map(function (b) { return b.text; });
     ok(JSON.stringify(got) === JSON.stringify(SHEET_ROWS), rows.length + ' rows: ' + got.join(' | '));
+  } },
+  { name: 'family page map: no + and −; Satellite / Chart (not saved), Find boat, Whole route', size: 'phone', shot: 'family-map',
+    opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+    await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+    await checkMapButtons(page, '#map', TRIP_BUTTONS);
+    await checkSatToggle(page, '#map', false);
+    await checkWholeRoute(page, '#map');
+    await checkFindBoat(page, '#map');
+  } },
+  { name: 'family page map on iPad: the three buttons', size: 'ipad', shot: 'family-map',
+    opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+    await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+    await checkMapButtons(page, '#map', TRIP_BUTTONS);
+  } },
+  { name: 'Plan map: no + and −; Satellite and Whole route; one finger scrolls the page, two fingers move the map', size: 'phone', shot: 'plan-map',
+    opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+    await page.locator('#map').scrollIntoViewIfNeeded();
+    await checkMapButtons(page, '#map', ['Satellite', 'Whole route']);
+    await checkSatToggle(page, '#map', true);
+    await checkWholeRoute(page, '#map');
+    var d = await page.evaluate(function () { return { drag: map.dragging.enabled(), pinch: map.touchZoom.enabled(), ta: getComputedStyle(document.getElementById('map')).touchAction }; });
+    ok(!d.drag, 'one-finger drag moves the map (the page cannot scroll past it)');
+    ok(d.pinch, 'two-finger pinch is off');
+    ok(d.ta !== 'none', 'touch-action is none: the page cannot scroll over the map');
+    var hint = await page.evaluate(function () { var e = document.querySelector('#map .tm-hint'); return e && e.textContent.trim(); });
+    ok(hint === 'Use two fingers to move the map', 'hint "' + hint + '"');
+    await page.click('#fullBtn'); await page.waitForTimeout(300);
+    ok(await page.evaluate(function () { return map.dragging.enabled(); }), 'full screen: one finger does not move the map');
+    await page.click('#fullBtn'); await page.waitForTimeout(300);
+    ok(!(await page.evaluate(function () { return map.dragging.enabled(); })), 'after full screen: one finger moves the map again');
   } }
 ];
 
@@ -539,7 +696,9 @@ var SCENARIOS = [
       await h.ctx.close();
     }
     for (var sc of SCENARIOS) {
-      var hh = await openLive(browser, base, sc.size, sc.opts);
+      var hh;
+      try { hh = await openLive(browser, base, sc.size, sc.opts); }
+      catch (e) { report(false, sc.name, sc.size, 'page did not open: ' + e.message.split('\n')[0]); continue; }
       try { await sc.run(hh.page); report(true, sc.name, sc.size); }
       catch (e) { report(false, sc.name, sc.size, e.message.split('\n')[0]); }
       if (sc.shot) await shot(hh.page, sc.size + '-' + sc.shot);
