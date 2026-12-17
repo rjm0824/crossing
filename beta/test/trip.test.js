@@ -666,6 +666,12 @@
     eq(fo({ path: '/beta/setup.html' }), false, 'other page');
   });
 
+  check('first open: Setup link remembers Live, so Skip can return there', function () {
+    eq(FO.setupUrl('/beta/live.html'), 'setup.html?first=1&from=live', 'live');
+    eq(FO.setupUrl('/beta/index.html'), 'setup.html?first=1', 'plan');
+    eq(FO.setupUrl('/beta/'), 'setup.html?first=1', 'folder');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

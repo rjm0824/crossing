@@ -111,6 +111,7 @@
 
   function welcome() {
     var started = st.answers.length > 0 || st.agree, finished = !!(S.load() || {}).doneAt;
+    var fromLive = /[?&]from=live(&|$)/.test(location.search);
     return h('div', { class: 'welcome' }, [h('div', { class: 'ob-in' }, [
       h('div', { class: 'top' }, [
         h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu' }),
@@ -127,7 +128,7 @@
         } }) : null,
         h('span', { class: 'small', text: 'About 2 minutes. Free while we test it with friends.' }),
         // First open (sent here once by the Plan page): a way straight to the plan.
-        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', href: 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: 'Skip for now, show me the plan' }) : null,
+        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan' }) : null,
         planningAid()
       ])
     ])]);

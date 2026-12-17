@@ -19,19 +19,24 @@ var FirstOpen = (function () {
     if (s.get('cx:beta:setup') || s.get('cx:beta:boat') || s.get('cx:beta:setupOffered') || s.get('cx:beta:trip')) return false;
     return true;
   }
-  return { needsSetup: needsSetup };
+  function setupUrl(path) {
+    return String(path || '').split('/').pop() === 'live.html' ? 'setup.html?first=1&from=live' : 'setup.html?first=1';
+  }
+  return { needsSetup: needsSetup, setupUrl: setupUrl };
 })();
 if (typeof window !== 'undefined') {
-  try {
-    var ls = window.localStorage;
-    if (FirstOpen.needsSetup({
-      path: location.pathname, hash: location.hash, search: location.search,
-      store: { get: function (k) { return ls.getItem(k); } },
-      framed: window.self !== window.top
-    })) {
-      ls.setItem('cx:beta:setupOffered', String(Date.now()));
-      location.replace('setup.html?first=1');
-    }
-  } catch (e) {}
+  (function () {
+    try {
+      var ls = window.localStorage;
+      if (FirstOpen.needsSetup({
+        path: location.pathname, hash: location.hash, search: location.search,
+        store: { get: function (k) { return ls.getItem(k); } },
+        framed: window.self !== window.top
+      })) {
+        ls.setItem('cx:beta:setupOffered', String(Date.now()));
+        location.replace(FirstOpen.setupUrl(location.pathname));
+      }
+    } catch (e) {}
+  })();
 }
 if (typeof module !== 'undefined') module.exports = FirstOpen;
