@@ -819,6 +819,7 @@ var PLAN_SCENARIOS = [
     ok(hrs.join(',') === '14.5,15,15.5,16,16.5', 'times: ' + d.cards.map(function (c) { return c.time; }).join(', '));
     ok(d.cards.every(function (c) { return c.dark && !c.best; }), 'a card is not tagged or is starred');
     ok(/Arrives after dark \(sunset 5:32 PM\)\./.test(d.call), 'call line: ' + d.call);
+    ok(/Go, but arrives after dark/.test(d.call), 'headline: ' + d.call);
     var today = await h.page.$eval('#bestDays button', function (e) { return e.textContent; });
     ok(/arrive after dark/.test(today), 'Best day, today: ' + today);
     await h.page.click('#depsAll');
@@ -830,6 +831,7 @@ var PLAN_SCENARIOS = [
     ok(d.more && d.more.text === 'Show all 23 times', 'button ' + JSON.stringify(d.more));
     ok(d.cards.some(function (c) { return c.best && !c.dark; }), 'no daylight ★ Best in the short list');
     ok(!/Arrives after dark/.test(d.call), 'the Best call says after dark: ' + d.call);
+    ok(/Looks like a go/.test(d.call), 'daylight headline: ' + d.call);
     await h.page.click('#depsAll');
     d = await depList(h.page);
     var dark = d.cards.filter(function (c) { return c.dark; }), hrs = d.cards.map(function (c) { return clockHours(c.time); });

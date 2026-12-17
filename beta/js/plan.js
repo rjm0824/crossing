@@ -86,7 +86,7 @@ function showCall(o,isBest){
   const t=o.rows,arr=t[t.length-1].t;
   const lead=o.actual?'Left at':o.captain?'Captain\'s departure':isBest?'Best departure':'Departure';
   if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>The forecast doesn't cover this time.</div>`;$('flags').innerHTML='';return;}
-  const txt=o.level===0?'Looks like a go':o.level===1?'Crossable, not comfortable':'Not today';
+  const txt=o.level===0?(o.dark?'Go, but arrives after dark':'Looks like a go'):o.level===1?'Crossable, not comfortable':'Not today';
   $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}</div>`;
   $('flags').innerHTML=o.flags.map(f=>`<li>${esc(f)}</li>`).join('')||'<li>No wind-against-Stream, storm or gust flags.</li>';
   renderTiles(o,arr);
