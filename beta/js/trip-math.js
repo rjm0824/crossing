@@ -248,6 +248,16 @@ var TripMath = (function () {
     var c = (options || []).filter(function (o) { return o.level >= 0 && !o.extra && (allowDark || !o.dark); });
     return c.length ? c.sort(better)[0] : null;
   }
+  // The onboarding first verdict: the same rule as Plan. Score each departure hour,
+  // mark the ones that arrive after dark, name the Best (never an after-dark one) or null.
+  function firstBest(hours, scoreAt, sunsetMs) {
+    var opts = (hours || []).map(function (h) {
+      var o = scoreAt(h);
+      o.dark = o.level >= 0 && afterDark(o.rows[o.rows.length - 1].t.getTime(), sunsetMs);
+      return o;
+    });
+    return bestDep(opts);
+  }
   // The short list: the 3 best (after-dark times only behind the daylight ones),
   // plus the saved or LEFT time(s) when not among them, in clock order.
   // keepMs: a time, an array of times, or null.
@@ -263,7 +273,7 @@ var TripMath = (function () {
   }
 
   return {
-    depHours: depHours, afterDark: afterDark, bestDep: bestDep, shortDeps: shortDeps,
+    depHours: depHours, afterDark: afterDark, bestDep: bestDep, firstBest: firstBest, shortDeps: shortDeps,
     GATE_NM: GATE_NM, QUIET_MS: QUIET_MS,
     distNm: distNm, lineLength: lineLength, alongLine: alongLine, leftNm: leftNm,
     isGood: isGood, avgSpeed: avgSpeed, motion: motion, etaMs: etaMs,

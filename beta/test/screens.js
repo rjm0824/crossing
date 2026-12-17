@@ -572,7 +572,7 @@ async function openPlan(browser, base, sizeName, opts) {
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
     if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url));
     if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: [] });
-    if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(fakeTides(url));
+    if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(opts.noTides ? { predictions: [] } : fakeTides(url));
     return route.abort();      // tiles, radar, anything else
   });
   await ctx.addInitScript(planSeed(opts));
@@ -581,8 +581,8 @@ async function openPlan(browser, base, sizeName, opts) {
   page.setDefaultTimeout(4000);
   var errors = [];
   page.on('pageerror', function (e) { errors.push(e.message); });
-  await page.goto(base + '/beta/index.html#captain', { waitUntil: 'load' });
-  await page.waitForSelector('nav.tabbar', { timeout: 10000 });
+  await page.goto(base + '/beta/index.html' + (opts.hash != null ? opts.hash : '#captain'), { waitUntil: 'load' });
+  await page.waitForSelector(opts.hash === '' ? '#days button' : 'nav.tabbar', { timeout: 10000 });
   if (!state.fail) {
     await page.waitForFunction(function () { return document.querySelectorAll('#days button').length > 1 && /^Updated/.test(document.getElementById('upd').textContent); }, null, { timeout: 10000 });
     await page.click('#days button:nth-child(2)');   // tomorrow (today may have no departures left)
@@ -764,6 +764,24 @@ var PLAN_CHECKS = [
     await page.click('#legsAll');
     ok((await legList(page)).rows === 3, 'Show fewer does not go back to 3');
   } },
+  { name: 'under the Start button: "Sharing stops when you arrive." shows once', run: async function (page) {
+    var r = await page.evaluate(function () {
+      var box = document.getElementById('startCard'), hits = Array.prototype.filter.call(box.querySelectorAll('p'), function (p) { return p.checkVisibility() && /Sharing stops when you arrive\./.test(p.textContent); });
+      var b = document.getElementById('liveBtn').getBoundingClientRect(), p = hits[0] && hits[0].getBoundingClientRect();
+      return { n: hits.length, text: hits[0] && hits[0].textContent.trim(), below: !!p && p.top >= b.bottom - 1 };
+    });
+    ok(r.n === 1 && r.text === 'Sharing stops when you arrive.', 'visible lines: ' + JSON.stringify(r));
+    ok(r.below, 'the line is not under the button');
+  } },
+  { name: 'Departure times: a short hint "Tap a time to compare." right under the heading', run: async function (page) {
+    var r = await page.evaluate(function () {
+      var h = document.querySelector('#depCard h2'), e = document.getElementById('depHint');
+      if (!e) return null;
+      var a = h.getBoundingClientRect(), b = e.getBoundingClientRect(), d = document.getElementById('deps').getBoundingClientRect();
+      return { text: e.textContent.trim(), shown: e.checkVisibility(), order: a.bottom <= b.top + 1 && b.bottom <= d.top + 1 };
+    });
+    ok(r && r.shown && r.text === 'Tap a time to compare.' && r.order, 'hint: ' + JSON.stringify(r));
+  } },
   { name: 'Planning aid line still shows', run: async function (page) {
     var t = await page.$eval('.nfn', function (e) { return e.checkVisibility() ? e.textContent.trim() : ''; });
     ok(t === 'Planning aid, not for navigation. The captain decides.', t);
@@ -773,6 +791,21 @@ var PLAN_CHECKS = [
   } }
 ];
 var PLAN_SCENARIOS = [
+  { name: 'Plan: no tide highs or lows for the day leaves no "Palm Beach:" label hanging', size: 'phone', opts: { noTides: true }, run: async function (h) {
+    var r = await h.page.evaluate(function () {
+      return Array.prototype.filter.call(document.querySelectorAll('.tideline'), function (e) { return e.checkVisibility(); }).map(function (e) { return e.textContent.trim(); });
+    });
+    ok(r.every(function (t) { return !/:\s*$/.test(t) && t !== ''; }), 'tide lines: ' + JSON.stringify(r));
+    ok(!r.some(function (t) { return /^Palm Beach/.test(t); }), 'Palm Beach line shows with nothing to say: ' + JSON.stringify(r));
+    var row = await h.page.evaluate(function () { return Array.prototype.some.call(document.querySelectorAll('#tff div'), function (d) { return /Palm Beach tides/.test(d.textContent); }); });
+    ok(!row, 'the Fuel table still has an empty "Palm Beach tides" cell');
+  } },
+  { name: 'Plan: on the plain link (no Get ready row) the first visible More detail row has no top border, later rows do', size: 'phone', opts: { hash: '' }, run: async function (h) {
+    var r = await h.page.$$eval('#moreDetail details.mdrow', function (l) {
+      return l.filter(function (d) { return d.checkVisibility(); }).map(function (d) { return parseFloat(getComputedStyle(d).borderTopWidth); });
+    });
+    ok(r.length >= 2 && r[0] === 0 && r.slice(1).every(function (w) { return w > 0; }), 'top borders: ' + r.join(','));
+  } },
   { name: 'Plan: today at 2:10 PM offers afternoon times up to an hour before sunset, all tagged "arrives after dark", none starred', size: 'phone', opts: { clockEt: 14 + 10 / 60 }, shot: 'plan-afternoon', run: async function (h) {
     await h.page.click('#days button:nth-child(1)');
     await h.page.waitForTimeout(300);
@@ -780,6 +813,8 @@ var PLAN_SCENARIOS = [
     ok(d.cards.length === 3 && d.more && d.more.text === 'Show all 5 times', d.cards.length + ' cards, button ' + JSON.stringify(d.more));
     await h.page.click('#depsAll');
     d = await depList(h.page);
+    var dts = await h.page.$$eval('#deps .darktag', function (l) { return l.map(function (e) { return parseFloat(getComputedStyle(e).fontSize); }); });
+    ok(dts.length && dts.every(function (n) { return n >= 14; }), 'after-dark tag sizes: ' + dts.join(','));
     var hrs = d.cards.map(function (c) { return clockHours(c.time); });
     ok(hrs.join(',') === '14.5,15,15.5,16,16.5', 'times: ' + d.cards.map(function (c) { return c.time; }).join(', '));
     ok(d.cards.every(function (c) { return c.dark && !c.best; }), 'a card is not tagged or is starred');

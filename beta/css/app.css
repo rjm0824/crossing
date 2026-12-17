@@ -23,7 +23,7 @@ main{max-width:900px;margin:0 auto;padding:0 12px}
 .dep.go{border-color:var(--go)}.dep.maybe{border-color:var(--maybe)}.dep.no{border-color:var(--no);opacity:.75}
 .dep.sel{outline:3px solid var(--accent);outline-offset:1px}
 .dep .star{display:block;font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.3px}
-.dep .darktag{display:block;font-size:11px;color:var(--maybe);line-height:1.25;margin-top:2px}
+.dep .darktag{display:block;font-size:14px;color:#ffd27a;line-height:1.25;margin-top:2px}
 .call .why .afterdark{display:block;margin-top:4px;color:var(--maybe);font-weight:700}
 .showall[hidden]{display:none}
 .showall{display:block;width:100%;min-height:44px;margin-top:10px;background:#0e2333;color:var(--accent);border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
@@ -292,8 +292,9 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 .planpg #depCard:has(#deps:empty),.planpg #depCard:has(#deps[style*="none"]),.planpg #bestCard:has(#bestDays:empty),
 .planpg #legsCard:has(#legs:empty),.planpg #tideCard:not(:has(svg.tide:not(:empty))){display:none}
 /* More detail: four rows, a title and a one-line summary each, opening in place. */
-.planpg .mdrow{border-top:1px solid var(--line)}
-.planpg .mdrow:first-of-type{border-top:0}
+.planpg .mdrow{border-top:0}
+/* Only a row that follows another visible row gets the divider (the Get ready row is hidden on the plain link). */
+.planpg .mdrow:not([style*="none"])~.mdrow:not([style*="none"]){border-top:1px solid var(--line)}
 .planpg .mdrow>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:8px 2px;cursor:pointer;list-style:none}
 .planpg .mdrow>summary::-webkit-details-marker{display:none}
 .planpg .mdrow>summary b{display:block;font-size:16px;color:var(--ink)}
@@ -304,6 +305,7 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 .planpg .mdsub{margin:0 0 8px;color:var(--soft);font-size:13px}
 .planpg .startrow{margin:14px 0 10px}
 .planpg #liveBtn{display:block;text-align:center;min-height:52px;padding:14px 16px;font-size:17px;border-radius:14px}
-.planpg #trackNote{margin-top:8px}
+.planpg #trackNote,.planpg #stopNote{margin-top:8px}
+.planpg #depHint{margin:-4px 0 6px}
 /* While typing (frame.js adds body.kbd) the bottom bars step aside so they never cover the fields above the keyboard. */
 body.kbd .tabbar,body.kbd .thumbbar{display:none!important}

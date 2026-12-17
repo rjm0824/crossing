@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1d2c"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Crossing</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=ux3">
+<link rel="stylesheet" href="css/app.css?v=ux3b">
 <link rel="stylesheet" href="css/frame.css?v=kb1">
 </head>
 <body class="planpg" data-tab="plan">
@@ -48,6 +48,7 @@
 
 <section class="card" id="depCard">
   <h2>Departure times</h2>
+  <p class="note" id="depHint">Tap a time to compare.</p>
   <div class="deps" id="deps"></div>
   <button type="button" class="showall" id="depsAll" aria-controls="deps" aria-expanded="false" hidden></button>
 </section>
@@ -134,7 +135,8 @@
 
 <div class="startrow" id="startCard">
   <a class="btn primary" id="liveBtn" href="live.html">Ready? Start the trip on Live</a>
-  <p class="note" id="trackNote" hidden>Start the trip on the phone or iPad at the helm, then send the tracking link. Family follow the boat on their own page for the whole trip. Sharing stops when you arrive.</p>
+  <p class="note" id="stopNote">Sharing stops when you arrive.</p>
+  <p class="note" id="trackNote" hidden></p>
 </div>
 
 </main>
@@ -149,8 +151,8 @@
 <script src="js/active-route.js?v=20261127b"></script>
 <script src="js/forecast.js?v=20261126r17"></script>
 <script src="js/warnings.js?v=ux3"></script>
-<script src="js/trip-math.js?v=ux3"></script>
-<script src="js/plan.js?v=ux3"></script>
+<script src="js/trip-math.js?v=ux3b"></script>
+<script src="js/plan.js?v=ux3b"></script>
 <script src="js/tides.js?v=20261120"></script>
 <script src="js/tripmap.js?v=p62"></script>
 <script src="js/map.js?v=p62"></script>

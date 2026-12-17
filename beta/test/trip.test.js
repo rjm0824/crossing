@@ -770,6 +770,18 @@
     eq(TM.bestDep(dark, true).dep, 16.5 * 3600e3, 'allowDark picks the one to show');
     eq(TM.bestDep([dopt(6, -1, 0), dopt(7, 0, 3, false, true)]), null, 'no data and the captain\'s extra time never Best');
   });
+  check('firstBest: the onboarding verdict uses the Plan rule and never names an after-dark time', function () {
+    var rows = function (arrH) { return [{ t: new Date(arrH * 3600e3) }]; };
+    var SUN = 17.5 * 3600e3;
+    // 6:00 and 11:00 go times arrive 6 h later; a 12:00 time arrives after the 17:30 sunset.
+    var scores = { 6: [0, 2.5, 6], 10: [0, 2.0, 16], 12: [0, 0.5, 18.5] };
+    var score = function (h) { var s = scores[h] || [1, 3, h + 6]; return { dep: h * 3600e3, level: s[0], worstWave: s[1], rows: rows(s[2]) }; };
+    var b = TM.firstBest([6, 10, 12], score, SUN);
+    eq(b.dep, 10 * 3600e3, 'the calmer 12:00 arrives after dark, so 10:00 wins over 6:00 on seas');
+    eq(TM.firstBest([12], score, SUN), null, 'every time after dark: no best named');
+    eq(TM.firstBest([6], function () { return { dep: 0, level: -1, worstWave: 0, rows: rows(1) }; }, SUN), null, 'no data: none');
+    eq(TM.firstBest([10], score, null).dep, 10 * 3600e3, 'no sunset known: not dark');
+  });
   check('shortDeps: the 3 best in clock order, plus the saved time when not among them', function () {
     var o = MORNING.map(function (h, i) { return dopt(h, i < 6 ? 1 : 0, 1 + (i % 4) * 0.3); });
     // go times: 8.5 (1.6) 9 (1.9) 9.5 (1.0) 10 (1.3) 10.5 (1.6) 11 (1.9)

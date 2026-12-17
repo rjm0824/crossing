@@ -653,11 +653,12 @@
     var label = h('span', { class: 'vlabel', text: 'Tomorrow \u00b7 ' + RT.orig + ' \u2192 ' + RT.dest });
     show([label, h('p', { class: 'ob-help', text: 'Checking tomorrow\u2019s forecast\u2026' })]);
     loadForecast().then(function () {
-      var best = null;
-      for (var hr = 5.5; hr <= 11; hr += 0.5) {
-        var o = scoreRun(etTime(day, hr));
-        if (o.level >= 0 && (!best || o.level < best.level || (o.level === best.level && o.worstWave < best.worstWave))) best = o;
-      }
+      // Plan's own rule: same departure hours, after-dark marking and Best pick.
+      var lastPt = FC.route[FC.route.length - 1], dd = (lastPt && lastPt.w && lastPt.w.daily) || FC.daily, k = dd && dd.time ? dd.time.indexOf(day) : -1;
+      var sunMs = k >= 0 && dd.sunset && dd.sunset[k] ? etMs(dd.sunset[k]) : null;
+      var anyData = false;
+      var best = TripMath.firstBest(TripMath.depHours(false, 0, null), function (hr) { var o = scoreRun(etTime(day, hr)); if (o.level >= 0) anyData = true; return o; }, sunMs);
+      if (!best && anyData) { show([label, h('p', { class: 'ob-help', text: 'Every departure tomorrow would arrive after dark. Open your plan to compare the days.' })]); return; }
       if (!best) { show([label, h('p', { class: 'ob-help', text: 'The forecast doesn\u2019t reach tomorrow yet. Open your plan to see the days it covers.' })]); return; }
       var arr = best.rows[best.rows.length - 1].t;
       show([label,

@@ -223,20 +223,20 @@ async function renderTFF(o){
     tideNote='Palm Beach tides: NOAA Lake Worth Pier (8722670). ';
     const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'}):(dep&&{ms:dep,color:'#2fbf71',label:'leave'})],nowTxt(lv,true));}
   catch(e){tideTxt='Tide service didn\'t load';$('tidePB').innerHTML='';}
-  $('tidePBTxt').textContent=RT.abaco?'Palm Beach: '+tideTxt:'';
+  $('tidePBTxt').textContent=RT.abaco&&tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:'';
   const gpt=FC.route[RT.abaco?GTI:FC.route.length-1];
   const glv=modelLevel(gpt);
   if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,color:'#2fbf71',label:'leave'}):(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'})],nowTxt(glv,false)))$('tideGT').innerHTML='';
   const gt=tideAt(gpt,DAY);
   // F5: the highs and lows in words under each chart.
-  $('tideGTTxt').textContent=$('tideGT').childNodes.length?(RT.abaco?'Green Turtle':RT.dest)+' (model): '+gt:'';
+  $('tideGTTxt').textContent=$('tideGT').childNodes.length&&gt&&gt!=='–'?(RT.abaco?'Green Turtle':RT.dest)+' (model): '+gt:'';
   $('tff').innerHTML=`
     <div><span>Distance (${esc(RT.orig)} → ${esc(RT.dest)})</span><b>${Math.round(dist)} nm</b></div>
     <div><span>Run time at ${MY.cruiseKt} kt</span><b>${runTime(hrs)}</b></div>
     <div><span>Arrive ${esc(RT.dest)}</span><b>${arr?fmtT(arr):'–'}</b></div>
     <div style="grid-column:1/-1"><span>Fuel needed (${tank} gal tank${fu.estimate?', estimated burn':''})</span><b>${fuelLo}–${fuelHi} gal of ${tank} · ${tank-fuelHi<0?'more than your tank':'reserve left '+(tank-fuelHi)+'–'+(tank-fuelLo)+' gal'}</b><span style="margin-top:2px">${seaPct?'Includes +'+seaPct+'% for the forecast seas (worst '+o.worstWave.toFixed(1)+' ft)':o&&o.level>=0?'No allowance added: forecast seas under 2 ft':'Before any allowance for the seas'}</span></div>
     <div><span>Sunrise / first light</span><b>${sunrise?fmtT(sunrise)+' / ~'+fmtT(new Date(sunrise.getTime()-25*60e3)):'–'}</b></div>
-    ${RT.abaco?`<div><span>Palm Beach tides</span><b style="font-size:14px">${tideTxt}</b></div>`:''}
+    ${RT.abaco&&tideTxt?`<div><span>Palm Beach tides</span><b style="font-size:14px">${tideTxt}</b></div>`:''}
     <div style="grid-column:1/-1"><span>${RT.abaco?'Green Turtle':esc(RT.dest)} tide (model, rough)</span><b style="font-size:14px">${gt}</b></div>`;
   $('tideNote').textContent=RT.abaco?tideNote+'Green Turtle tide is from an ocean model, fine for timing but not for depth. Check your tide tables for skinny water.'
     :RT.dest+' tide is from an ocean model, fine for timing but not for depth. Check your tide tables, especially at the inlets and in skinny water.';
