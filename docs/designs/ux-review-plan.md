@@ -27,7 +27,7 @@
 
 ## Review Focus
 
-1. **A page that already ran a trip.** Opening Live with an ended trip in `cx:beta:trip` must show the Start screen with the new layout and no leftover underway buttons; the trip screen must not reappear. (Batch 2, Task 2.1 check.)
+1. **A page that already ran a trip.** Opening Live with an ended trip in `cx:beta:trip` shows the **Trip ended** screen (`#ended`: Resume sharing, Start a new trip, Delete) in the new look, with no thumb bar or Trip tools; "Start a new trip" then shows the new Start screen. (Batch 2, Task 2.1 check.)
 2. **First trip on a new phone.** With no saved invite code or captain name, Start must still ask for them before Start works, or the trip cannot begin. (Batch 2, Task 2.1 check.)
 3. **The thumb bar must not cover content.** At 390 x 844 the last item of the trip screen (the Planning aid line) must scroll fully above the thumb bar and the tab bar. (Batch 2, Task 2.2 check.)
 4. **A self-updating page during an overdue notice or an underway trip.** The reload must never happen while `#odAlert` is showing, and never on the Live screen while a trip is underway. (Batch 4, Task 4.3 test.)
@@ -40,6 +40,8 @@
 Branch `claude/ux-batch-1-words` from `main`. Small, low risk.
 
 ### Task 1.1: New sharing words and "tracking link" everywhere
+
+**Review additions (Dec 17, binding):** also `beta/js/family.js:180` ("once it is in open water" / "away from the dock" becomes "The boat's position will appear here shortly.") and `beta/family-tab.html:22` ("Go to Start trip" links to `live.html`, label "Go to Live"); add both files to the word check. Direction words: "Trip over" / "Trip home" become **"Crossing over" / "Crossing home"** everywhere they are shown (`boot.js:130,131,148`, Live, My Trips) (RJ, F).
 
 **Files:**
 - Modify: `beta/family-tab.html` (heading "Family link" line 29, note line 37, "What followers see" line 43)
@@ -130,6 +132,8 @@ Branch `claude/ux-batch-2-live` from `main`. Layout: Superdesign Start **A** and
 
 ### Task 2.1: Start screen: type, where to, Start, "Adjust this trip" (F2)
 
+**Review additions (Dec 17, binding):** (a) Just tracking needs a home port (`live.js:380`): when none is saved, Home port shows above Start like name and invite. (b) One line under Start says what it does: "Starts sharing your position. Send the tracking link once you're under way." (c) Summary wording: "Overdue at 6:01 AM · leaving now · no home port · Hide my home off"; the summary is not part of the button's accessible name; the closed panel is `hidden`; the open panel ends with a Done button. (d) The hand-over notes (`#handedNote`, `#contIn`) may show above Start: they only appear right after a hand-over. (e) The **Trip ended** screen (`#ended`) gets the new look: what happened, Resume sharing (when offered), Start a new trip, Delete. (f) Light and dark both say "Hide my home", never "Privacy".
+
 **Files:**
 - Modify: `beta/live.html:40-135` (the `#ready` section), `beta/js/live.js` (`renderReady`, `showReady`, new `adjustSummary`), `beta/css/app.css`
 - Test: `beta/test/trip.test.js`
@@ -152,6 +156,8 @@ Branch `claude/ux-batch-2-live` from `main`. Layout: Superdesign Start **A** and
 
 ### Task 2.2: During a trip: thumb bar and Trip tools sheet (F3)
 
+**Review additions (Dec 17, binding):** (a) Stop sharing's dialog offers **"I've arrived"** first, then "Stop sharing", then "Keep sharing" (RJ, B), so ending at the dock tells the family "has arrived". (b) Above the map, one status line holds: sharing on, the overdue time (`#odLine`), "stops by itself at …" (`#stopsAt`) and the last action's result (sent / copied / added an hour); `#doorLive` and the GPS line go inside Trip tools. (c) Map height flexes so the numbers and Trip tools fit above the bars at 390 x 664 (Safari with toolbars) without scrolling; numbers in one compact 2 x 2 card. (d) When an overdue notice appears, an open sheet closes. (e) iPad (820 x 1180): thumb bar max 560 px wide, centred; sheet max 560 px. (f) Bar heights are measured in the check, not hard-coded; checks also at 320 x 568, landscape 844 x 390, and 200 % text. (g) "Copy tracking link" fits on one line at 390 px; a copy confirms in the status line.
+
 **Files:**
 - Modify: `beta/live.html:139-200` (`#live` section; new `#thumbBar`, `#toolsBtn`, `#toolsSheet` dialog), `beta/js/live.js` (button wiring moves; same handlers), `beta/css/app.css`
 - Test: Playwright script `beta/test/screens.js` (new, local only; run by `/pr-check` step 2)
@@ -160,11 +166,13 @@ Branch `claude/ux-batch-2-live` from `main`. Layout: Superdesign Start **A** and
 
 - [ ] **Step 1: Write `beta/test/screens.js`** (Playwright; serves the repo, routes Leaflet to a local copy, seeds an underway practice trip) with assertions: exactly two buttons in `#thumbBar` ("Stop sharing", "Copy tracking link"), equal width (±2 px); `#toolsBtn` text "Trip tools" and no list of its contents; the sheet holds, in order: Send "All good" to family, I've arrived, I'm fine, add 1 hour, Change destination, Send tracking link (text or email), Continue on another device; the Planning aid line can scroll fully above the bars.
 - [ ] **Step 2: Run** `node beta/test/screens.js`, expect FAIL.
-- [ ] **Step 3: Implement.** Order: lock line (Task 2.3), map, numbers, send status, **Trip tools ⌄**, the log card, Planning aid line. `#thumbBar` is fixed above the tab bar: Stop sharing (outlined red, opens the existing stop dialog) and Copy tracking link (solid). The sheet is a bottom dialog with a handle and Close; "All good" first and green. Overdue: the red `#odAlert` with its own "I'm fine, add 1 hour" stays at the top as today. Page bottom padding = thumb bar + tab bar + safe area.
+- [ ] **Step 3: Implement.** Order: lock line (Task 2.3), map, numbers, send status, **Trip tools ⌄**, the log card, Planning aid line. `#thumbBar` is fixed above the tab bar: Stop sharing (outlined red, opens the existing stop dialog) and Copy tracking link (solid). The sheet is a native `<dialog>` opened with `showModal()`, titled "Trip tools", with a 44 px Close, Escape closes it, focus returns to `#toolsBtn`; rows in the decided order, all the same weight (RJ, Dec 17: "All good" is not pushed; the family assume all is well unless there is an issue). An action closes the sheet and its result shows in the page's one status line. Overdue: the red `#odAlert` with its own "I'm fine, add 1 hour" stays at the top as today. Page bottom padding = thumb bar + tab bar + safe area.
 - [ ] **Step 4: Run** screens.js, expect PASS at 390 x 844 and 820 x 1180.
 - [ ] **Step 5: Commit** `"beta: thumb bar and Trip tools sheet during a trip (F3)"`
 
 ### Task 2.3: Screen-lock warning in full once per device (F12)
+
+**Review additions (Dec 17, binding):** `lockNoteMode(seenAt, awakeHeld) -> 'full' | 'line' | 'warn'`: 'warn' (the full "⚠ The screen may lock" text) whenever the stay-awake request is not held, on every trip; the "paused N min" note still shows. Only the calm reminder shrinks to one line after the first time.
 
 **Files:** Modify `beta/live.html:140`, `beta/js/live.js` (`showAwake`), `beta/js/prefs.js`. Test: `trip.test.js`.
 
@@ -173,6 +181,8 @@ Branch `claude/ux-batch-2-live` from `main`. Layout: Superdesign Start **A** and
 - [ ] **Step 1: Failing check:** 'full' for no value, 'line' after one showing. **Step 2:** run, FAIL. **Step 3:** save `cx:beta:lockNoteSeen` the first time the full box shows; after that one line: "Keep this page open in front while sharing." **Step 4:** PASS. **Step 5:** commit `"beta: screen-lock note in full once (F12)"`.
 
 ### Task 2.4: Shorter hand-over box (F14)
+
+**Review additions (Dec 17, binding):** "Get a new code" and "Stop this device now" are full 44 px buttons with space between them, not small links side by side.
 
 **Files:** Modify `beta/live.html:176-191`, `beta/js/live.js` (`getCode`, `showQr`, `finishHandover` wiring). Test: `screens.js`.
 
@@ -190,6 +200,8 @@ Branch `claude/ux-batch-3-plan` from `main`. Layout: Plan **A, quiet lists**.
 
 ### Task 3.1: New Plan order with "How the call works" and "More detail" (F5)
 
+**Review additions (Dec 17, binding):** (a) The `#stale` / saved-forecast banner, "Forecast failed" and "No data for this day" stay on top of the call, never folded away; empty sections hide; `planSummaries` returns plain fallbacks ("Forecast not loaded"). (b) When the models differ by more than 1 ft, one line under the call says so (`#models` data). (c) The tide chart gets a text line ("High 4:00 AM · Low 10:00 AM · …"). (d) "How the call works", "Show all" and day chips are at least 44 px tall.
+
 **Files:**
 - Modify: `beta/index.html` (sections reordered; `#models`, `#depFrom`, `#depHow`, the brief paragraph's long text and the tide note move into a `<details id="howCall">` "How the call works"; Inside water, Fuel and arrival, Get ready and Check the sources become rows in `#moreDetail` that open their existing content), `beta/js/plan.js`, `beta/js/boot.js`, `beta/css/app.css`
 - Test: `screens.js` (Plan section)
@@ -201,6 +213,8 @@ Branch `claude/ux-batch-3-plan` from `main`. Layout: Plan **A, quiet lists**.
 - [ ] **Step 4:** PASS at both sizes, fresh and after a trip. **Step 5:** commit `"beta: shorter Plan page (F5)"`.
 
 ### Task 3.2: 3 best times and 3 first points with "Show all"; afternoon departures today (F5, F7)
+
+**Review additions (Dec 17, binding):** (a) The short list is the 3 best **plus** the captain's saved or "LEFT" time if it isn't among them, in clock order. (b) A departure whose arrival falls after sunset is tagged "arrives after dark", is never starred Best, and the call line says so (RJ, A); test: sunset 17.53, run 5.9 h, 16:30 departure is tagged and not best. (c) Departure cards become `<button aria-pressed>`.
 
 **Files:** Modify `beta/js/plan.js:16-42` (`render` calls `TripMath.depHours`), `beta/js/plan.js:142` (`renderLegs`), `beta/js/trip-math.js`. Test: `trip.test.js`.
 
@@ -222,6 +236,8 @@ Branch `claude/ux-batch-4-frame` from `main`.
 
 ### Task 4.1: Labelled map buttons, no + and − (F8, F13)
 
+**Review additions (Dec 17, binding):** (a) Three buttons: "Satellite" (reads "Chart" while satellite is on; accessible name "Show satellite" / "Show chart", no `aria-pressed`), "Find boat" (Live and family) and **"Whole route"** (zooms out to the full trip; every map) (RJ, D). (b) Real `<button>`s, at least 44 px. (c) One-finger page scroll is not trapped by the map on the Plan page.
+
 **Files:** Modify `beta/js/tripmap.js:46-82` (Live and family maps), `beta/js/map.js:4` (Plan map), `beta/css/app.css`. Test: `screens.js`.
 
 **Interfaces:** `TripMap` keeps its API; the satellite control becomes a text button.
@@ -237,6 +253,8 @@ Branch `claude/ux-batch-4-frame` from `main`.
 - [ ] **Step 2:** FAIL. **Step 3:** implement (`body` fixed height `100dvh`, content in a scroll area with `-webkit-overflow-scrolling: touch`; full-screen map unaffected). **Step 4:** PASS. **Step 5:** commit `"beta: page scrolls inside its own area so the bar never moves (F9)"`.
 
 ### Task 4.3: Open pages update themselves (F10)
+
+**Review additions (Dec 17, binding):** `mayReload` also waits while a dialog, sheet or expander is open, a control has focus, or the page was touched in the last 60 s; it reloads when the page is hidden or after 60 s idle, keeps scroll position, and only after the new version is saved for no signal. The family page never reloads while it shows a held (last known) position.
 
 **Files:**
 - Create: `beta/version.json` (`{"version": "<same as sw.js VERSION>"}`) and `beta/js/self-update.js`
@@ -260,6 +278,8 @@ Branch `claude/ux-batch-5-look` from `main`, after Batches 2 to 4 are merged (it
 
 ### Task 5.1: One set of colours that follows the phone's light or dark setting (F11, F16)
 
+**Review additions (Dec 17, binding):** (a) A Menu switch **Auto / Light / Dark** (Auto follows the phone), saved as `cx:beta:look` (RJ, E). (b) Greys from Plan D, not Start D (Start D's grey is 4.26:1); the trip-type switch's chosen side gets a solid fill. (c) The contrast check opens every expander, sheet and dialog and loads fixtures for Crossable, No-go, warnings, overdue and errors, and runs `axe-core` (npm, local only); tide SVG labels at least 14 px; 14 px floor in light too. (d) The QR code always sits on white. (e) Approve dark pictures of the trip screen, sheet and family page with RJ before building.
+
 **Files:** Modify `beta/css/app.css` (one `:root` light palette and one `@media (prefers-color-scheme: dark)` palette, used by every page), `beta/css/frame.css`, `beta/css/onboard.css`, `beta/css/log.css`, the inline styles in `beta/index.html`, `beta/js/livemenu.js:32` (injected styles). Test: `screens.js` + a contrast check.
 
 **Interfaces:** CSS custom properties `--bg --panel --ink --soft --line --accent --go --maybe --no` on `:root`, the same names in both palettes. Light values from Plan A and Start A; dark values from Plan D and Start D, in the app's teal (not Superdesign's blue).
@@ -274,6 +294,9 @@ Branch `claude/ux-batch-5-look` from `main`, after Batches 2 to 4 are merged (it
 ---
 
 ## RJ's answers (Dec 17)
+
+Reviewers' choices (Dec 17): A agreed (after-dark tag), B agreed ("I've arrived" in the Stop box), C: keep F3 as decided, "All good" not pushed, D agreed ("Whole route"), E agreed (Auto / Light / Dark), F agreed ("Crossing over" / "Crossing home"). Reviewer reports: design critique, accessibility, persona walkthrough, UI finish gate (summaries in the session record).
+
 
 1. ~~F10 during a trip~~ **Decided (RJ, Dec 17): yes**, the Live screen waits until the trip ends ("A new version is ready. It loads after this trip."); every other page updates by itself.
 2. ~~First trip on a new phone~~ **Decided (RJ, Dec 17): yes**, name and invite code show above Start only when missing.
