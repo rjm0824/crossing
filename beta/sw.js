@@ -21,7 +21,7 @@ var FILES = [
   './', 'index.html', 'live.html', 'mytrips.html', 'menu.html', 'boat.html', 'safety.html', 'customs.html',
   'settings.html', 'log.html', 'setup.html', 'float-plan.html', 'share.html', 'family-tab.html',
   'css/app.css', 'css/frame.css', 'css/log.css', 'css/onboard.css',
-  'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/floatplan.js',
+  'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/first-open.js', 'js/floatplan.js',
   'js/forecast.js', 'js/frame.js', 'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/map.js',
   'js/mysetup.js', 'js/mytrips-page.js', 'js/mytrips.js', 'js/offline.js', 'js/onboard.js', 'js/photo.js',
   'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/routes.js', 'js/safety.js', 'js/settings.js', 'js/setup.js',

@@ -8,6 +8,7 @@
   var QR = inNode ? require('../js/queue.js') : window.QueueRules;
   var CF = inNode ? require('../js/calendar.js') : window.CalendarFile;
   var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
+  var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
 
   var checks = [];
   function check(name, fn) { checks.push({ name: name, fn: fn }); }
@@ -634,6 +635,35 @@
       });
     });
     ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').indexOf('your chartplotter (Garmin, Simrad, Raymarine)') >= 0, 'generic note in index.html');
+  });
+
+  // ---- Setup first on any captain page with no saved setup (F4) ----
+  function fstore(o) { return { get: function (k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; } }; }
+  function fo(over, keys) {
+    var a = { path: '/beta/index.html', hash: '', search: '', store: fstore(keys || {}), framed: false };
+    for (var k in over) a[k] = over[k];
+    return FO.needsSetup(a);
+  }
+  check('first open: plain Plan link, #captain and Live with no setup offer Setup', function () {
+    eq(fo({}), true, 'index.html plain');
+    eq(fo({ path: '/beta/' }), true, 'folder path');
+    eq(fo({ hash: '#captain' }), true, '#captain');
+    eq(fo({ path: '/beta/live.html' }), true, 'live.html');
+  });
+  check('first open: not when setup, boat, offered-before or a trip is saved', function () {
+    eq(fo({}, { 'cx:beta:setup': '{}' }), false, 'setup');
+    eq(fo({}, { 'cx:beta:boat': 'x' }), false, 'boat');
+    eq(fo({}, { 'cx:beta:setupOffered': '1' }), false, 'offered');
+    eq(fo({ path: '/beta/live.html' }, { 'cx:beta:trip': '{}' }), false, 'live trip');
+  });
+  check('first open: not for saved trips, frames, hand-over, pick-up, practice or the family page', function () {
+    eq(fo({ search: '?t=abc' }), false, 'saved trip');
+    eq(fo({ framed: true }), false, 'frame');
+    eq(fo({ path: '/beta/live.html', hash: '#cont=x' }), false, 'hand-over');
+    eq(fo({ path: '/beta/live.html', hash: '#pick=123456' }), false, 'pick-up');
+    eq(fo({ path: '/beta/live.html', search: '?practice=1' }), false, 'practice');
+    eq(fo({ path: '/beta/family.html' }), false, 'family');
+    eq(fo({ path: '/beta/setup.html' }), false, 'other page');
   });
 
   // ---- Run ----
