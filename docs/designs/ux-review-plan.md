@@ -246,7 +246,7 @@ Branch `claude/ux-batch-4-frame` from `main`.
 **Interfaces:** Produces `SelfUpdate.mayReload({ newer, overdueShowing, underway, typing, hidden }) -> boolean`: true only when a newer version is out and no overdue notice is showing, no trip is underway on this page, nobody is typing in a field. Checks `version.json` (no-store) every 5 minutes and when the page comes back to the front; reloads at the next quiet moment.
 
 - [ ] **Step 1: Failing checks:** false with `overdueShowing`; false with `underway`; false while typing; true when newer and quiet.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. Underway Live screen: shows one line "A new version is ready. It loads after this trip." (see Open questions 1). **Step 4:** PASS. **Step 5:** commit `"beta: open pages pick up new versions by themselves (F10)"`.
+- [ ] **Step 2:** FAIL. **Step 3:** implement. Underway Live screen: shows one line "A new version is ready. It loads after this trip." (RJ, Dec 17). **Step 4:** PASS. **Step 5:** commit `"beta: open pages pick up new versions by themselves (F10)"`.
 
 ### Task 4.4: Batch 4 pull request
 
@@ -273,9 +273,9 @@ Branch `claude/ux-batch-5-look` from `main`, after Batches 2 to 4 are merged (it
 
 ---
 
-## Open questions for RJ (answer before building the batch they affect)
+## RJ's answers (Dec 17)
 
-1. **Batch 4, F10 during a trip.** Reloading the Live screen mid-trip restarts GPS and screen-awake. Proposal: during a trip the page shows "A new version is ready. It loads after this trip." and updates when the trip ends. Every other page reloads by itself as decided.
+1. ~~F10 during a trip~~ **Decided (RJ, Dec 17): yes**, the Live screen waits until the trip ends ("A new version is ready. It loads after this trip."); every other page updates by itself.
 2. ~~First trip on a new phone~~ **Decided (RJ, Dec 17): yes**, name and invite code show above Start only when missing.
 3. ~~How late today~~ **Decided (RJ, Dec 17): until an hour before dark** (sunset minus one hour).
 4. ~~Branches~~ **Decided (RJ, Dec 17): yes**, five branches `claude/ux-batch-1-words` … `claude/ux-batch-5-look`.
