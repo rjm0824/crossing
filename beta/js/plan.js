@@ -214,19 +214,19 @@ async function renderTFF(o){
   const di=FC.daily.time.indexOf(DAY);
   const sunrise=di>=0?new Date(etMs(FC.daily.sunrise[di])):null;
   let tideTxt='–',tideNote='';
-  const dep=o?o.dep.getTime():null,arrMs=arr?arr.getTime():null,nowMs=Date.now(),isToday=etDate(new Date())===DAY,nowMark=isToday?{ms:nowMs,color:'#e8f1f7',dash:true}:null;
+  const dep=o?o.dep.getTime():null,arrMs=arr?arr.getTime():null,nowMs=Date.now(),isToday=etDate(new Date())===DAY,nowMark=isToday?{ms:nowMs,cls:'now',dash:true}:null;
   const nowTxt=(level,ft)=>{if(!isToday)return '';const a=level(nowMs),b=level(nowMs+10*60e3);if(a==null)return '';return 'now '+fmtT(new Date(nowMs))+(ft?' · '+a.toFixed(1)+' ft':'')+(b==null?'':b>a?' · rising':' · falling');};
   // Palm Beach (NOAA Lake Worth Pier): the Abaco route only. Other routes show the destination's model tide.
   if(!RT.abaco){$('tidePB').innerHTML='';$('tidePB').style.display='none';}
   else try{const ev=await noaaTides(DAY);const d0=etTime(DAY,0).getTime(),d1=etTime(DAY,24).getTime();
     tideTxt=ev.filter(e=>e.ms>=d0&&e.ms<d1).map(x=>`${x.type==='H'?'High':'Low'} ${fmtT(new Date(x.ms))}`).join(' · ');
     tideNote='Palm Beach tides: NOAA Lake Worth Pier (8722670). ';
-    const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'}):(dep&&{ms:dep,color:'#2fbf71',label:'leave'})],nowTxt(lv,true));}
+    const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'}):(dep&&{ms:dep,cls:'lv',label:'leave'})],nowTxt(lv,true));}
   catch(e){tideTxt='Tide service didn\'t load';$('tidePB').innerHTML='';}
   $('tidePBTxt').textContent=RT.abaco&&tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:'';
   const gpt=FC.route[RT.abaco?GTI:FC.route.length-1];
   const glv=modelLevel(gpt);
-  if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,color:'#2fbf71',label:'leave'}):(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'})],nowTxt(glv,false)))$('tideGT').innerHTML='';
+  if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,cls:'lv',label:'leave'}):(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'})],nowTxt(glv,false)))$('tideGT').innerHTML='';
   const gt=tideAt(gpt,DAY);
   // F5: the highs and lows in words under each chart.
   $('tideGTTxt').textContent=$('tideGT').childNodes.length&&gt&&gt!=='–'?(RT.abaco?'Green Turtle':RT.dest)+' (model): '+gt:'';

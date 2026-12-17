@@ -145,9 +145,9 @@
       '<path d="M56 120 C120 70 200 140 288 92" fill="none" stroke="#5CC8FF" stroke-width="3" stroke-dasharray="7 7" stroke-linecap="round"/>' +
       '<circle cx="56" cy="120" r="6" fill="#A9C3D3"/><circle cx="288" cy="92" r="6" fill="#A9C3D3"/>' +
       '<circle cx="168" cy="104" r="11" fill="#2FBF71" opacity=".25"/><circle cx="168" cy="104" r="6" fill="#2FBF71"/>' +
-      '<rect x="196" y="132" width="128" height="52" rx="10" fill="#FFFFFF"/>' +
-      '<text x="208" y="153" font-size="12" font-weight="700" fill="#0E2233" font-family="system-ui,sans-serif">On the way</text>' +
-      '<text x="208" y="171" font-size="11" fill="#4A5E6D" font-family="system-ui,sans-serif">Arriving about 12:40</text>' +
+      '<rect x="150" y="126" width="180" height="64" rx="10" fill="#FFFFFF"/>' +
+      '<text x="162" y="151" font-size="16" font-weight="700" fill="#0E2233" font-family="system-ui,sans-serif">On the way</text>' +
+      '<text x="162" y="176" font-size="15" fill="#4A5E6D" font-family="system-ui,sans-serif">Arriving about 12:40</text>' +
       '</svg>';
     return wrap;
   }

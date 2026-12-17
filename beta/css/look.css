@@ -1,0 +1,38 @@
+/* One look for the whole app (F11, F16, Dec 17): light by default, dark when the
+   phone is set to dark, unless Menu > Light or dark says otherwise.
+   js/look.js puts data-look="light" or "dark" on <html> before the page draws
+   (saved as cx:beta:look); "auto" leaves it off and the phone decides.
+   The family tracking page saves nothing, so it always follows the phone.
+   Every colour on every page comes from these names; the two lists have the same names.
+   Light: Plan A (quiet lists). Dark: Plan D, in the app's own teal.
+   Undo: delete this file and its <link> lines; the pages fall back to their old colours in app.css. */
+:root{color-scheme:light;
+  --bg:#F4F7F8;--panel:#FFFFFF;--ink:#0E2433;--soft:#4A5D6B;--line:#DCE4E9;--edge:#B9C8D3;--field:#FFFFFF;
+  --accent:#0F6E8C;--onaccent:#FFFFFF;--sel:#0E2433;--onsel:#FFFFFF;--tint:#E6F1F6;
+  --go:#1E7A46;--gofill:#1E7A46;--ongo:#FFFFFF;--gobg:#E3F3E9;--goline:#9FD8B4;
+  --maybe:#8A4B00;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#8A4B00;--warnbg:#FCEFD9;--warnline:#E0B97A;
+  --no:#B42318;--nofill:#B42318;--onno:#FFFFFF;--bad:#B42318;--badbg:#FBE4E1;--badline:#F3B8B1;--badink:#7A1A12;
+  --nafill:#5B6B78;--onna:#FFFFFF;
+  --scrim:rgba(14,36,51,.45);--shadow:rgba(14,36,51,.18);
+  --bar:#0E2433;--barink:#C3D1DB;--baron:#FFFFFF;--barmark:#5CC3E6;--barline:#0E2433;--barpress:#1A3A52;
+  --mapbg:#DCEAF2;--mapline:#BFD4E1;--mapbtn:#FFFFFF;--onmapbtn:#0E2433;--tagbg:#EDE7F6;--tagink:#4B2A86}
+@media (prefers-color-scheme:dark){:root:not([data-look=light]){color-scheme:dark;
+  --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--field:#0E2131;
+  --accent:#5CC3E6;--onaccent:#04121C;--sel:#5CC3E6;--onsel:#04121C;--tint:#16354D;
+  --go:#3FBF73;--gofill:#3FBF73;--ongo:#06131C;--gobg:#123B2A;--goline:#2F7A50;
+  --maybe:#F2B33D;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#F2B33D;--warnbg:#3A2A08;--warnline:#8A6A20;
+  --no:#FF8A80;--nofill:#FF6B6B;--onno:#06131C;--bad:#FF8A80;--badbg:#3B1518;--badline:#7A2A2A;--badink:#FFC9C2;
+  --nafill:#38556B;--onna:#EAF1F5;
+  --scrim:rgba(0,0,0,.6);--shadow:rgba(0,0,0,.5);
+  --bar:#08141E;--barink:#B5C6D2;--baron:#5CC3E6;--barmark:#5CC3E6;--barline:#24425A;--barpress:#16354D;
+  --mapbg:#16324A;--mapline:#24425A;--mapbtn:#12283A;--onmapbtn:#EAF1F5;--tagbg:#2E1F52;--tagink:#D9CCF5}}
+:root[data-look=dark]{color-scheme:dark;
+  --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--field:#0E2131;
+  --accent:#5CC3E6;--onaccent:#04121C;--sel:#5CC3E6;--onsel:#04121C;--tint:#16354D;
+  --go:#3FBF73;--gofill:#3FBF73;--ongo:#06131C;--gobg:#123B2A;--goline:#2F7A50;
+  --maybe:#F2B33D;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#F2B33D;--warnbg:#3A2A08;--warnline:#8A6A20;
+  --no:#FF8A80;--nofill:#FF6B6B;--onno:#06131C;--bad:#FF8A80;--badbg:#3B1518;--badline:#7A2A2A;--badink:#FFC9C2;
+  --nafill:#38556B;--onna:#EAF1F5;
+  --scrim:rgba(0,0,0,.6);--shadow:rgba(0,0,0,.5);
+  --bar:#08141E;--barink:#B5C6D2;--baron:#5CC3E6;--barmark:#5CC3E6;--barline:#24425A;--barpress:#16354D;
+  --mapbg:#16324A;--mapline:#24425A;--mapbtn:#12283A;--onmapbtn:#EAF1F5;--tagbg:#2E1F52;--tagink:#D9CCF5}

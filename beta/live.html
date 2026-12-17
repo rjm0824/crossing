@@ -7,9 +7,11 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Crossing">
-<meta name="theme-color" content="#F3F6F8">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark">
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
+<link rel="stylesheet" href="css/look.css">
+<script src="js/look.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="css/app.css?v=ux4b">
 <style>
@@ -20,12 +22,12 @@
 .tp .addr .bigbtn{width:auto;flex:none;padding:0 16px;margin:0}
 .tp .destSheet{max-height:calc(100vh - 40px);overflow:auto}
 .tp .destPlaces{display:flex;flex-direction:column;gap:8px}
-.tp .destPlaces button{min-height:48px;text-align:left;padding:0 14px;border-radius:12px;border:1px solid #B9C8D3;background:var(--panel);font-size:16px;color:var(--ink)}
-.tp .destPlaces button[aria-pressed="true"]{background:#0E3B5A;color:#fff;border-color:#0E3B5A}
-.tp #destMap{height:260px;border-radius:12px;border:1px solid #BFD4E1;background:#DCEAF2}
-.tp .seg{display:flex;border:1px solid #B9C8D3;border-radius:12px;overflow:hidden}
+.tp .destPlaces button{min-height:48px;text-align:left;padding:0 14px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);font-size:16px;color:var(--ink)}
+.tp .destPlaces button[aria-pressed="true"]{background:var(--sel);color:var(--onsel);border-color:var(--sel)}
+.tp #destMap{height:260px;border-radius:12px;border:1px solid var(--mapline);background:var(--mapbg)}
+.tp .seg{display:flex;border:1px solid var(--edge);border-radius:12px;overflow:hidden}
 .tp .seg button{flex:1;min-height:48px;border:0;background:var(--panel);font-size:16px;font-weight:600;color:var(--ink)}
-.tp .seg button[aria-checked="true"]{background:#0E3B5A;color:#fff}
+.tp .seg button[aria-checked="true"]{background:var(--sel);color:var(--onsel);font-weight:700}
 </style>
 </head>
 <body class="tp" data-tab="live">
