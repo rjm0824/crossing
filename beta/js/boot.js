@@ -66,14 +66,14 @@ window.addEventListener('hashchange',()=>location.reload());
     it('fuel','Fuel and reserve check','Top up at Green Turtle if the reserve looks thin. '+fuelHint),
     it('whale','Whale Cay passage check','See Inside water; go inside or wait in a big northeast swell.'),
     it('papers','Registration, insurance, permit aboard',papers),
-    it('start','Start trip & send the tracking link','Button below (on the phone or iPad at the helm), then Send tracking link.'),
+    it('start','Start trip & send the tracking link','Button below (on the phone or iPad at the helm), then Copy tracking link (or Trip tools › Send tracking link).'),
     it('roam','Report arrival in CBP ROAM','Right after you reach Palm Beach; DTOPS decal number ready.'),
     it('ends','Trip ends by itself near home','Check the Live page says your followers can see the trip has ended.')
   ]);
   else if(RT.abaco)ITEMS=common.concat([
     it('fuel','Fuel and reserve check',fuelHint),
     it('papers','Current registration + insurance aboard',papers),
-    it('start','Start trip & send the tracking link','Button below (on the phone or iPad at the helm), then Send tracking link.'),
+    it('start','Start trip & send the tracking link','Button below (on the phone or iPad at the helm), then Copy tracking link (or Trip tools › Send tracking link).'),
     it('c2c','Click2Clear filed and paid',customs+': Cruising Permit, Pleasure Craft, Create Inbound. 30-day permit + fishing.'),
     it('qflag','Q flag up at Green Turtle','Only the captain goes ashore until cleared.'),
     it('cleared','Cleared: permit stamped and signed','Then the courtesy flag goes up.'),

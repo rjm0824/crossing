@@ -129,7 +129,7 @@
     $('typeTrack').setAttribute('aria-checked', String(tr));
     show('plannedRow', !tr); show('backByRow', tr); show('hideTrailBox', tr);
     text('rRoute', tr ? 'Fishing or a short run: no route. Followers see the boat, time out and when you\'ll be back.' : RULES.name);
-    text('typeHelp', tr ? 'Ends by itself when you\'re back within about ' + ydText(circle()) + ' of your home port.' + (homePort() ? '' : ' Set your home port first (below).')
+    text('typeHelp', tr ? 'Ends by itself when you\'re back within about ' + ydText(circle()) + ' of your home port.' + (homePort() ? '' : ' Set your home port first.')
       : 'A run on your route, with an arrival estimate.');
     var p = plannedNow(), o = overdueFor(p);
     text('rPlanned', 'about ' + tz(p));
@@ -312,7 +312,7 @@
     if (!handIn) return;
     var h = homePort(), c = handIn;
     var rule = c.type === 'track' ? (h ? { kind: 'home', lat: h.lat, lon: h.lon } : null) : TripMath.endRule(RULES, h);
-    if (!rule) { setResult($('contInResult'), 'Fishing trips end at the home port: set it on this device first (below), then tap Continue again.', 'bad'); return; }
+    if (!rule) { put('hpWrap', 'firstSlot'); setResult($('contInResult'), 'Fishing trips end at the home port: set it on this device first, then tap Continue again.', 'bad'); return; }
     if (rule.kind === 'home') rule.r = TripEvents.ydToNm(circle());
     Queue.clear(); store.remove('trail');
     trip = {
@@ -655,6 +655,9 @@
     text('lLeft', tr ? 'From home port' : 'Left to go');
     text('lEta', tr ? 'Back by' : 'Live arrival estimate');
     show('destBtn', !tr);
+    // A new trip on the same page starts with the hand-over box shut (review fix 3).
+    clearTimeout(codeTimer); showQr(null);
+    show('contBox', false); show('contBtn', true); show('handAskDialog', false);
     // Shown on its own once the trip has been handed over or picked up here (RJ, Dec 16).
     if (trip.newDest) showDestMarker();
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
@@ -675,15 +678,25 @@
   // Any action shuts it first (before the action's own handler runs, so the
   // action's question gets the focus); the result shows in the status line.
   var tools = $('toolsSheet');
-  function closeTools() { if (tools.open) tools.close(); }
+  // Old Safari has no <dialog>: the open attribute is set and removed by hand.
+  function toolsOpen() { return !!tools.open || tools.hasAttribute('open'); }
+  function closeTools() {
+    if (!toolsOpen()) return;
+    if (typeof tools.close === 'function') tools.close(); else tools.removeAttribute('open');
+  }
   $('toolsBtn').onclick = function () {
-    if (tools.open) return;
+    if (toolsOpen()) return;
     if (typeof tools.showModal === 'function') tools.showModal(); else tools.setAttribute('open', '');
   };
   $('toolsClose').onclick = function () { closeTools(); $('toolsBtn').focus(); };
   tools.addEventListener('cancel', function () { setTimeout(function () { $('toolsBtn').focus(); }, 0); });
   tools.addEventListener('click', function (e) {
-    if (e.target === tools) { closeTools(); $('toolsBtn').focus(); return; }   // tap on the dimmed page
+    if (e.target === tools) {          // the sheet's own padding, or the dimmed page around it
+      var r = tools.getBoundingClientRect();
+      var outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      if (outside) { closeTools(); $('toolsBtn').focus(); }   // only a tap on the dimmed page closes it
+      return;
+    }
     var b = e.target.closest && e.target.closest('.toolRows button');
     if (b) closeTools();
   }, true);
@@ -776,7 +789,8 @@
     if (over && $('odAlert').hidden) closeTools();       // the notice comes first (review d)
     show('odAlert', over);
     if (over) text('odAlertText', 'You are past your overdue time (' + tz(trip.overdueAt) + '). Your followers see an overdue notice.');
-    text('odLine', 'Overdue notice at ' + tz(trip.overdueAt) + ' if you\'re not in.');
+    text('odLine', over ? 'Overdue notice showing since ' + tz(trip.overdueAt) + '.'
+      : 'Overdue notice at ' + tz(trip.overdueAt) + ' if you\'re not in.');
 
     renderStatus($('status'), Queue.status());
   }
@@ -924,15 +938,21 @@
     } else copyInstead();
   };
 
+  var copiedTimer = null;
   $('copyBtn').onclick = function () {
     var link = familyLink();
     lastAction('copyResult');
+    clearTimeout(copiedTimer); text('copyBtn', 'Copy tracking link');
     var shown = function () {
       $('linkBox').value = link; show('linkBox', true); $('linkBox').select();
       setResult($('copyResult'), 'Couldn\'t copy by itself. The link is below: press and hold it to copy.', 'wait');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(link).then(function () { setResult($('copyResult'), '✓ Tracking link copied. Paste it into a text or email.', 'good'); show('linkBox', false); }, shown);
+      navigator.clipboard.writeText(link).then(function () {
+        setResult($('copyResult'), '✓ Tracking link copied. Paste it into a text or email.', 'good'); show('linkBox', false);
+        text('copyBtn', 'Copied \u2713');            // on the button too, for 2 seconds (review fix 2)
+        copiedTimer = setTimeout(function () { text('copyBtn', 'Copy tracking link'); }, 2000);
+      }, shown);
     } else shown();
   };
 
@@ -1080,11 +1100,13 @@
   // camera. It carries only the code, never the trip keys.
   function showQr(code) {
     var box = $('contQr');
-    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); show('contQrNote', false); return; }
+    // The line on how to pick up shows whenever a code is out, with or without the square.
+    show('contQrNote', !!code); show('contQrCam', false);
+    if (!code || typeof qrcode !== 'function') { box.innerHTML = ''; show('contQr', false); return; }
     var url = location.origin + location.pathname + '#pick=' + code;
     var q = qrcode(0, 'M'); q.addData(url); q.make();
     box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
-    show('contQr', true); show('contQrNote', true);
+    show('contQr', true); show('contQrCam', true);
   }
   $('contBtn').onclick = function () {
     show('contBox', true); show('contBtn', false); getCode();
@@ -1130,7 +1152,16 @@
   // is added, give saved updates up to 20 s to go, then stop either way: the
   // other device keeps the trip going.
   var handing = false;
+  // Before the other device has picked up, ask first (review fix 1): stopping
+  // here then leaves followers without the boat.
   $('contHand').onclick = function () {
+    if (handing || !trip) return;
+    if (!trip.pickupSeen) { show('handAskDialog', true); $('handAskKeep').focus(); return; }
+    handOver();
+  };
+  $('handAskKeep').onclick = function () { show('handAskDialog', false); $('contHand').focus(); };
+  $('handAskStop').onclick = function () { show('handAskDialog', false); handOver(); };
+  function handOver() {
     if (handing) return;
     handing = true;
     stopGps(); releaseAwake();
@@ -1146,7 +1177,7 @@
       handing = false; $('contHand').disabled = false; setResult($('contResult'), '');
       finishHandover();
     })();
-  };
+  }
   function finishHandover() {
     store.remove('trip'); store.remove('trail'); Queue.clear();
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;

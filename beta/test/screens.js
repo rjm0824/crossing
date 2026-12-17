@@ -100,6 +100,7 @@ async function openLive(browser, base, sizeName, opts) {
     serviceWorkers: 'block'
   });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  var codeGiven = false;
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
     if (url.indexOf(base) === 0) return route.continue();
@@ -115,10 +116,17 @@ async function openLive(browser, base, sizeName, opts) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: results }) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
+      if (opts && opts.pickupAfterCode && codeGiven) {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [{ seq: 5, kind: 'waypoint', label: '#pickedup', t: Date.now() }] }) });
+      }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [] }) });
     }
     if (/workers\.dev\/v1\/handover-code/.test(url) && !(opts && opts.noSignal)) {
+      codeGiven = true;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: '123456', expiresAt: Date.now() + 600e3 }) });
+    }
+    if (/workers\.dev\/v1\/start/.test(url) && !(opts && opts.noSignal)) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tripKey: 'test-trip-key-2', familyKey: 'test-family-key-2', startedAt: Date.now() }) });
     }
     return route.abort();      // tiles, radar, address search, anything else
   });
@@ -127,7 +135,7 @@ async function openLive(browser, base, sizeName, opts) {
   page.setDefaultTimeout(4000);
   var errors = [];
   page.on('pageerror', function (e) { errors.push(e.message); });
-  await page.goto(base + '/beta/live.html', { waitUntil: 'load' });
+  await page.goto(base + '/beta/live.html' + ((opts && opts.query) || ''), { waitUntil: 'load' });
   await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
   await page.waitForSelector('nav.tabbar', { timeout: 10000 });
   await page.waitForTimeout(600);
@@ -166,6 +174,7 @@ async function bars(page) {
 function ok(v, msg) { if (!v) throw new Error(msg); }
 function px(n) { return Math.round(n * 10) / 10 + ' px'; }
 
+var FALLBACK = 'On your other device: open Crossing, go to Live, tap "Already tracking on another device? Pick it up", and type this code. Or point its camera at the square.';
 var SHEET_ROWS = ['Send "All good" to family', 'I\'ve arrived', 'I\'m fine, add 1 hour', 'Change destination',
   'Send tracking link (text or email)', 'Continue on another device'];
 
@@ -293,6 +302,28 @@ var CHECKS = [
     var r = await rect(page, '#copyResult');
     ok(r.shown, 'not shown');
   } },
+  { name: 'Copy tracking link: the button says "Copied \u2713" for 2 seconds', sizes: ['phone'], shot: 'copied', run: async function (page) {
+    await page.evaluate(function () { document.getElementById('copyResult').textContent = ''; });
+    await page.click('#copyBtn');
+    await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
+    var b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
+    var said = await page.$eval('#copyResult', function (e) { return e.textContent.trim(); });
+    ok(b === 'Copied \u2713', 'button says "' + b + '" (status line: ' + said + ')');
+    // An element shot first: headless Chromium's full-page shot can show the fixed bar's last frame.
+    if (SHOTS) { await page.locator('#thumbBar').screenshot({ path: path.join(SHOTS, 'phone-390x844-copied-bar.png') }); await page.screenshot({ path: path.join(SHOTS, 'phone-390x844-copied.png') }); }
+    ok(await textLines(page, '#copyBtn') === 1, 'takes more than one line');
+    await page.waitForTimeout(2300);
+    b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
+    ok(b === 'Copy tracking link', 'button did not come back: "' + b + '"');
+  } },
+  { name: 'Trip tools sheet: a tap inside the sheet (not on a row) keeps it open; a tap on the dimmed page closes it', sizes: ['phone'], run: async function (page) {
+    await page.click('#toolsBtn'); await page.waitForTimeout(150);
+    var r = await rect(page, '#toolsSheet');
+    await page.mouse.click(r.left + 3, r.top + 3); await page.waitForTimeout(150);
+    ok(await page.$eval('#toolsSheet', function (d) { return d.open; }), 'a tap on the sheet edge closed it');
+    await page.mouse.click(r.left + r.width / 2, Math.max(2, r.top - 20)); await page.waitForTimeout(150);
+    ok(!(await page.$eval('#toolsSheet', function (d) { return d.open; })), 'a tap above the sheet did not close it');
+  } },
   { name: 'Stop sharing: I\'ve arrived, Stop sharing, Keep sharing', sizes: ['phone', 'ipad'], shot: 'stop-dialog', run: async function (page) {
     await page.click('#stopBtn'); await page.waitForTimeout(150);
     var b = await visibleButtons(page, '#stopDialog button');
@@ -328,7 +359,13 @@ var CHECKS = [
     var t = await page.$eval('#contBox', function (e) { return e.textContent.replace(/\s+/g, ' '); });
     ok(!/Step 1|Step 2/.test(t), 'old step text still there');
     ok(!/Stop sharing now/.test(t), 'says "Stop sharing now"');
-    ok(/Already tracking on another device\? Pick it up/.test(t) && /Trip tools|Stop sharing/.test(t) || /Already tracking on another device\? Pick it up/.test(t), 'fallback line missing');
+    var note = await page.$eval('#contQrNote', function (e) { return { hidden: !!e.closest('[hidden]'), text: e.textContent.replace(/\s+/g, ' ').trim() }; });
+    ok(!note.hidden, 'fallback line hidden');
+    ok(note.text === FALLBACK, 'fallback line "' + note.text + '"');
+    var looks = await page.$$eval('#contNewCode, #contHand', function (l) {
+      return l.map(function (b) { var s = getComputedStyle(b); return [s.backgroundColor, s.color, s.borderTopColor].join(); });
+    });
+    ok(looks[0] === looks[1], 'Get a new code and Stop this device now look different: ' + looks.join(' / '));
   }, after: async function (page) { await page.evaluate(function () { document.getElementById('contBox').hidden = true; document.getElementById('contBtn').hidden = false; }); } },
   { name: 'no script errors on the page', sizes: ALL, run: async function (page, size, h) {
     ok(h.errors.length === 0, h.errors.join(' / '));
@@ -346,7 +383,67 @@ var SCENARIOS = [
     ok(!(await page.$eval('#toolsSheet', function (d) { return d.open; })), 'sheet still open over the overdue notice');
     var r = await rect(page, '#odAlert');
     ok(r.top < (await rect(page, '#map')).top, 'overdue notice not above the map');
-  }, shot: 'overdue' }
+    var od = await page.$eval('#odLine', function (e) { return e.textContent.trim(); });
+    ok(/^Overdue notice showing since .+\.$/.test(od), 'overdue line "' + od + '"');
+  }, shot: 'overdue' },
+  { name: 'Stop this device now before pick-up asks first; Keep tracking here keeps the trip', size: 'phone', shot: 'handover-ask', run: async function (page) {
+    await page.click('#toolsBtn'); await page.waitForTimeout(200);
+    await page.click('#contBtn');
+    await page.waitForFunction(function () { return /\d{3} \d{3}/.test(document.getElementById('contCode').textContent); }, null, { timeout: 5000 });
+    await page.click('#contHand'); await page.waitForTimeout(200);
+    var d = await page.evaluate(function () {
+      var el = document.getElementById('handAskDialog');
+      return el && { hidden: el.hidden, text: el.textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id };
+    });
+    ok(d && !d.hidden, 'no question shown');
+    ok(d.text.indexOf('Your other device hasn\'t picked up the trip yet. Stop this one anyway? Your followers would stop seeing the boat.') === 0, 'question "' + d.text + '"');
+    var b = await visibleButtons(page, '#handAskDialog button');
+    var got = b.map(function (x) { return x.text; });
+    ok(JSON.stringify(got) === JSON.stringify(['Keep tracking here', 'Stop this device']), 'buttons: ' + got.join(' | '));
+    ok(b.every(function (x) { return x.h >= 44; }), 'a button is under 44 px');
+    ok(d.focus === 'handAskKeep', 'focus on ' + d.focus);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-handover-question.png') });
+    await page.click('#handAskKeep'); await page.waitForTimeout(300);
+    var st = await page.evaluate(function () {
+      var t = JSON.parse(localStorage.getItem('cx:beta:trip') || 'null');
+      return { ask: document.getElementById('handAskDialog').hidden, live: !document.getElementById('live').hidden, trip: t && t.status };
+    });
+    ok(st.ask && st.live && st.trip === 'underway', 'after Keep: question hidden=' + st.ask + ', live=' + st.live + ', trip=' + st.trip);
+  } },
+  { name: 'after pick-up, Stop this device now stops without asking', size: 'phone', opts: { pickupAfterCode: true }, run: async function (page) {
+    await page.click('#toolsBtn'); await page.waitForTimeout(200);
+    await page.click('#contBtn');
+    await page.waitForSelector('#tookDialog:not([hidden])', { timeout: 10000 });
+    await page.click('#tookKeep'); await page.waitForTimeout(150);
+    await page.click('#contHand');
+    await page.waitForSelector('#ready:not([hidden])', { timeout: 25000 });
+    ok(await page.$eval('#handAskDialog', function (e) { return e.hidden; }), 'asked anyway');
+  } },
+  { name: 'same page: hand-over box open, Stop sharing, then a new practice trip starts clean (6 rows, no hand-over box)', size: 'phone', opts: { query: '?practice=1' }, shot: 'new-trip', run: async function (page) {
+    await page.click('#toolsBtn'); await page.waitForTimeout(200);
+    await page.click('#contBtn');
+    await page.waitForFunction(function () { return /\d{3} \d{3}/.test(document.getElementById('contCode').textContent); }, null, { timeout: 5000 });
+    ok(!(await page.$eval('#contBox', function (e) { return e.hidden; })), 'hand-over box did not open');
+    await page.click('#stopBtn'); await page.waitForTimeout(150);
+    await page.click('#stopYes');
+    await page.waitForSelector('#ended:not([hidden])', { timeout: 5000 });
+    await page.waitForSelector('#newBtn:not([hidden])', { timeout: 10000 });
+    await page.click('#newBtn');
+    await page.waitForSelector('#ready:not([hidden])', { timeout: 5000 });
+    await page.evaluate(function () {
+      var n = document.getElementById('capName'); if (n && !n.value) n.value = 'Test';
+      var i = document.getElementById('invite'); if (i) i.value = 'test-invite';
+    });
+    await page.click('#startBtn');
+    await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+    await page.waitForTimeout(300);
+    var box = await page.$eval('#contBox', function (e) { return e.hidden; });
+    ok(box, 'hand-over box from the old trip still showing');
+    await page.click('#toolsBtn'); await page.waitForTimeout(200);
+    var rows = await visibleButtons(page, '#toolsSheet .toolRows button');
+    var got = rows.map(function (b) { return b.text; });
+    ok(JSON.stringify(got) === JSON.stringify(SHEET_ROWS), rows.length + ' rows: ' + got.join(' | '));
+  } }
 ];
 
 (async function main() {

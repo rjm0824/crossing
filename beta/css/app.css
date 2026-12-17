@@ -262,6 +262,7 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
 @media (max-height:500px){.tp .thumbbar{padding-top:6px;padding-bottom:6px}.tp .thumbbar button{min-height:44px}}
 .tp dialog.toolsSheet{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:560px;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto;
   border:0;border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#fff;color:var(--ink);box-shadow:0 -6px 24px rgba(14,34,51,.25)}
+.tp dialog.toolsSheet:not([open]){display:none}
 .tp dialog.toolsSheet::backdrop{background:rgba(14,34,51,.45)}
 .tp .toolsSheet .tsHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .tp .toolsSheet h2{font-size:20px;margin:0}

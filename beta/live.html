@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=ux2">
+<link rel="stylesheet" href="css/app.css?v=ux2b">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -217,10 +217,10 @@
       <div class="small" id="contWatch" aria-live="polite"></div>
       <div class="contBtns">
         <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
-        <button type="button" class="bigbtn" id="contHand">Stop this device now</button>
+        <button type="button" class="bigbtn plain" id="contHand">Stop this device now</button>
       </div>
       <div class="result" id="contResult" aria-live="polite"></div>
-      <div class="small" id="contQrNote" hidden>On your other device: open Crossing, go to Live, tap "Already tracking on another device? Pick it up", and type this code. Or point its camera at the square.</div>
+      <div class="small" id="contQrNote" hidden>On your other device: open Crossing, go to Live, tap "Already tracking on another device? Pick it up", and type this code.<span id="contQrCam" hidden> Or point its camera at the square.</span></div>
     </div>
   </div>
   <div class="card" id="logCard" hidden>
@@ -323,6 +323,15 @@
   </div>
 </div>
 
+<div class="dialog" id="handAskDialog" hidden role="dialog" aria-modal="true" aria-labelledby="handAskQ">
+  <div>
+    <b id="handAskQ">Your other device hasn't picked up the trip yet.</b>
+    <span>Stop this one anyway? Your followers would stop seeing the boat.</span>
+    <button type="button" class="bigbtn" id="handAskKeep">Keep tracking here</button>
+    <button type="button" class="bigbtn plain" id="handAskStop">Stop this device</button>
+  </div>
+</div>
+
 <div class="dialog" id="stopDialog" hidden role="dialog" aria-modal="true" aria-labelledby="stopQ">
   <div>
     <b id="stopQ">Stop sharing?</b>
@@ -346,7 +355,7 @@
 <script src="js/tripmap.js?v=p62"></script>
 <script src="js/qrcode.js?v=qr1"></script>
 <script src="js/trip-events.js?v=ux2"></script>
-<script src="js/live.js?v=ux2"></script>
+<script src="js/live.js?v=ux2b"></script>
 <script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=p62"></script>
