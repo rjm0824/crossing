@@ -43,6 +43,14 @@ function modelsFor(o) {
   var hi = Math.max.apply(null, out.map(function (x) { return x.worst; })), lo = Math.min.apply(null, out.map(function (x) { return x.worst; }));
   return { list: out, spread: hi - lo };
 }
+// F5: the models' spread as a flag for the line under the call: { spread, lo, hi } when
+// they differ by more than 1 ft on this run, otherwise null.
+function modelsDiffer(o) {
+  var m = modelsFor(o);
+  if (!m || m.spread <= 1) return null;
+  var w = m.list.map(function (x) { return x.worst; });
+  return { spread: m.spread, lo: Math.min.apply(null, w), hi: Math.max.apply(null, w) };
+}
 function renderModels(o) {
   var el = document.getElementById('models'); if (!el) return;
   var m = modelsFor(o);
