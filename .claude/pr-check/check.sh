@@ -69,6 +69,11 @@ if [ -f beta/sw.js ]; then
     grep -q "'$f'" beta/sw.js || missing="$missing $f"
   done
   if [ -n "$missing" ]; then bad "beta/sw.js does not list:$missing (add them so beta opens with no signal)"; else pass "beta/sw.js lists every beta page, script and style"; fi
+  # Open pages compare beta/version.json with the version they opened with (F10).
+  swv=$(grep -o "^var VERSION = '[^']*'" beta/sw.js | sed "s/^var VERSION = '//; s/'$//")
+  jsv=$(node -e "try{process.stdout.write(String(require('./beta/version.json').version))}catch(e){}" 2>/dev/null)
+  if [ -n "$swv" ] && [ "$swv" = "$jsv" ]; then pass "beta/version.json matches VERSION in beta/sw.js ($swv)"
+  else bad "beta/version.json says \"$jsv\" but VERSION in beta/sw.js is \"$swv\" (set both to the same; open pages would miss the update)"; fi
   if printf '%s\n' "$changed" | grep -E '^beta/' | grep -vq '^beta/sw\.js$'; then
     nowv=$(grep -o "^var VERSION = '[^']*'" beta/sw.js); oldv=$(git show "$base:beta/sw.js" 2>/dev/null | grep -o "^var VERSION = '[^']*'")
     if [ -n "$oldv" ] && [ "$nowv" = "$oldv" ]; then bad "beta/ changed but VERSION in beta/sw.js did not (phones would keep a mixed saved copy)"; else pass "beta/sw.js VERSION is new for this change"; fi

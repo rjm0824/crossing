@@ -9,6 +9,7 @@
   var CF = inNode ? require('../js/calendar.js') : window.CalendarFile;
   var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
   var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
+  var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
@@ -706,6 +707,87 @@
     eq(TE.lockNoteMode('', false, 'k1'), 'warn');
     eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k1'), 'warn');
     eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k2'), 'warn');
+  });
+
+
+  // ---- Open pages pick up new versions by themselves (F10) ----
+  function mr(over) {
+    var a = { newer: true, overdueShowing: false, underway: false, typing: false, hidden: false,
+      dialogOpen: false, recentTouch: false, heldPosition: false, saving: false };
+    for (var k in over) a[k] = over[k];
+    return SU.mayReload(a);
+  }
+  check('self-update: reloads when a newer version is out and the page is quiet', function () {
+    eq(mr({}), true, 'idle for 60 s');
+    eq(mr({ hidden: true }), true, 'page in the background');
+  });
+  check('self-update: never without a newer version, or before it is saved for no signal', function () {
+    eq(mr({ newer: false }), false, 'same version');
+    eq(mr({ newer: false, hidden: true }), false, 'same version, hidden');
+    eq(mr({ saving: true }), false, 'still saving the new copy');
+  });
+  check('self-update: never while the overdue notice shows or a trip is underway on this page', function () {
+    eq(mr({ overdueShowing: true }), false, 'overdue');
+    eq(mr({ overdueShowing: true, hidden: true }), false, 'overdue, hidden');
+    eq(mr({ underway: true }), false, 'underway');
+    eq(mr({ underway: true, hidden: true }), false, 'underway, hidden');
+  });
+  check('self-update: never while typing, a dialog or sheet is open, or a held position shows', function () {
+    eq(mr({ typing: true }), false, 'typing');
+    eq(mr({ typing: true, hidden: true }), false, 'typing, hidden');
+    eq(mr({ dialogOpen: true }), false, 'dialog');
+    eq(mr({ heldPosition: true }), false, 'held position');
+    eq(mr({ heldPosition: true, hidden: true }), false, 'held position, hidden');
+  });
+  check('self-update: a touch in the last 60 s waits, unless the page went to the background', function () {
+    eq(mr({ recentTouch: true }), false, 'touched just now');
+    eq(mr({ recentTouch: true, hidden: true }), true, 'touched, then left the page');
+  });
+  check('self-update: never while something typed is not saved yet, even in the background (fix wave 2)', function () {
+    eq(mr({ edited: true }), false, 'typed, not saved');
+    eq(mr({ edited: true, hidden: true }), false, 'typed, not saved, hidden');
+    eq(mr({ edited: false, hidden: true }), true, 'saved, hidden');
+  });
+  check('self-update: typed fields count as typing to keep; tick boxes and sliders do not', function () {
+    if (!SU.editField) throw new Error('no SelfUpdate.editField');
+    eq(SU.editField({ tagName: 'INPUT', type: 'text' }), true, 'text');
+    eq(SU.editField({ tagName: 'INPUT', type: 'number' }), true, 'number');
+    eq(SU.editField({ tagName: 'TEXTAREA' }), true, 'textarea');
+    eq(SU.editField({ tagName: 'SELECT' }), true, 'select');
+    eq(SU.editField({ tagName: 'DIV', isContentEditable: true }), true, 'contenteditable');
+    eq(SU.editField({ tagName: 'INPUT', type: 'checkbox' }), false, 'checkbox');
+    eq(SU.editField({ tagName: 'INPUT', type: 'range' }), false, 'range');
+    eq(SU.editField({ tagName: 'BUTTON' }), false, 'button');
+  });
+  check('self-update: Save, Add, Use, Done, Start and Cancel buttons count as saving the typing', function () {
+    if (!SU.SAVE_WORDS) throw new Error('no SelfUpdate.SAVE_WORDS');
+    ['Save', 'Save trip', 'Add', 'Add point here', 'Use my route', 'Done', 'Start sharing', 'Cancel'].forEach(function (t) { eq(SU.SAVE_WORDS.test(t), true, t); });
+    ['Satellite', 'Whole route', 'Addresses', 'Delete'].forEach(function (t) { eq(SU.SAVE_WORDS.test(t), false, t); });
+  });
+  check('self-update: the page version is the saved copy\'s when a service worker serves the page (fix wave 8)', function () {
+    if (!SU.pageVersion) throw new Error('no SelfUpdate.pageVersion');
+    eq(SU.pageVersion('v-old', 'v-new'), 'v-old', 'worker first');
+    eq(SU.pageVersion(null, 'v-new'), 'v-new', 'no worker: the network');
+    eq(SU.pageVersion(null, null), null, 'nothing known');
+  });
+  check('self-update: during a trip on Live it never asks the phone to download the new copy (fix wave 9)', function () {
+    if (!SU.mayAskWorker) throw new Error('no SelfUpdate.mayAskWorker');
+    eq(SU.mayAskWorker({ underway: true, installing: false, waiting: false, sinceAskedMs: 1e9 }), false, 'underway');
+    eq(SU.mayAskWorker({ underway: false, installing: false, waiting: false, sinceAskedMs: 1e9 }), true, 'after the trip');
+    eq(SU.mayAskWorker({ underway: false, installing: true, waiting: false, sinceAskedMs: 1e9 }), false, 'already installing');
+    eq(SU.mayAskWorker({ underway: false, installing: false, waiting: false, sinceAskedMs: 5e3 }), false, 'asked 5 s ago');
+  });
+  check('self-update: version.json matches VERSION in sw.js; sw.js never saves version.json', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');
+    var sw = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
+    var v = /^var VERSION = '([^']+)'/m.exec(sw)[1];
+    eq(JSON.parse(fs.readFileSync(path.join(dir, 'version.json'), 'utf8')).version, v, 'version.json');
+    var m = /^var BYPASS = (\/.*\/);$/m.exec(sw);
+    ok(m, 'BYPASS rule');
+    var re = eval(m[1]);
+    ok(re.test('/crossing/beta/version.json'), 'version.json is not left to the network');
+    ok(sw.indexOf("'js/self-update.js'") >= 0, 'js/self-update.js not in FILES');
   });
 
   // ---- Plan page: More detail one-line summaries (F5, Dec 17) ----

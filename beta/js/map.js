@@ -1,14 +1,29 @@
 // ---------- Map ----------
 let map,routeLine,radarLayer=null,radarOn=true;
 function initMap(){
-  map=L.map('map',{zoomControl:true,attributionControl:true});
-  addChartLayers(map);   // tripmap.js (row 239: satellite up close)
+  // Touch screens: one finger scrolls the page past the map, two fingers move
+  // and pinch it (F13). Full screen gives one-finger moving back. No + and −.
+  const touch=window.matchMedia&&matchMedia('(pointer: coarse)').matches;
+  map=L.map('map',{zoomControl:false,attributionControl:true,dragging:!touch});
+  const chart=addChartLayers(map);   // tripmap.js (row 239: satellite up close; Satellite button)
+  const whole=()=>map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
+  chart.addButton('Whole route',whole);
+  if(touch){
+    const hint=L.DomUtil.create('div','tm-hint',map.getContainer());
+    hint.textContent='Use two fingers to move the map';
+    let hintT=null;
+    map.getContainer().addEventListener('touchmove',e=>{
+      if(e.touches.length!==1||map.dragging.enabled())return;
+      hint.classList.add('show');clearTimeout(hintT);hintT=setTimeout(()=>hint.classList.remove('show'),1200);
+    },{passive:true});
+  }
   routeLine=L.polyline(RT.track.map(p=>[p.lat,p.lon]),   // RT: active-route.js (row 9)
    {color:'#5cc8ff',weight:3,dashArray:'6 6'}).addTo(map);
   RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:'#fff',weight:1,fillColor:p.ocean?'#f2b33d':'#5cc8ff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
-  $('fullBtn').onclick=()=>{const on=document.body.classList.toggle('mapfull');$('fullBtn').textContent=on?'✕ Close':'⛶ Full screen';setTimeout(()=>{map.invalidateSize();if(on)map.fitBounds(routeLine.getBounds(),{padding:[20,20]});},150);};
-  $('fitBtn').onclick=()=>map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
+  $('fullBtn').onclick=()=>{const on=document.body.classList.toggle('mapfull');$('fullBtn').textContent=on?'✕ Close':'⛶ Full screen';
+    if(touch)on?map.dragging.enable():map.dragging.disable();
+    setTimeout(()=>{map.invalidateSize();if(on)whole();},150);};
   $('radarBtn').onclick=()=>{radarOn=!radarOn;$('radarBtn').textContent=radarOn?'Radar on':'Radar off';if(radarLayer){radarOn?radarLayer.addTo(map):map.removeLayer(radarLayer);}};
   loadRadar();setInterval(loadRadar,10*60e3);
 }

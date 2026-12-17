@@ -1,4 +1,4 @@
-// Screen checks for the Live page during a trip and for the Plan page (local only, not run by GitHub Actions).
+// Screen checks for the Live page during a trip (local only, not run by GitHub Actions).
 // Run:  LEAFLET_DIR=/path/to/leaflet/dist SHOTS=/some/folder node beta/test/screens.js
 //  * serves this repo on a free port and opens beta/live.html in Playwright Chromium;
 //  * Leaflet comes from LEAFLET_DIR when set (otherwise it is blocked and the map stays blank);
@@ -6,6 +6,7 @@
 //  * seeds a practice trip that is under way (saved under cx:beta: only);
 //  * prints PASS or FAIL for each check and exits 1 on any FAIL;
 //  * saves screenshots to SHOTS when set;
+//  * ONLY=some words runs just the separate-page checks whose names contain them (and skips the Plan checks);
 //  * then opens beta/index.html#captain with a made-up forecast, tides and no warnings
 //    (Open-Meteo, NOAA and api.weather.gov are answered here) and checks the Plan order (F5).
 //    ONLY_LIVE=1 skips the Plan checks.
@@ -88,6 +89,7 @@ function seedScript(opts) {
     'cx:beta:trip': JSON.stringify(trip)
   };
   if (opts.noTrip) delete data['cx:beta:trip'];
+  for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
   var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;return Promise.resolve();}};' +
@@ -107,6 +109,10 @@ async function openLive(browser, base, sizeName, opts) {
   var codeGiven = false;
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
+    // Self-update checks (F10): the site's version.json says what opts.su.v says.
+    if (opts && opts.su && /\/beta\/version\.json(\?|$)/.test(url)) {
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ version: opts.su.v }) });
+    }
     if (url.indexOf(base) === 0) return route.continue();
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) {
@@ -118,6 +124,9 @@ async function openLive(browser, base, sizeName, opts) {
       var body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
       var results = (body.items || []).map(function (it) { return { id: it.id, r: 'stored' }; });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: results }) });
+    }
+    if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts)) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
@@ -135,16 +144,124 @@ async function openLive(browser, base, sizeName, opts) {
     return route.abort();      // tiles, radar, address search, anything else
   });
   await ctx.addInitScript(seedScript(opts || {}));
+  // Self-update checks: short timers through the test hook (the app's own are 5 min and 60 s).
+  if (opts && opts.su) await ctx.addInitScript('window.__selfUpdateTest={checkMs:500,idleMs:1500,tickMs:200,saveWaitMs:2000};');
   var page = await ctx.newPage();
   page.setDefaultTimeout(4000);
   var errors = [];
   page.on('pageerror', function (e) { errors.push(e.message); });
   await page.goto(base + '/beta/' + ((opts && opts.file) || 'live.html') + ((opts && opts.query) || ''), { waitUntil: 'load' });
   if (!(opts && (opts.noTrip || opts.file))) await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
-  await page.waitForSelector('nav.tabbar', { timeout: 10000 });
+  await page.waitForSelector((opts && opts.waitFor) || 'nav.tabbar', { timeout: 10000 });
   await page.waitForTimeout(600);
   return { ctx: ctx, page: page, errors: errors };
 }
+
+// What the tracker tells the family page (opened with #k=test-family-key): a trip
+// under way with a named route and a few positions along the first leg.
+function familyAnswer(opts) {
+  var now = Date.now();
+  var late = opts && opts.familyOverdue;     // past the overdue time: the overdue notice shows
+  var pts = [{ name: 'Palm Beach Inlet', lat: 26.772, lon: -80.034 }, { name: 'Memory Rock', lat: 26.95, lon: -79.12 }, { name: 'Green Turtle Cay', lat: 26.77, lon: -77.33 }];
+  var pos = [[26.80, -79.85], [26.84, -79.70], [26.87, -79.55]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (3 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 22 }; });
+  var last = pos[pos.length - 1];
+  return {
+    status: 'underway', type: 'crossing', boat: 'Practice run', captain: 'Test',
+    route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 22 },
+    startedAt: now - 20 * 60e3, plannedArrival: late ? now - 3600e3 : now + 3 * 3600e3, overdueAt: late ? now - 10 * 60e3 : now + 4 * 3600e3,
+    last: { t: last.t, lat: last.lat, lon: last.lon, sog: 22 }, items: pos, more: false, now: now, pollSeconds: 30
+  };
+}
+
+// ---- Map buttons (Task 4.1: F8, F13) ----
+// The labelled buttons in the map's top-right corner, in order.
+function mapButtons(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel);
+    if (!m) return null;
+    var mr = m.getBoundingClientRect();
+    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button'), function (b) {
+      var r = b.getBoundingClientRect();
+      return {
+        text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label') || b.textContent.trim(),
+        pressed: b.hasAttribute('aria-pressed'), h: r.height, w: r.width,
+        inside: r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5 && r.left >= mr.left - 0.5 && r.right <= mr.right + 0.5,
+        shown: r.height > 0 && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden'
+      };
+    }).filter(function (b) { return b.shown; });
+    return {
+      zoom: !!m.querySelector('.leaflet-control-zoom'),
+      oldLinks: m.querySelectorAll('.leaflet-control-container a[role=button]').length,
+      pinch: m.classList.contains('leaflet-touch-zoom'),
+      mapH: mr.height, buttons: bs
+    };
+  }, mapSel);
+}
+async function checkMapButtons(page, mapSel, want) {
+  var r = await mapButtons(page, mapSel);
+  ok(r, 'no map ' + mapSel);
+  ok(!r.zoom, 'the + and \u2212 buttons are still there');
+  ok(r.oldLinks === 0, r.oldLinks + ' old icon buttons still there');
+  ok(r.pinch, 'pinch zoom is off');
+  var got = r.buttons.map(function (b) { return b.text; });
+  ok(JSON.stringify(got) === JSON.stringify(want), 'buttons: ' + got.join(' | ') + ' (want ' + want.join(' | ') + ')');
+  r.buttons.forEach(function (b) {
+    ok(b.h >= 44, b.text + ' is ' + px(b.h) + ' tall');
+    ok(b.inside, b.text + ' is not fully inside the ' + px(r.mapH) + ' map');
+    ok(!b.pressed, b.text + ' has aria-pressed');
+  });
+}
+function mapBtn(mapSel, text) { return mapSel + ' .leaflet-control-container button:text-is("' + text + '")'; }
+async function btnState(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var b = document.querySelector(mapSel + ' .leaflet-control-container button');
+    return { text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label'), pressed: b.hasAttribute('aria-pressed'), saved: localStorage.getItem('cx:beta:mapSat') };
+  }, mapSel);
+}
+// Tap Satellite: it reads Chart ("Show chart"); tap again: back to Satellite.
+// remembered: whether cx:beta:mapSat is saved (captain's phone yes, family page no).
+async function checkSatToggle(page, mapSel, remembered) {
+  var a = await btnState(page, mapSel);
+  ok(a.text === 'Satellite' && a.name === 'Show satellite', 'before: "' + a.text + '" / "' + a.name + '"');
+  await page.click(mapBtn(mapSel, 'Satellite')); await page.waitForTimeout(100);
+  var b = await btnState(page, mapSel);
+  ok(b.text === 'Chart' && b.name === 'Show chart', 'after a tap: "' + b.text + '" / "' + b.name + '"');
+  ok(!b.pressed, 'has aria-pressed');
+  ok(remembered ? b.saved === '1' : b.saved === null, 'cx:beta:mapSat is ' + b.saved);
+  await page.click(mapBtn(mapSel, 'Chart')); await page.waitForTimeout(100);
+  var c = await btnState(page, mapSel);
+  ok(c.text === 'Satellite' && c.name === 'Show satellite', 'after a second tap: "' + c.text + '" / "' + c.name + '"');
+}
+// Whole route: the dashed route line is all inside the map.
+async function checkWholeRoute(page, mapSel) {
+  await page.click(mapBtn(mapSel, 'Whole route')); await page.waitForTimeout(400);
+  var r = await page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel), mr = m.getBoundingClientRect();
+    var line = m.querySelector('path[stroke-dasharray="6 6"]');
+    if (!line) return null;
+    var b = line.getBoundingClientRect();
+    return { out: Math.max(mr.top - b.top, b.bottom - mr.bottom, mr.left - b.left, b.right - mr.right) };
+  }, mapSel);
+  ok(r, 'no route line');
+  ok(r.out <= 2, 'route line runs ' + px(r.out) + ' outside the map');
+}
+// Find boat: the boat ends up in the middle of the map.
+async function boatOffCentre(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel), mr = m.getBoundingClientRect();
+    var b = m.querySelector('.boat-ico');
+    if (!b) return null;
+    var br = b.getBoundingClientRect();
+    return Math.hypot((br.left + br.right) / 2 - (mr.left + mr.right) / 2, (br.top + br.bottom) / 2 - (mr.top + mr.bottom) / 2);
+  }, mapSel);
+}
+async function checkFindBoat(page, mapSel) {
+  await page.click(mapBtn(mapSel, 'Find boat')); await page.waitForTimeout(400);
+  var d = await boatOffCentre(page, mapSel);
+  ok(d !== null, 'no boat on the map');
+  ok(d <= 4, 'boat is ' + px(d) + ' from the middle of the map');
+}
+var TRIP_BUTTONS = ['Satellite', 'Find boat', 'Whole route'];
 
 // ---- Helpers run in the page ----
 function rect(page, sel) {
@@ -174,6 +291,14 @@ function textLines(page, sel) {         // lines the button's words take
 }
 async function bars(page) {
   return { thumb: await rect(page, '#thumbBar'), tab: await rect(page, 'nav.tabbar') };
+}
+// Scroll the page's content to its top or bottom. Framed pages scroll inside
+// #scroller (Task 4.2, F9); anything else scrolls the window.
+function scrollPage(page, where) {
+  return page.evaluate(function (w) {
+    var sc = document.getElementById('scroller') || document.scrollingElement;
+    sc.scrollTop = w === 'bottom' ? sc.scrollHeight : 0;
+  }, where);
 }
 function ok(v, msg) { if (!v) throw new Error(msg); }
 function px(n) { return Math.round(n * 10) / 10 + ' px'; }
@@ -237,7 +362,7 @@ var CHECKS = [
     ok(r.bg === 'rgba(0, 0, 0, 0)', 'has a box colour ' + r.bg);
   } },
   { name: 'numbers and Trip tools fit above the bars without scrolling', sizes: ['phone', 'phoneToolbars', 'ipad'], run: async function (page) {
-    await page.evaluate(function () { window.scrollTo(0, 0); });
+    await scrollPage(page, 'top');
     await page.waitForTimeout(150);
     var r = await bars(page), st = await rect(page, '#statsCard'), tb = await rect(page, '#toolsBtn');
     ok(st.bottom <= r.thumb.top, 'numbers end ' + px(st.bottom - r.thumb.top) + ' below the thumb bar');
@@ -246,11 +371,11 @@ var CHECKS = [
     ok(m.height >= 120, 'map only ' + px(m.height) + ' tall');
   } },
   { name: 'Planning aid line scrolls fully above the bars', sizes: ALL, run: async function (page) {
-    await page.evaluate(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
+    await scrollPage(page, 'bottom');
     await page.waitForTimeout(200);
     var r = await bars(page), n = await rect(page, '.nfn');
     ok(n.bottom <= r.thumb.top + 0.5, 'Planning aid line ends ' + px(n.bottom - r.thumb.top) + ' under the thumb bar');
-    await page.evaluate(function () { window.scrollTo(0, 0); });
+    await scrollPage(page, 'top');
   } },
   { name: 'iPad: thumb bar at most 560 px wide and centred', sizes: ['ipad'], run: async function (page) {
     var w = await rect(page, '#thumbBar .tbIn'), vw = await page.evaluate(function () { return document.documentElement.clientWidth; });
@@ -371,6 +496,55 @@ var CHECKS = [
     });
     ok(looks[0] === looks[1], 'Get a new code and Stop this device now look different: ' + looks.join(' / '));
   }, after: async function (page) { await page.evaluate(function () { document.getElementById('contBox').hidden = true; document.getElementById('contBtn').hidden = false; }); } },
+  { name: 'Live map: no + and −; Satellite, Find boat, Whole route buttons (44 px, inside the map); pinch zoom on (F8, F13)', sizes: ['phone', 'ipad'], shot: 'map-buttons', run: async function (page) {
+    await checkMapButtons(page, '#map', TRIP_BUTTONS);
+  } },
+  { name: 'Live map at its smallest (120 px tall): all three buttons fit inside, in one row', sizes: ['phone', 'small', 'text200'], run: async function (page, size) {
+    if (size === 'text200') {
+      // 200 % text: the buttons wrap, so the map keeps at least their height + 60 px (fix wave 5).
+      if (SHOTS) {
+        await page.evaluate(function () { var sc = document.getElementById('scroller'); sc.scrollTop += document.getElementById('map').getBoundingClientRect().top - 4; });
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: path.join(SHOTS, 'live-map-text200.png') });
+        await page.evaluate(function () { document.getElementById('scroller').scrollTop = 0; });
+      }
+      // A short window squeezes the map to its smallest.
+      await page.setViewportSize({ width: 195, height: 260 }); await page.waitForTimeout(600);
+      try {
+        var r = await page.evaluate(function () { var m = document.getElementById('map'); return { mapH: m.getBoundingClientRect().height, barH: m.querySelector('.tm-btns').getBoundingClientRect().height }; });
+        if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-smallest-text200.png') });
+        ok(r.mapH >= Math.max(120, r.barH + 60) - 1, 'map ' + px(r.mapH) + ' tall with ' + px(r.barH) + ' of buttons');
+        await checkMapButtons(page, '#map', TRIP_BUTTONS);
+      } finally { await page.setViewportSize({ width: 195, height: 422 }); await page.waitForTimeout(400); }
+      return;
+    }
+    await page.evaluate(function () { document.getElementById('map').style.height = '120px'; });
+    await page.waitForTimeout(100);
+    if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-120px-' + page.viewportSize().width + '.png') });
+    var tops = await page.$$eval('#map .tm-btn', function (l) { return l.filter(function (b) { return !b.hidden; }).map(function (b) { return Math.round(b.getBoundingClientRect().top); }); });
+    ok(tops.every(function (t) { return Math.abs(t - tops[0]) <= 1; }), 'buttons are not in one row on a 120 px map (tops ' + tops.join(', ') + ')');
+    try { await checkMapButtons(page, '#map', TRIP_BUTTONS); }
+    finally { await page.evaluate(function () { document.getElementById('map').style.height = ''; window.dispatchEvent(new Event('resize')); }); await page.waitForTimeout(300); }
+  } },
+  { name: 'Live map: the button row does not move when Find boat comes and goes (fix wave 7)', sizes: ['phone'], run: async function (page) {
+    var r = await page.evaluate(function () {
+      var bs = Array.prototype.slice.call(document.querySelectorAll('#map .tm-btn'));
+      var sat = bs.filter(function (b) { return b.textContent === 'Satellite'; })[0], fb = bs.filter(function (b) { return b.textContent === 'Find boat'; })[0];
+      // With no boat yet, tripmap.js marks Find boat tm-wait (unseen, place kept).
+      var a = sat.getBoundingClientRect().left; fb.classList.add('tm-wait');
+      var b = sat.getBoundingClientRect().left, seen = getComputedStyle(fb).visibility; fb.classList.remove('tm-wait');
+      return { a: a, b: b, seen: seen };
+    });
+    ok(Math.abs(r.a - r.b) < 0.5, 'Satellite moved ' + px(r.b - r.a) + ' when Find boat hid');
+    ok(r.seen === 'hidden', 'Find boat still seen with no boat (' + r.seen + ')');
+  } },
+  { name: 'Live map: Satellite reads Chart ("Show chart") while on, remembered on this phone', sizes: ['phone'], run: async function (page) {
+    await checkSatToggle(page, '#map', true);
+  } },
+  { name: 'Live map: Whole route shows the full route; Find boat puts the boat in the middle', sizes: ['phone'], run: async function (page) {
+    await checkWholeRoute(page, '#map');
+    await checkFindBoat(page, '#map');
+  } },
   { name: 'no script errors on the page', sizes: ALL, run: async function (page, size, h) {
     ok(h.errors.length === 0, h.errors.join(' / '));
   } }
@@ -492,8 +666,410 @@ var SCENARIOS = [
     var rows = await visibleButtons(page, '#toolsSheet .toolRows button');
     var got = rows.map(function (b) { return b.text; });
     ok(JSON.stringify(got) === JSON.stringify(SHEET_ROWS), rows.length + ' rows: ' + got.join(' | '));
+  } },
+  { name: 'family page map: no + and −; Satellite / Chart (not saved), Find boat, Whole route', size: 'phone', shot: 'family-map',
+    opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+    await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+    await checkMapButtons(page, '#map', TRIP_BUTTONS);
+    await checkSatToggle(page, '#map', false);
+    await checkWholeRoute(page, '#map');
+    await checkFindBoat(page, '#map');
+  } },
+  { name: 'family page map on iPad: the three buttons', size: 'ipad', shot: 'family-map',
+    opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+    await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+    await checkMapButtons(page, '#map', TRIP_BUTTONS);
+  } },
+  { name: 'Plan map: no + and −; Satellite and Whole route; one finger scrolls the page, two fingers move the map', size: 'phone', shot: 'plan-map',
+    opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+    await page.locator('#map').scrollIntoViewIfNeeded();
+    await checkMapButtons(page, '#map', ['Satellite', 'Whole route']);
+    await checkSatToggle(page, '#map', true);
+    await checkWholeRoute(page, '#map');
+    var d = await page.evaluate(function () { return { drag: map.dragging.enabled(), pinch: map.touchZoom.enabled(), ta: getComputedStyle(document.getElementById('map')).touchAction }; });
+    ok(!d.drag, 'one-finger drag moves the map (the page cannot scroll past it)');
+    ok(d.pinch, 'two-finger pinch is off');
+    ok(d.ta !== 'none', 'touch-action is none: the page cannot scroll over the map');
+    var hint = await page.evaluate(function () { var e = document.querySelector('#map .tm-hint'); return e && e.textContent.trim(); });
+    ok(hint === 'Use two fingers to move the map', 'hint "' + hint + '"');
+    await page.click('#fullBtn'); await page.waitForTimeout(300);
+    ok(await page.evaluate(function () { return map.dragging.enabled(); }), 'full screen: one finger does not move the map');
+    await page.click('#fullBtn'); await page.waitForTimeout(300);
+    ok(!(await page.evaluate(function () { return map.dragging.enabled(); })), 'after full screen: one finger moves the map again');
   } }
 ];
+
+// ---- The bottom bar never moves (Task 4.2, F9) ----
+// Framed pages scroll inside their own area (#scroller), so the page itself
+// never scrolls: Safari's toolbar stays put and the bar has nothing to jump with.
+// A one-finger swipe (raw touch events, as a finger on glass) moves the content.
+async function swipe(page, x, y, dy) {
+  var cdp = await page.context().newCDPSession(page), n = 12;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x, y: y }] });
+  for (var i = 1; i <= n; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x, y: y + dy * i / n }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(250);
+}
+function frameState(page) {
+  return page.evaluate(function () {
+    var se = document.scrollingElement, sc = document.getElementById('scroller');
+    var tab = document.querySelector('nav.tabbar'), thumb = document.getElementById('thumbBar');
+    var tr = tab.getBoundingClientRect();
+    var barTop = tr.top;
+    if (thumb && getComputedStyle(thumb).display !== 'none' && thumb.offsetHeight) barTop = Math.min(barTop, thumb.getBoundingClientRect().top);
+    var last = null;
+    if (sc) {
+      var kids = sc.querySelectorAll('*');
+      for (var i = kids.length - 1; i >= 0; i--) {
+        var r = kids[i].getBoundingClientRect();
+        if (r.height > 0 && getComputedStyle(kids[i]).position !== 'fixed' && !kids[i].closest('.leaflet-container, dialog, [hidden]')) { last = { tag: kids[i].tagName + (kids[i].className ? '.' + String(kids[i].className).split(' ')[0] : ''), bottom: r.bottom }; break; }
+      }
+    }
+    return {
+      docH: se.scrollHeight, ih: window.innerHeight, winY: window.scrollY,
+      sc: !!sc, scTop: sc ? sc.scrollTop : 0, scH: sc ? sc.scrollHeight : 0, scCH: sc ? sc.clientHeight : 0,
+      scW: sc ? sc.scrollWidth - sc.clientWidth : 0,
+      tabTop: tr.top, barTop: barTop, last: last
+    };
+  });
+}
+async function checkBarStill(page, at) {
+  var a = await frameState(page);
+  ok(a.docH <= a.ih + 1, 'the page itself scrolls: ' + px(a.docH) + ' tall in a ' + px(a.ih) + ' window');
+  ok(a.sc, 'no scroll area (#scroller)');
+  if (a.scH <= a.scCH + 20) {   // short page: nothing to scroll, but still nothing may sit under the bar
+    ok(at.short, 'content fits without scrolling (' + px(a.scH) + ' in ' + px(a.scCH) + '): pick a smaller size');
+    ok(a.last && a.last.bottom <= a.barTop + 0.5, 'the last thing on the page (' + (a.last && a.last.tag) + ') sits under the bars');
+    return;
+  }
+  ok(a.scW <= 1, 'content scrolls sideways by ' + px(a.scW));
+  ok(a.scTop === 0, 'not at the top to begin with (' + px(a.scTop) + ')');
+  await swipe(page, at.x, at.y, -260);                    // finger moves up: content scrolls down
+  var b = await frameState(page);
+  ok(b.scTop > Math.min(40, a.scH - a.scCH - 2), 'a swipe on ' + at.what + ' did not scroll the content (' + px(b.scTop) + ')');
+  ok(b.winY === 0 && b.docH <= b.ih + 1, 'the page itself scrolled (' + px(b.winY) + ')');
+  ok(Math.abs(b.tabTop - a.tabTop) < 0.5, 'tab bar moved ' + px(b.tabTop - a.tabTop) + ' while scrolling down');
+  await scrollPage(page, 'bottom'); await page.waitForTimeout(150);
+  var c = await frameState(page);
+  ok(Math.abs(c.tabTop - a.tabTop) < 0.5, 'tab bar moved ' + px(c.tabTop - a.tabTop) + ' at the bottom');
+  ok(c.last && c.last.bottom <= c.barTop + 0.5, 'the last thing on the page (' + (c.last && c.last.tag) + ') ends ' + px(c.last ? c.last.bottom - c.barTop : 0) + ' under the bars');
+  await swipe(page, at.x, Math.min(at.y, a.ih * 0.4), 300);   // and back up
+  await scrollPage(page, 'top'); await page.waitForTimeout(150);
+  var d = await frameState(page);
+  ok(Math.abs(d.tabTop - a.tabTop) < 0.5, 'tab bar moved ' + px(d.tabTop - a.tabTop) + ' after scrolling back up');
+  ok(Math.abs(a.tabTop + (await rect(page, 'nav.tabbar')).height - a.ih) < 1, 'tab bar is not on the bottom edge');
+}
+var F9_PAGES = [
+  { what: 'Plan', opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, at: { x: 195, y: 300 }, sizes: ['phone', 'landscape', 'ipad'] },
+  { what: 'Live Start screen', opts: { noTrip: true }, at: { x: 195, y: 300 }, sizes: ['phone', 'landscape'] },
+  { what: 'Live trip screen', opts: {}, at: { x: 195, y: 150 }, sizes: ['phone', 'landscape'] },
+  { what: 'Menu', opts: { noTrip: true, file: 'menu.html' }, at: { x: 160, y: 250 }, sizes: ['small', 'landscape'] },
+  { what: 'My Trips', opts: { noTrip: true, file: 'mytrips.html' }, at: { x: 160, y: 250 }, sizes: ['small', 'landscape'], short: true },
+  { what: 'My Boat', opts: { noTrip: true, file: 'boat.html' }, at: { x: 160, y: 250 }, sizes: ['phone'] }
+].concat(['customs', 'log', 'float-plan', 'family-tab', 'share', 'safety', 'settings'].map(function (f) {
+  return { what: 'Menu page ' + f, opts: { noTrip: true, file: f + '.html', query: f === 'float-plan' ? '#captain' : '' }, at: { x: 160, y: 250 }, sizes: ['small'], short: true };
+}));
+F9_PAGES.forEach(function (p) {
+  p.sizes.forEach(function (size) {
+    SCENARIOS.push({ name: p.what + ': the page itself never scrolls, its content does, and the tab bar stays put (F9)', size: size, opts: p.opts,
+      shot: 'f9-' + p.what.toLowerCase().replace(/\W+/g, '-'), run: function (page) { return checkBarStill(page, { x: Math.min(p.at.x, SIZES[size].w / 2), y: Math.min(p.at.y, SIZES[size].h / 2), what: p.what, short: p.short }); } });
+  });
+});
+SCENARIOS.push({ name: 'Plan full-screen map covers the screen; the page does not scroll behind it (F9)', size: 'phone', shot: 'f9-plan-mapfull',
+  opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  await page.locator('#fullBtn').scrollIntoViewIfNeeded();
+  await page.click('#fullBtn'); await page.waitForTimeout(400);
+  var r = await rect(page, '#mapwrap'), m = await rect(page, '#map');
+  var vp = await page.evaluate(function () { return { w: innerWidth, h: innerHeight, se: document.scrollingElement.scrollHeight }; });
+  ok(Math.abs(r.top) < 1 && Math.abs(r.bottom - vp.h) < 1 && Math.abs(r.left) < 1 && Math.abs(r.right - vp.w) < 1, 'full-screen map box is ' + JSON.stringify(r));
+  ok(m.height > vp.h * 0.7, 'map only ' + px(m.height) + ' tall');
+  ok(vp.se <= vp.h + 1, 'the page itself scrolls under the full-screen map');
+  ok((await barsHidden(page))[0] === true, 'tab bar shows over the full-screen map');
+} });   // left in full screen for the screenshot
+SCENARIOS.push({ name: 'Plan: one finger on the map scrolls the content past it (F13 with F9)', size: 'phone',
+  opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  var m0 = await page.evaluate(function () {
+    var m = document.getElementById('map'), sc = document.getElementById('scroller') || document.scrollingElement;
+    sc.scrollTop += m.getBoundingClientRect().top - 120;   // the map near the top of the screen
+    return { top: m.getBoundingClientRect().top, st: sc.scrollTop, c: map.getCenter() };
+  });
+  await swipe(page, 195, m0.top + 100, -200);
+  var m1 = await page.evaluate(function () { var sc = document.getElementById('scroller') || document.scrollingElement; return { st: sc.scrollTop, c: map.getCenter(), winY: scrollY }; });
+  ok(m1.st > m0.st + 40, 'content did not scroll (' + px(m1.st - m0.st) + ')');
+  ok(m1.winY === 0, 'the page itself scrolled');
+  ok(Math.abs(m1.c.lat - m0.c.lat) < 1e-6 && Math.abs(m1.c.lng - m0.c.lng) < 1e-6, 'the map moved under one finger');
+} });
+SCENARIOS.push({ name: 'Plan: pulling down from the top reloads the page (its "Pull to refresh" line); a short pull does not (F9)', size: 'phone',
+  opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  await scrollPage(page, 'top');
+  await page.evaluate(function () { window.__notReloaded = 1; });
+  await swipe(page, 195, 250, 50);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a short pull reloaded the page');
+  await Promise.all([page.waitForEvent('load', { timeout: 8000 }), swipe(page, 195, 250, 180)]);
+  ok(await page.evaluate(function () { return window.__notReloaded === undefined; }), 'a long pull did not reload the page');
+} });
+SCENARIOS.push({ name: 'Live: pulling down never reloads the trip (F9)', size: 'phone', run: async function (page) {
+  await scrollPage(page, 'top');
+  await page.evaluate(function () { window.__notReloaded = 1; });
+  await swipe(page, 195, 250, 200); await page.waitForTimeout(800);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'the Live page reloaded');
+} });
+SCENARIOS.push({ name: 'Live: the Menu panel over the trip still scrolls inside its frame (F9)', size: 'small', shot: 'f9-live-menu-panel', run: async function (page) {
+  await page.click('nav.tabbar a[href*="menu.html"]');
+  await page.waitForSelector('.lp.lp-on iframe', { timeout: 5000 });
+  var f = await (await page.$('.lp iframe')).contentFrame();
+  await f.waitForLoadState('load'); await page.waitForTimeout(300);
+  var r = await f.evaluate(function () {
+    var se = document.scrollingElement, out = { inPanel: document.documentElement.classList.contains('in-panel'), scroller: !!document.getElementById('scroller'), h: se.scrollHeight, ih: innerHeight };
+    se.scrollTop = se.scrollHeight; out.top = se.scrollTop;
+    var l = document.querySelector('#menuList li:last-child').getBoundingClientRect(); out.lastBottom = l.bottom;
+    return out;
+  });
+  ok(r.inPanel && !r.scroller, 'panel page set up as a full page: ' + JSON.stringify(r));
+  ok(r.h > r.ih, 'menu fits in the small panel, nothing to scroll (' + px(r.h) + ' in ' + px(r.ih) + ')');
+  ok(r.top > 0, 'the panel did not scroll');
+  ok(r.lastBottom <= r.ih + 0.5, 'last Menu row ends ' + px(r.lastBottom - r.ih) + ' below the panel');
+} });
+SCENARIOS.push({ name: 'Float plan prints the whole page, not one screenful (F9)', size: 'small', opts: { noTrip: true, file: 'float-plan.html', query: '#captain' }, run: async function (page) {
+  await page.emulateMedia({ media: 'print' });
+  var r = await page.evaluate(function () {
+    var sc = document.getElementById('scroller'), cs = sc && getComputedStyle(sc);
+    return { sc: !!sc, ov: cs && cs.overflowY, h: sc && sc.getBoundingClientRect().height, sh: sc && sc.scrollHeight, doc: document.scrollingElement.scrollHeight };
+  });
+  await page.emulateMedia({ media: 'screen' });
+  ok(r.sc, 'no scroll area on the float plan');
+  ok(r.ov === 'visible' && r.h >= r.sh - 1, 'printing would cut the page to one screen: ' + JSON.stringify(r));
+} });
+SCENARIOS.push({ name: 'Live Start: with "Adjust this trip" open, everything still scrolls clear of the bar (F9)', size: 'phone', shot: 'f9-live-adjust', opts: { noTrip: true }, run: async function (page) {
+  await page.locator('#adjBtn').scrollIntoViewIfNeeded();
+  await page.click('#adjBtn'); await page.waitForSelector('#adjPanel:not([hidden])');
+  await scrollPage(page, 'top'); await page.waitForTimeout(100);
+  await checkBarStill(page, { x: 195, y: 300, what: 'Live Start with Adjust open' });
+  await scrollPage(page, 'bottom'); await page.waitForTimeout(150);
+  var c = await frameState(page);
+  ok(c.last && c.last.bottom <= c.barTop + 0.5, 'the last thing (' + (c.last && c.last.tag) + ') ends ' + px(c.last ? c.last.bottom - c.barTop : 0) + ' under the bar');
+  var p = await rect(page, '#adjPanel');
+  ok(p.bottom <= c.barTop + 0.5, 'Adjust panel ends ' + px(p.bottom - c.barTop) + ' under the bar');
+} });
+SCENARIOS.push({ name: 'a text field low on the page is brought into view when it gets focus (F9)', size: 'small', shot: 'f9-boat-focus',
+  opts: { noTrip: true, file: 'boat.html', waitFor: '#boatForm input' }, run: async function (page) {
+  var id = await page.evaluate(function () { var l = document.querySelectorAll('#boatForm input'); var e = l[l.length - 1]; return e && e.id; });
+  ok(id, 'no field on My Boat');
+  await scrollPage(page, 'top'); await page.waitForTimeout(100);
+  var before = await rect(page, '#' + id), ih = SIZES.small.h;
+  ok(before.top > ih, 'the last field already shows at the top (' + px(before.top) + '): test needs it lower');
+  await page.evaluate(function (id) { document.getElementById(id).focus({ preventScroll: true }); }, id);
+  await page.waitForTimeout(600);
+  var after = await rect(page, '#' + id);
+  ok(after.top >= 0 && after.bottom <= ih, 'focused field is at ' + px(after.top) + '-' + px(after.bottom) + ', outside the ' + px(ih) + ' screen');
+  ok((await barsHidden(page))[0] === true, 'tab bar still showing while typing');
+  var w = await page.evaluate(function () { return { se: document.scrollingElement.scrollHeight, ih: innerHeight, y: scrollY }; });
+  ok(w.se <= w.ih + 1 && w.y === 0, 'the page itself scrolled');
+} });
+
+// ---- Open pages pick up new versions by themselves (Task 4.3, F10) ----
+// opts.su.v is what version.json says; the test changes it to "publish" a new
+// version. Timers are shortened through window.__selfUpdateTest (see openLive).
+function suOpts(extra) { var o = { su: { v: 'test-old' } }; for (var k in extra) o[k] = extra[k]; return o; }
+async function markPage(page) { await page.evaluate(function () { window.__notReloaded = 1; }); }
+async function reloaded(page) { return page.evaluate(function () { return window.__notReloaded === undefined; }); }
+async function publish(page, opts) {
+  await page.waitForFunction(function () { return window.SelfUpdate && SelfUpdate._state && SelfUpdate._state().base === 'test-old'; }, null, { timeout: 5000 });
+  opts.su.v = 'test-new';
+}
+var SU_PLAN = suOpts({ noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' });
+SCENARIOS.push({ name: 'new version: the Plan page reloads by itself once idle, at the same scroll position (F10)', size: 'phone', opts: SU_PLAN, run: async function (page) {
+  await page.evaluate(function () { document.getElementById('scroller').scrollTop = 700; });
+  var y0 = await page.evaluate(function () { return document.getElementById('scroller').scrollTop; });
+  ok(y0 > 300, 'Plan page too short to scroll (' + y0 + ')');
+  await markPage(page);
+  await publish(page, SU_PLAN);
+  await page.waitForEvent('load', { timeout: 10000 });
+  await page.waitForTimeout(1500);
+  ok(await reloaded(page), 'did not reload');
+  var y1 = await page.evaluate(function () { return document.getElementById('scroller').scrollTop; });
+  ok(Math.abs(y1 - y0) <= 2, 'scroll was ' + y0 + ', after the reload ' + y1);
+  var again = await page.evaluate(function () { return SelfUpdate._state(); });
+  ok(again.base === 'test-new' && !again.newVer, 'after the reload: ' + JSON.stringify(again));
+} });
+var SU_HIDDEN = suOpts({ noTrip: true, file: 'menu.html' });
+SCENARIOS.push({ name: 'new version: a page sent to the background reloads even just after a tap; a visible one waits (F10)', size: 'phone', opts: SU_HIDDEN, run: async function (page) {
+  await markPage(page);
+  await publish(page, SU_HIDDEN);
+  // Keep tapping: it waits.
+  for (var i = 0; i < 6; i++) { await page.mouse.click(5, 300); await page.waitForTimeout(400); }
+  ok(!(await reloaded(page)), 'reloaded while being tapped');
+  await page.mouse.click(5, 300);
+  await Promise.all([page.waitForEvent('load', { timeout: 5000 }), page.evaluate(function () {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'hidden'; } });
+    document.dispatchEvent(new Event('visibilitychange'));
+  })]);
+  ok(await reloaded(page), 'did not reload once in the background');
+} });
+SCENARIOS.push({ name: 'new version: Live during a practice trip shows one line and does not reload; it reloads after the trip ends (F10)', size: 'phone', shot: 'f10-live-after-trip',
+  opts: suOpts({}), run: async function (page) {
+  var opts = this.opts;
+  await markPage(page);
+  await publish(page, opts);
+  await page.waitForSelector('#suNote:not([hidden])', { timeout: 5000 });
+  var line = await page.$eval('#suNote', function (e) { return e.textContent.trim(); });
+  ok(line === 'A new version is ready. It loads after this trip.', 'line "' + line + '"');
+  ok(await page.evaluate(function () { return document.getElementById('tripStatus').contains(document.getElementById('suNote')); }), 'line not in the status area');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-f10-live-line-during-trip.png') });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'the Live page reloaded during the trip');
+  await page.click('#stopBtn'); await page.waitForTimeout(150);
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.click('#stopYes')]);
+  ok(await reloaded(page), 'did not reload after the trip');
+  await page.waitForSelector('#ended:not([hidden])', { timeout: 5000 });
+  ok(!(await page.$('#suNote')), 'the line still shows after the new version loaded');
+} });
+var SU_OD = suOpts({ file: 'family.html', query: '#k=test-family-key', family: true, familyOverdue: true, noTrip: true, waitFor: '#odAlert:not([hidden])' });
+SCENARIOS.push({ name: 'new version: the tracking page does not reload while the overdue notice shows (F10)', size: 'phone', opts: SU_OD, run: async function (page) {
+  await markPage(page);
+  await publish(page, SU_OD);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await page.$eval('#odAlert', function (e) { return e.hidden; })), 'overdue notice not showing');
+  ok(!(await reloaded(page)), 'reloaded over the overdue notice');
+} });
+var SU_FAM = suOpts({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .boat-ico' });
+SCENARIOS.push({ name: 'new version: the tracking page with no overdue notice reloads by itself (F10)', size: 'phone', opts: SU_FAM, run: async function (page) {
+  await markPage(page);
+  await publish(page, SU_FAM);
+  await page.waitForEvent('load', { timeout: 10000 });
+  ok(await reloaded(page), 'did not reload');
+  ok(await page.evaluate(function () { return localStorage.length === 0 || Object.keys(localStorage).every(function (k) { return k.indexOf('cx:test') === 0 || k.indexOf('cx:beta:setup') === 0 || k === 'cx:beta:setupOffered'; }); }), 'the tracking page saved something on the phone');
+} });
+var SU_TYPE = suOpts({ noTrip: true, file: 'log.html', waitFor: '#noteText' });
+SCENARIOS.push({ name: 'new version: no reload while a text field has focus; it reloads once the field is left (F10)', size: 'phone', opts: SU_TYPE, run: async function (page) {
+  await page.focus('#noteText');
+  await markPage(page);
+  await publish(page, SU_TYPE);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded while typing');
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.evaluate(function () { document.activeElement.blur(); })]);
+  ok(await reloaded(page), 'did not reload after the field was left');
+} });
+
+// ---- Batch 4 fix wave ----
+function setVisible(page, vis) {
+  return page.evaluate(function (vis) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return vis; } });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, vis);
+}
+var SU_EXP = suOpts({ noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' });
+SCENARIOS.push({ name: 'new version: no reload while an expander is open; it reloads once it is closed (fix wave 1)', size: 'phone', opts: SU_EXP, run: async function (page) {
+  await page.evaluate(function () { document.querySelector('details.mdrow').open = true; });
+  await markPage(page);
+  await publish(page, SU_EXP);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded with an expander open');
+  // A "Show all" button that is open (as Departure times' once the forecast is in).
+  await page.evaluate(function () { document.querySelector('details.mdrow').open = false; var b = document.createElement('button'); b.id = 'testShowAll'; b.textContent = 'Show fewer'; b.setAttribute('aria-expanded', 'true'); document.getElementById('scroller').prepend(b); });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded with "Show all" open');
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.evaluate(function () { document.getElementById('testShowAll').setAttribute('aria-expanded', 'false'); })]);
+  ok(await reloaded(page), 'did not reload once closed');
+} });
+var SU_EDIT = suOpts({ noTrip: true, file: 'log.html', waitFor: '#noteText' });
+SCENARIOS.push({ name: 'new version: typed and not saved never reloads, even in the background; after Add it does (fix wave 2)', size: 'phone', opts: SU_EDIT, run: async function (page) {
+  await page.click('#noteText');
+  await page.keyboard.type('Stream 4 ft');
+  await page.evaluate(function () { document.activeElement.blur(); });
+  await markPage(page);
+  await publish(page, SU_EDIT);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded with unsaved typing (idle)');
+  await setVisible(page, 'hidden'); await page.waitForTimeout(1500);
+  ok(!(await reloaded(page)), 'reloaded with unsaved typing (in the background)');
+  ok(await page.$eval('#noteText', function (e) { return e.value; }) === 'Stream 4 ft', 'the typing is gone');
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.click('#noteAdd')]);
+  ok(await reloaded(page), 'did not reload after Add');
+} });
+var SU_BACK = suOpts({ noTrip: true, file: 'log.html', waitFor: '#noteText' });
+SCENARIOS.push({ name: 'new version: back at the front it waits 60 s (here 1.5 s) before reloading (fix wave 3)', size: 'phone', opts: SU_BACK, run: async function (page) {
+  await page.focus('#noteText');                    // holds it off while idle time passes
+  await markPage(page);
+  await publish(page, SU_BACK);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(2500);
+  ok(!(await reloaded(page)), 'reloaded while the field had focus');
+  await setVisible(page, 'hidden'); await page.waitForTimeout(300);
+  await setVisible(page, 'visible');
+  await page.evaluate(function () { document.activeElement.blur(); });
+  await page.waitForTimeout(900);
+  ok(!(await reloaded(page)), 'reloaded within a second of coming back to the front');
+  await page.waitForEvent('load', { timeout: 10000 });
+  ok(await reloaded(page), 'did not reload after the wait');
+} });
+async function swipeXY(page, x, y, dx, dy) {
+  var cdp = await page.context().newCDPSession(page), n = 12;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x, y: y }] });
+  for (var i = 1; i <= n; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / n, y: y + dy * i / n }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(400);
+}
+SCENARIOS.push({ name: 'pull to refresh: not from a text field, not a sideways swipe, not while typing (fix wave 4)', size: 'phone', opts: { noTrip: true, file: 'log.html', waitFor: '#noteText' }, run: async function (page) {
+  await scrollPage(page, 'top');
+  await page.evaluate(function () { window.__notReloaded = 1; });
+  var f = await rect(page, '#noteText');
+  await swipeXY(page, f.left + 20, f.top + f.height / 2, 0, 180);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a pull that started on the text field reloaded the page');
+  await swipeXY(page, 60, 200, 250, 120);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a sideways swipe reloaded the page');
+  await page.evaluate(function () { var e = document.getElementById('noteText'); e.value = 'x'; e.dispatchEvent(new Event('input', { bubbles: true })); e.blur(); });
+  await swipe(page, 195, 200, 180);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a pull with unsaved typing reloaded the page');
+  ok(await page.evaluate(function () { return getComputedStyle(document.documentElement).overscrollBehaviorY === 'none' && getComputedStyle(document.body).overscrollBehaviorY === 'none'; }), 'html.inscroll or its body lets Safari pull (fix wave 10)');
+} });
+SCENARIOS.push({ name: 'home-port picker map: Satellite only (no Whole route), no + and \u2212 (fix wave 7)', size: 'phone', opts: { noTrip: true }, run: async function (page) {
+  await page.click('#adjBtn'); await page.waitForTimeout(200);
+  await page.locator('#hpBtn').scrollIntoViewIfNeeded();
+  await page.click('#hpBtn'); await page.waitForSelector('#hpMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
+  await checkMapButtons(page, '#hpMap', ['Satellite']);
+} });
+var PAST = { 'cx:beta:pasttrips': [{ id: 'p1', startedAt: Date.now() - 86400e3, endedAt: Date.now() - 80000e3, durationMin: 160, distanceNm: 60, positions: 4,
+  track: [[26.77, -80.03], [26.85, -79.6], [26.9, -79.1], [26.77, -77.33]], route: 'abaco', home: false, endedHow: 'arrived' }] };
+SCENARIOS.push({ name: 'My Trips past-trip map: no + and \u2212; Satellite and Whole route (fix wave 6)', size: 'phone', shot: 'fixwave-mytrips-map',
+  opts: { noTrip: true, file: 'mytrips.html', seed: PAST, waitFor: '.pasttrip' }, run: async function (page) {
+  await page.click('.pasttrip button:text-is("View track")');
+  await page.waitForSelector('.pmap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
+  await page.locator('.pmap').scrollIntoViewIfNeeded();
+  if (SHOTS) await page.locator('.pmap').screenshot({ path: path.join(SHOTS, 'mytrips-past-map.png') });
+  await checkMapButtons(page, '.pmap', ['Satellite', 'Whole route']);
+  await page.click(mapBtn('.pmap', 'Whole route')); await page.waitForTimeout(300);
+} });
+var MYROUTE = { 'cx:beta:setup': { prefilled: 'friend', agreedAt: Date.now(), boat: { name: 'My boat', type: 'Center console', length: '30', engines: 'twin outboards', cruiseKt: 26, tankGal: 300, burnGph: 30 },
+  limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [],
+  myRoute: { name: 'My route', points: [{ name: 'Start', lat: 26.77, lon: -80.03 }, { name: 'Mid', lat: 26.9, lon: -79.1 }, { name: 'End', lat: 26.77, lon: -77.33 }] } } };
+SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Whole route (fix wave 6)', size: 'phone', shot: 'fixwave-onboard-map',
+  opts: { noTrip: true, file: 'setup.html', seed: MYROUTE, waitFor: '#obStart' }, run: async function (page) {
+  await page.click('#obStart');
+  for (var i = 0; i < 14 && !(await page.$('#rtMine')); i++) {
+    var nx = await page.$('#obNext');
+    if (!nx) break;
+    await nx.click(); await page.waitForTimeout(200);
+  }
+  ok(await page.$('#rtMine'), 'could not reach the route step');
+  await page.click('#rtMine');
+  await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
+  if (SHOTS) await page.locator('#obMap').screenshot({ path: path.join(SHOTS, 'onboard-route-map.png') });
+  await checkMapButtons(page, '#obMap', ['Satellite', 'Whole route']);
+  await checkWholeRoute(page, '#obMap');
+} });
 
 // ======================= Plan page (index.html#captain, F5) =======================
 // A made-up forecast (calm, gentle east wind, 5 days, hourly), with hour labels in
@@ -684,11 +1260,16 @@ var PLAN_CHECKS = [
     ok(b.length >= 2, 'chips: ' + b.length);
     ok(b.every(function (x) { return x.h >= 44; }), 'a chip is ' + px(Math.min.apply(null, b.map(function (x) { return x.h; }))));
   } },
-  { name: 'Radar, Fit route and Full screen sit under the map', run: async function (page) {
+  { name: 'Radar and Full screen sit under the map; Whole route is on the map (Task 4.1)', run: async function (page) {
     var m = await rect(page, '#map');
-    for (var id of ['#radarBtn', '#fitBtn', '#fullBtn']) {
+    for (var id of ['#radarBtn', '#fullBtn']) {
       var r = await rect(page, id);
       ok(r && r.shown && r.top >= m.bottom - 1, id + ' not under the map');
+    }
+    ok(!(await page.$('#fitBtn')), 'the old Fit route button is still there');
+    if (LEAFLET_DIR) {
+      var w = await page.locator(mapBtn('#map', 'Whole route')).boundingBox();
+      ok(w && w.y >= m.top && w.y + w.height <= m.bottom, 'Whole route not inside the map');
     }
   } },
   { name: 'Tides: open under the map, each chart with a text line of highs and lows', run: async function (page) {
@@ -874,10 +1455,16 @@ async function runPlan(browser, base, report, shot) {
       var s = SIZES[sizeName], tag = 'plan-' + trip + '-' + sizeName + '-' + s.w + 'x' + s.h;
       if (SHOTS) await h.page.screenshot({ path: path.join(SHOTS, tag + '-full.png'), fullPage: true });
       await shot(h.page, tag + '-top');
+      if (SHOTS) {
+        await scrollPage(h.page, 'bottom');
+        await h.page.waitForTimeout(200);
+        await shot(h.page, tag + '-bottom');
+        await scrollPage(h.page, 'top');
+      }
       for (var c of PLAN_CHECKS) {
         try { await c.run(h.page, sizeName, h); report(true, c.name, sizeName + ', ' + trip); }
         catch (e) { report(false, c.name, sizeName + ', ' + trip, e.message.split('\n')[0]); }
-        try { await h.page.evaluate(function () { document.querySelectorAll('details[open]').forEach(function (d) { d.open = false; }); window.scrollTo(0, 0); }); } catch (e) {}
+        try { await h.page.evaluate(function () { document.querySelectorAll('details[open]').forEach(function (d) { d.open = false; }); var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); }); } catch (e) {}
       }
       await h.ctx.close();
     }
@@ -904,16 +1491,16 @@ async function runPlan(browser, base, report, shot) {
   }
   async function shot(page, file) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, file + '.png'), fullPage: false }); }
   try {
-    for (var sizeName of Object.keys(SIZES)) {
+    for (var sizeName of (process.env.ONLY ? [] : Object.keys(SIZES))) {
       var h = await openLive(browser, base, sizeName);
       var page = h.page;
       var s = SIZES[sizeName], tag = sizeName + '-' + s.w + 'x' + s.h;
       await shot(page, tag + '-top');
       if (SHOTS) {
-        await page.evaluate(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
+        await scrollPage(page, 'bottom');
         await page.waitForTimeout(200);
         await shot(page, tag + '-bottom');
-        await page.evaluate(function () { window.scrollTo(0, 0); });
+        await scrollPage(page, 'top');
       }
       for (var c of CHECKS) {
         if (c.sizes !== ALL && c.sizes.indexOf(sizeName) < 0) continue;
@@ -931,6 +1518,7 @@ async function runPlan(browser, base, report, shot) {
           await page.evaluate(function () {
             var d = document.getElementById('toolsSheet'); if (d && d.open) d.close();
             ['stopDialog', 'arrDialog', 'destDialog'].forEach(function (id) { var e = document.getElementById(id); if (e) e.hidden = true; });
+            var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0;
             window.scrollTo(0, 0);
           });
         } catch (e) {}
@@ -938,13 +1526,16 @@ async function runPlan(browser, base, report, shot) {
       await h.ctx.close();
     }
     for (var sc of SCENARIOS) {
-      var hh = await openLive(browser, base, sc.size, sc.opts);
-      try { await sc.run(hh.page); report(true, sc.name, sc.size); }
+      if (process.env.ONLY && sc.name.indexOf(process.env.ONLY) < 0) continue;
+      var hh;
+      try { hh = await openLive(browser, base, sc.size, sc.opts); }
+      catch (e) { report(false, sc.name, sc.size, 'page did not open: ' + e.message.split('\n')[0]); continue; }
+      try { await sc.run.call(sc, hh.page); report(true, sc.name, sc.size); }
       catch (e) { report(false, sc.name, sc.size, e.message.split('\n')[0]); }
       if (sc.shot) await shot(hh.page, sc.size + '-' + sc.shot);
       await hh.ctx.close();
     }
-    if (!process.env.ONLY_LIVE) await runPlan(browser, base, report, shot);
+    if (!process.env.ONLY_LIVE && !process.env.ONLY) await runPlan(browser, base, report, shot);
   } catch (e) {
     fails++; console.log('FAIL the check run stopped: ' + e.message);
   }

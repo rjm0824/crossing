@@ -173,7 +173,7 @@ function renderBest(){
     b.innerHTML=`<b>${fmtDay(etTime(x.d,12))}</b>`+(x.o
       ?`<span class="lv ${LV[x.o.level]}">${WORD[x.o.level]}</span><small>${fmtT(x.o.dep)} · ${x.o.worstWave.toFixed(1)} ft max${top===x?'<em>★ Best day</em>':''}</small>`
       :`<small>${dayNote(x.d)}</small>`);
-    b.onclick=()=>{DAY=x.d;try{localStorage.setItem('cx:beta:crossDay',x.d)}catch(e){};render();window.scrollTo(0,0);};
+    b.onclick=()=>{DAY=x.d;try{localStorage.setItem('cx:beta:crossDay',x.d)}catch(e){};render();const sc=document.getElementById('scroller');if(sc)sc.scrollTop=0;window.scrollTo(0,0);};
     box.appendChild(b);
   });
 }
