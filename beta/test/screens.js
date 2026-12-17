@@ -1115,11 +1115,16 @@ var PLAN_CHECKS = [
     ok(b.length >= 2, 'chips: ' + b.length);
     ok(b.every(function (x) { return x.h >= 44; }), 'a chip is ' + px(Math.min.apply(null, b.map(function (x) { return x.h; }))));
   } },
-  { name: 'Radar, Fit route and Full screen sit under the map', run: async function (page) {
+  { name: 'Radar and Full screen sit under the map; Whole route is on the map (Task 4.1)', run: async function (page) {
     var m = await rect(page, '#map');
-    for (var id of ['#radarBtn', '#fitBtn', '#fullBtn']) {
+    for (var id of ['#radarBtn', '#fullBtn']) {
       var r = await rect(page, id);
       ok(r && r.shown && r.top >= m.bottom - 1, id + ' not under the map');
+    }
+    ok(!(await page.$('#fitBtn')), 'the old Fit route button is still there');
+    if (LEAFLET_DIR) {
+      var w = await page.locator(mapBtn('#map', 'Whole route')).boundingBox();
+      ok(w && w.y >= m.top && w.y + w.height <= m.bottom, 'Whole route not inside the map');
     }
   } },
   { name: 'Tides: open under the map, each chart with a text line of highs and lows', run: async function (page) {
@@ -1305,10 +1310,16 @@ async function runPlan(browser, base, report, shot) {
       var s = SIZES[sizeName], tag = 'plan-' + trip + '-' + sizeName + '-' + s.w + 'x' + s.h;
       if (SHOTS) await h.page.screenshot({ path: path.join(SHOTS, tag + '-full.png'), fullPage: true });
       await shot(h.page, tag + '-top');
+      if (SHOTS) {
+        await scrollPage(h.page, 'bottom');
+        await h.page.waitForTimeout(200);
+        await shot(h.page, tag + '-bottom');
+        await scrollPage(h.page, 'top');
+      }
       for (var c of PLAN_CHECKS) {
         try { await c.run(h.page, sizeName, h); report(true, c.name, sizeName + ', ' + trip); }
         catch (e) { report(false, c.name, sizeName + ', ' + trip, e.message.split('\n')[0]); }
-        try { await h.page.evaluate(function () { document.querySelectorAll('details[open]').forEach(function (d) { d.open = false; }); window.scrollTo(0, 0); }); } catch (e) {}
+        try { await h.page.evaluate(function () { document.querySelectorAll('details[open]').forEach(function (d) { d.open = false; }); var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); }); } catch (e) {}
       }
       await h.ctx.close();
     }
