@@ -38,7 +38,7 @@
       <p class="note"><span id="depHow">Tap a time to see it; your pick is saved on this device. ★ marks the best departure.</span> <span id="depFrom">Departure options from the Palm Beach Inlet.</span></p>
       <p class="note" id="callHow">The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ~26 kt / 30 mph). Your limits: under 3 ft = go; 3–4 ft = crossable, not comfortable; over 4 ft = no; no north wind against the Gulf Stream.</p>
       <p class="note"><b>A draft, not a decision:</b> check NWS and your charts, then make the call.</p>
-      <p class="note">Best day this week: the best morning departure for each day, scored the same way. Tap a day to plan it.</p>
+      <p class="note">Best day this week: the best departure for each day that arrives before dark (mornings; today, the times still ahead), scored the same way. Tap a day to plan it.</p>
       <p class="note models" id="models"></p>
       <p class="note">Hour by hour: seas = significant wave height (ft) and period (s). Wind in knots with the direction it blows from. Model data (Open-Meteo / NOAA GFS-Wave, ECMWF); it smooths things out, so expect bigger sets.</p>
       <p class="note" id="tideNote"></p>
@@ -49,6 +49,7 @@
 <section class="card" id="depCard">
   <h2>Departure times</h2>
   <div class="deps" id="deps"></div>
+  <button type="button" class="showall" id="depsAll" aria-controls="deps" aria-expanded="false" hidden></button>
 </section>
 
 <section class="card" id="bestCard">
@@ -82,6 +83,7 @@
 <section class="card" id="legsCard">
   <h2>Hour by hour along the route</h2>
   <div class="scroll"><table id="legs"></table></div>
+  <button type="button" class="showall" id="legsAll" aria-controls="legs" aria-expanded="false" hidden></button>
 </section>
 
 <section class="card" id="moreDetail">
@@ -147,6 +149,7 @@
 <script src="js/active-route.js?v=20261127b"></script>
 <script src="js/forecast.js?v=20261126r17"></script>
 <script src="js/warnings.js?v=20261128b"></script>
+<script src="js/trip-math.js?v=code1"></script>
 <script src="js/plan.js?v=20261128e"></script>
 <script src="js/tides.js?v=20261120"></script>
 <script src="js/tripmap.js?v=p62"></script>

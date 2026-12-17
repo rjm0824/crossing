@@ -13,31 +13,73 @@ function saveDep(ms,actual){const v={day:etDate(new Date(ms)),ms,home:HOME,actua
 function chosenDep(){
   const v=savedDep();return v&&v.day===DAY?{ms:v.ms,actual:!!v.actual}:null;
 }
+// Sunset on a day at a route point (0 = the departure point), from the forecast's daily figures.
+function sunsetAt(day,i){
+  const pt=FC&&FC.route&&FC.route[i],d=pt&&pt.w&&pt.w.daily||(i===0?FC&&FC.daily:null);
+  const k=d&&d.time?d.time.indexOf(day):-1;
+  return k>=0&&d.sunset&&d.sunset[k]?etMs(d.sunset[k]):null;
+}
+// "arrives after dark": the run's arrival at the last point is after sunset at the
+// destination (or at the departure point when the destination has none). Information, not a No-go.
+function markDark(o,sunMs){
+  o.sunsetMs=sunMs;
+  o.dark=o.level>=0&&TripMath.afterDark(o.rows[o.rows.length-1].t.getTime(),sunMs);
+  return o;
+}
+// The departure times to score on a day (F7: today's afternoon too, up to an hour before sunset).
+function dayOptions(day){
+  const now=Date.now(),d0=etTime(day,0).getTime(),sunDep=sunsetAt(day,0);
+  const sunArr=sunsetAt(day,FC.route.length-1)||sunDep;
+  const hrs=TripMath.depHours(day===etDate(new Date(now)),(now-d0)/3600e3,sunDep==null?null:(sunDep-d0)/3600e3);
+  return {sunArr,opts:hrs.map(h=>markDark(scoreRun(etTime(day,h)),sunArr))};
+}
+// "Show all" (F5): both lists start short on each day; the choice isn't saved.
+let DEPS_ALL=false,LEGS_ALL=false,LISTDAY=null;
+function showAllBtn(id,all,n,word,onTap){
+  const b=$(id);if(!b)return;
+  b.hidden=n==null;if(n==null)return;
+  b.textContent=all?'Show fewer '+word:'Show all '+n+' '+word;
+  b.setAttribute('aria-expanded',all?'true':'false');
+  b.onclick=onTap;
+}
 function render(){
   renderDays();
   if(!FC)return;
+  if(LISTDAY!==DAY){DEPS_ALL=false;LEGS_ALL=false;LISTDAY=DAY;}
   renderBest();
-  const now=new Date();
-  const opts=[];for(let h=5.5;h<=11;h+=0.5){const dep=etTime(DAY,h);if(dep>now-1800e3)opts.push(scoreRun(dep));}
-  const deps=$('deps');deps.innerHTML='';
+  const dd=dayOptions(DAY),opts=dd.opts;
+  const deps=$('deps');deps.innerHTML='';showAllBtn('depsAll',false,null);
   const ch=chosenDep();let chosen=null;
-  if(ch){chosen=opts.find(o=>o.dep.getTime()===ch.ms);if(!chosen){chosen=scoreRun(new Date(ch.ms));chosen.extra=true;opts.unshift(chosen);}chosen.actual=ch.actual;chosen.captain=ch.captain;}
+  if(ch){chosen=opts.find(o=>o.dep.getTime()===ch.ms);if(!chosen){chosen=markDark(scoreRun(new Date(ch.ms)),dd.sunArr);chosen.extra=true;opts.unshift(chosen);}chosen.actual=ch.actual;chosen.captain=ch.captain;}
   const fromCaptain=!!(chosen&&chosen.captain);
   deps.style.display=fromCaptain?'none':'';
-  $('depHow').textContent=fromCaptain?(chosen.actual?'This is the time the captain left.':'This is the departure time the captain picked.'):'Tap a time to see it; your pick is saved on this device. ★ marks the best departure.';
+  $('depHow').textContent=fromCaptain?(chosen.actual?'This is the time the captain left.':'This is the departure time the captain picked.'):'Tap a time to see it; your pick is saved on this device. ★ marks the best departure that arrives before dark. The 3 best show first; "Show all" lists every time.';
   if(!opts.length){clearTiles();$('call').innerHTML='<div class="badge na">Past</div><div class="why">No departure windows left for this day. Pick another day.</div>';$('flags').innerHTML='';renderLegs(null);renderInside(null);renderTFF(null);return;}
-  const valid=opts.filter(o=>o.level>=0&&!o.extra);
-  const best=valid.length?valid.reduce((a,b)=>(b.level<a.level||(b.level===a.level&&b.worstWave<a.worstWave))?b:a):null;
+  // ★ Best: lowest level, then lowest worst wave, then earliest; never one that arrives after dark.
+  const best=TripMath.bestDep(opts);
+  let cur=null;
   // Tapping a time saves it, unless the boat has already left (then a tap only previews).
-  const select=(o,el,tap)=>{deps.querySelectorAll('.dep').forEach(x=>x.classList.remove('sel'));if(el)el.classList.add('sel');
+  const select=(o,tap)=>{cur=o;
+    deps.querySelectorAll('.dep').forEach(x=>{const on=x._o===o;x.classList.toggle('sel',on);x.setAttribute('aria-pressed',on?'true':'false');});
     if(tap&&!(chosen&&chosen.actual))saveDep(o.dep.getTime(),false);
     showCall(o,o===best);renderLegs(o.level<0?null:o);renderInside(o);renderTFF(o);};
-  let bestEl=null,chosenEl=null;
-  opts.forEach(o=>{const d=document.createElement('div');d.className='dep '+(o.level<0?'':LV[o.level]);
-    const tag=o.extra?(o.actual?'LEFT':'YOUR TIME'):o===best?'★ BEST':'';
-    d.innerHTML=`<b>${fmtT(o.dep)}</b>${o.level<0?'no data':(o.worstWave.toFixed(1)+' ft max')}${tag?'<span class="star">'+tag+'</span>':''}`;d.onclick=()=>select(o,d,true);deps.appendChild(d);if(o===best)bestEl=d;if(o===chosen)chosenEl=d;});
-  if(chosen)select(chosen,chosenEl);
-  else if(best)select(best,bestEl);
+  const draw=()=>{
+    const keep=[chosen,cur].filter(Boolean).map(o=>o.dep.getTime());
+    const sv=savedDep();if(sv&&sv.day===DAY)keep.push(sv.ms);
+    const short=TripMath.shortDeps(opts,keep);
+    const list=DEPS_ALL?opts.slice().sort((a,b)=>a.dep-b.dep):short;
+    deps.innerHTML='';
+    list.forEach(o=>{const d=document.createElement('button');d.type='button';d._o=o;
+      d.className='dep '+(o.level<0?'':LV[o.level])+(o===cur?' sel':'');d.setAttribute('aria-pressed',o===cur?'true':'false');
+      const tag=o.extra?(o.actual?'LEFT':'YOUR TIME'):o===best?'★ BEST':'';
+      d.innerHTML=`<b>${fmtT(o.dep)}</b>${o.level<0?'no data':(o.worstWave.toFixed(1)+' ft max')}${tag?'<span class="star">'+tag+'</span>':''}${o.dark?'<span class="darktag">arrives after dark</span>':''}`;
+      d.onclick=()=>select(o,true);deps.appendChild(d);});
+    showAllBtn('depsAll',DEPS_ALL,opts.length>short.length?opts.length:null,'times',()=>{DEPS_ALL=!DEPS_ALL;draw();});
+  };
+  // Shown first: the captain's saved or LEFT time, else ★ Best, else (every time arrives after dark) the best of those.
+  const first=chosen||best||TripMath.bestDep(opts,true);
+  cur=first;draw();
+  if(first)select(first);
   else{clearTiles();$('call').innerHTML='<div class="badge na">No data</div><div class="why">The forecast doesn\'t reach this day yet.</div>';$('flags').innerHTML='';renderLegs(null);renderInside(null);renderTFF(null);}
 }
 function showCall(o,isBest){
@@ -45,7 +87,7 @@ function showCall(o,isBest){
   const lead=o.actual?'Left at':o.captain?'Captain\'s departure':isBest?'Best departure':'Departure';
   if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>The forecast doesn't cover this time.</div>`;$('flags').innerHTML='';return;}
   const txt=o.level===0?'Looks like a go':o.level===1?'Crossable, not comfortable':'Not today';
-  $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}</div>`;
+  $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}</div>`;
   $('flags').innerHTML=o.flags.map(f=>`<li>${esc(f)}</li>`).join('')||'<li>No wind-against-Stream, storm or gust flags.</li>';
   renderTiles(o,arr);
 }
@@ -109,9 +151,14 @@ function briefText(o){
 // ---------- Best day this week (row 12) ----------
 // The same scoring as the answer card, run for each day's departure times.
 function bestOfDay(d){
-  const now=Date.now(),opts=[];
-  for(let h=5.5;h<=11;h+=0.5){const dep=etTime(d,h);if(dep>now-1800e3){const o=scoreRun(dep);if(o.level>=0)opts.push(o);}}
-  return opts.length?opts.reduce((a,b)=>(b.level<a.level||(b.level===a.level&&b.worstWave<a.worstWave))?b:a):null;
+  // Today: the times still ahead, afternoon included (F7); other days the mornings. Never one that arrives after dark.
+  return TripMath.bestDep(dayOptions(d).opts);
+}
+// Why a day has no best time.
+function dayNote(d){
+  if(d!==etDate(new Date()))return 'No forecast for that day yet';
+  const o=dayOptions(d).opts;
+  return !o.length?'Today\u2019s departures have passed':o.some(x=>x.dark)?'Today\u2019s times left all arrive after dark':'No forecast for today\u2019s times';
 }
 function renderBest(){
   const box=$('bestDays');if(!FC){box.innerHTML='';return;}
@@ -125,7 +172,7 @@ function renderBest(){
     b.className='bestday'+(x.d===DAY?' on':'');
     b.innerHTML=`<b>${fmtDay(etTime(x.d,12))}</b>`+(x.o
       ?`<span class="lv ${LV[x.o.level]}">${WORD[x.o.level]}</span><small>${fmtT(x.o.dep)} · ${x.o.worstWave.toFixed(1)} ft max${top===x?'<em>★ Best day</em>':''}</small>`
-      :`<small>${x.d===etDate(new Date())&&etTime(x.d,11)<new Date()-1800e3?'This morning\u2019s departures have passed':'No forecast for that morning yet'}</small>`);
+      :`<small>${dayNote(x.d)}</small>`);
     b.onclick=()=>{DAY=x.d;try{localStorage.setItem('cx:beta:crossDay',x.d)}catch(e){};render();window.scrollTo(0,0);};
     box.appendChild(b);
   });
@@ -133,8 +180,11 @@ function renderBest(){
 function cls(v,lo,hi){return v==null?'':v>hi?'n':v>=lo?'m':'g';}
 function renderLegs(o){
   const t=$('legs');
-  if(!o){t.innerHTML='';return;}
-  t.innerHTML='<tr><th>Point</th><th>Pass</th><th>Seas</th><th>Wind</th><th>Rain</th></tr>'+o.rows.map(r=>{const v=r.v;
+  if(!o){t.innerHTML='';showAllBtn('legsAll',false,null);return;}
+  // F5: the first 3 points, with "Show all N points".
+  const rows=LEGS_ALL?o.rows:o.rows.slice(0,3);
+  showAllBtn('legsAll',LEGS_ALL,o.rows.length>3?o.rows.length:null,'points',()=>{LEGS_ALL=!LEGS_ALL;renderLegs(o);});
+  t.innerHTML='<tr><th>Point</th><th>Pass</th><th>Seas</th><th>Wind</th><th>Rain</th></tr>'+rows.map(r=>{const v=r.v;
     const windCls=(MY.noNorth&&isNorthish(v.dir)&&(r.wp.ocean||r.wp.id==='inlet'))?cls(v.wind,MY.windKt-5,MY.windKt-0.1):cls(v.wind,MY.windKt,MY.windKt+5);
     return `<tr><td>${esc(r.wp.name)}<br><small style="color:var(--soft)">${Math.round(RT.cum[RT.wp.indexOf(r.wp)])} nm${v.sst!=null||v.air!=null?'<br>Water '+(v.sst==null?'–':Math.round(v.sst)+'°')+' · Air '+(v.air==null?'–':Math.round(v.air)+'°'):''}</small></td><td>${fmtT(r.t)}</td><td class="${cls(v.wave,MY.seasFt-1,MY.seasFt)}">${v.wave==null?'–':v.wave.toFixed(1)+' ft'}<br><small>${v.per==null?'':v.per.toFixed(0)+'s '+dirName(v.wdir)}</small></td><td class="${windCls}">${v.wind==null?'–':Math.round(v.wind)+' kt '+dirName(v.dir)}<br><small>${v.gust==null?'':'gusts '+Math.round(v.gust)}</small></td><td>${v.rain==null?'–':v.rain+'%'}</td></tr>`;}).join('');
 }

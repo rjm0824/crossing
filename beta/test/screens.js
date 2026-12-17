@@ -495,6 +495,12 @@ function fakeTides(url) {
   }
   return { predictions: out };
 }
+// A time today in Eastern time (hours as decimals), for the page clock.
+function etAt(hours) {
+  var d = etToday().split('-').map(Number), noon = new Date(Date.UTC(d[0], d[1] - 1, d[2], 17));
+  var h = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(noon) % 24;
+  return new Date(Date.UTC(d[0], d[1] - 1, d[2]) + (hours + 17 - h) * 3600e3);
+}
 function planSeed(opts) {
   var now = Date.now();
   var data = {
@@ -524,6 +530,7 @@ async function openPlan(browser, base, sizeName, opts) {
     return route.abort();      // tiles, radar, anything else
   });
   await ctx.addInitScript(planSeed(opts));
+  if (opts.clockEt != null) await ctx.clock.setFixedTime(etAt(opts.clockEt));   // the page's clock, Eastern time today
   var page = await ctx.newPage();
   page.setDefaultTimeout(4000);
   var errors = [];
@@ -542,6 +549,26 @@ async function openPlan(browser, base, sizeName, opts) {
   await page.waitForTimeout(400);
   return { ctx: ctx, page: page, errors: errors, state: state };
 }
+function depList(page) {
+  return page.evaluate(function () {
+    var m = document.getElementById('depsAll');
+    return { cards: Array.prototype.map.call(document.querySelectorAll('#deps .dep'), function (e) {
+        return { tag: e.tagName, pressed: e.getAttribute('aria-pressed'), h: e.getBoundingClientRect().height, time: e.querySelector('b').textContent,
+          best: /BEST/.test(e.textContent), dark: /arrives after dark/.test(e.textContent) };
+      }),
+      more: m && m.checkVisibility() ? { text: m.textContent.trim(), exp: m.getAttribute('aria-expanded'), h: m.getBoundingClientRect().height } : null,
+      call: document.getElementById('call').textContent };
+  });
+}
+function legList(page) {
+  return page.evaluate(function () {
+    var m = document.getElementById('legsAll');
+    return { rows: document.querySelectorAll('#legs tr').length - 1,
+      more: m && m.checkVisibility() ? { text: m.textContent.trim(), exp: m.getAttribute('aria-expanded'), h: m.getBoundingClientRect().height } : null };
+  });
+}
+// "2:30 PM" -> 14.5
+function clockHours(t) { var m = /(\d+):(\d+) (AM|PM)/.exec(t); return (+m[1] % 12 + (m[3] === 'PM' ? 12 : 0)) + +m[2] / 60; }
 function shownTop(page, sel) {
   return page.evaluate(function (sel) {
     var e = document.querySelector(sel); if (!e) return { missing: true };
@@ -667,6 +694,30 @@ var PLAN_CHECKS = [
     ok(b.h >= 44, 'tap height ' + px(b.h));
     ok(b.others === 0, b.others + ' other buttons beside it');
   } },
+  { name: 'Departure times: 3 buttons (aria-pressed) and "Show all 12 times" that reveals 12', run: async function (page) {
+    var d = await depList(page);
+    ok(d.cards.length === 3, d.cards.length + ' cards: ' + d.cards.map(function (c) { return c.time; }).join(', '));
+    ok(d.cards.every(function (c) { return c.tag === 'BUTTON' && (c.pressed === 'true' || c.pressed === 'false') && c.h >= 44; }), 'cards are not 44 px buttons with aria-pressed');
+    ok(d.cards.filter(function (c) { return c.pressed === 'true'; }).length === 1, 'not exactly one pressed');
+    ok(d.more && d.more.text === 'Show all 12 times' && d.more.exp === 'false' && d.more.h >= 44, 'button: ' + JSON.stringify(d.more));
+    await page.click('#depsAll');
+    d = await depList(page);
+    ok(d.cards.length === 12, 'after Show all: ' + d.cards.length);
+    ok(d.more.exp === 'true' && d.more.text === 'Show fewer times', 'after Show all the button says ' + JSON.stringify(d.more));
+    ok(d.cards.filter(function (c) { return c.pressed === 'true'; }).length === 1, 'the pick is lost');
+    await page.click('#depsAll');
+    ok((await depList(page)).cards.length === 3, 'Show fewer does not go back to 3');
+  } },
+  { name: 'Hour by hour: 3 rows and "Show all 7 points"', run: async function (page) {
+    var l = await legList(page);
+    ok(l.rows === 3, l.rows + ' rows');
+    ok(l.more && l.more.text === 'Show all 7 points' && l.more.exp === 'false' && l.more.h >= 44, 'button: ' + JSON.stringify(l.more));
+    await page.click('#legsAll');
+    l = await legList(page);
+    ok(l.rows === 7 && l.more.exp === 'true', 'after Show all: ' + l.rows + ' rows, ' + JSON.stringify(l.more));
+    await page.click('#legsAll');
+    ok((await legList(page)).rows === 3, 'Show fewer does not go back to 3');
+  } },
   { name: 'Planning aid line still shows', run: async function (page) {
     var t = await page.$eval('.nfn', function (e) { return e.checkVisibility() ? e.textContent.trim() : ''; });
     ok(t === 'Planning aid, not for navigation. The captain decides.', t);
@@ -676,6 +727,40 @@ var PLAN_CHECKS = [
   } }
 ];
 var PLAN_SCENARIOS = [
+  { name: 'Plan: today at 2:10 PM offers afternoon times up to an hour before sunset, all tagged "arrives after dark", none starred', size: 'phone', opts: { clockEt: 14 + 10 / 60 }, shot: 'plan-afternoon', run: async function (h) {
+    await h.page.click('#days button:nth-child(1)');
+    await h.page.waitForTimeout(300);
+    var d = await depList(h.page);
+    ok(d.cards.length === 3 && d.more && d.more.text === 'Show all 5 times', d.cards.length + ' cards, button ' + JSON.stringify(d.more));
+    await h.page.click('#depsAll');
+    d = await depList(h.page);
+    var hrs = d.cards.map(function (c) { return clockHours(c.time); });
+    ok(hrs.join(',') === '14.5,15,15.5,16,16.5', 'times: ' + d.cards.map(function (c) { return c.time; }).join(', '));
+    ok(d.cards.every(function (c) { return c.dark && !c.best; }), 'a card is not tagged or is starred');
+    ok(/Arrives after dark \(sunset 5:32 PM\)\./.test(d.call), 'call line: ' + d.call);
+    var today = await h.page.$eval('#bestDays button', function (e) { return e.textContent; });
+    ok(/arrive after dark/.test(today), 'Best day, today: ' + today);
+    await h.page.click('#depsAll');
+  } },
+  { name: 'Plan: today at 4:00 AM runs 5:30 AM to 4:30 PM; after-dark times tagged, the ★ Best never one of them', size: 'phone', opts: { clockEt: 4 }, shot: 'plan-early', run: async function (h) {
+    await h.page.click('#days button:nth-child(1)');
+    await h.page.waitForTimeout(300);
+    var d = await depList(h.page);
+    ok(d.more && d.more.text === 'Show all 23 times', 'button ' + JSON.stringify(d.more));
+    ok(d.cards.some(function (c) { return c.best && !c.dark; }), 'no daylight ★ Best in the short list');
+    ok(!/Arrives after dark/.test(d.call), 'the Best call says after dark: ' + d.call);
+    await h.page.click('#depsAll');
+    d = await depList(h.page);
+    var dark = d.cards.filter(function (c) { return c.dark; }), hrs = d.cards.map(function (c) { return clockHours(c.time); });
+    ok(hrs[0] === 5.5 && hrs[hrs.length - 1] === 16.5, 'from ' + d.cards[0].time + ' to ' + d.cards[d.cards.length - 1].time);
+    ok(dark.length && dark.every(function (c) { return !c.best && clockHours(c.time) >= 12; }), 'after-dark tags: ' + dark.map(function (c) { return c.time; }).join(', '));
+    ok(d.cards.filter(function (c) { return c.best; }).length === 1, 'not exactly one ★ Best');
+    // Tapping an after-dark time: the call line says so plainly.
+    await h.page.click('#deps .dep:last-child');
+    var call = await h.page.$eval('#call', function (e) { return e.textContent; });
+    ok(/Arrives after dark \(sunset 5:32 PM\)\./.test(call), 'call line after tapping 4:30 PM: ' + call);
+    if (SHOTS) await h.page.screenshot({ path: path.join(SHOTS, 'phone-plan-early-all.png'), fullPage: true });
+  } },
   { name: 'Plan: saved forecast banner stays on top of the call', size: 'phone', shot: 'plan-saved', run: async function (h) {
     h.state.fail = true;
     await h.page.reload({ waitUntil: 'load' });

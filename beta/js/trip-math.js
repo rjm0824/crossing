@@ -1,4 +1,4 @@
-// ---------- Trip maths (Live page and family page) ----------
+// ---------- Trip maths (Live page, family page and the Plan page departure times) ----------
 // Calculations only: no screen code, no saved data, reads no other file.
 // The route, gate line and arrival rule are passed in by the page.
 // Loaded as a plain script (defines the global TripMath) and by Node for tests.
@@ -216,7 +216,54 @@ var TripMath = (function () {
     return out;
   }
 
+  // ---------- Plan page: departure times (F5, F7) ----------
+  // Hours are decimals in Eastern time (5.5 = 5:30 AM).
+  // Other days: every half hour 5:30 to 11:00. Today: every half hour from the
+  // next half hour after now up to one hour before sunset at the departure point
+  // (rounded down to the half hour), never before 5:30. No sunset known: 11:00.
+  function depHours(isToday, nowHour, sunsetHour) {
+    var first = 5.5, last = 11, out = [];
+    if (isToday) {
+      if (isNum(nowHour)) first = Math.max(first, Math.floor(nowHour * 2) / 2 + 0.5);
+      if (isNum(sunsetHour)) last = Math.floor((sunsetHour - 1) * 2 + 1e-9) / 2;
+    }
+    for (var h = first; h <= last + 1e-9; h += 0.5) out.push(h);
+    return out;
+  }
+
+  // True when the arrival is after sunset (both in the same units). Unknown: false.
+  function afterDark(arrive, sunset) {
+    return isNum(arrive) && isNum(sunset) && arrive > sunset;
+  }
+
+  // Lowest level, then lowest worst wave, then earliest.
+  function better(a, b) {
+    if (a.level !== b.level) return a.level - b.level;
+    if (a.worstWave !== b.worstWave) return a.worstWave - b.worstWave;
+    return Number(a.dep) - Number(b.dep);
+  }
+  // The ★ Best departure: forecast data, not the captain's own extra time and
+  // not arriving after dark. allowDark: the one to show when every time arrives after dark.
+  function bestDep(options, allowDark) {
+    var c = (options || []).filter(function (o) { return o.level >= 0 && !o.extra && (allowDark || !o.dark); });
+    return c.length ? c.sort(better)[0] : null;
+  }
+  // The short list: the 3 best (after-dark times only behind the daylight ones),
+  // plus the saved or LEFT time(s) when not among them, in clock order.
+  // keepMs: a time, an array of times, or null.
+  function shortDeps(options, keepMs) {
+    var keep = keepMs == null ? [] : [].concat(keepMs).map(Number);
+    var c = (options || []).filter(function (o) { return o.level >= 0 && !o.extra; });
+    var top = c.filter(function (o) { return !o.dark; }).sort(better)
+      .concat(c.filter(function (o) { return o.dark; }).sort(better)).slice(0, 3);
+    (options || []).forEach(function (o) {
+      if (top.indexOf(o) < 0 && keep.indexOf(Number(o.dep)) >= 0) top.push(o);
+    });
+    return top.sort(function (a, b) { return Number(a.dep) - Number(b.dep); });
+  }
+
   return {
+    depHours: depHours, afterDark: afterDark, bestDep: bestDep, shortDeps: shortDeps,
     GATE_NM: GATE_NM, QUIET_MS: QUIET_MS,
     distNm: distNm, lineLength: lineLength, alongLine: alongLine, leftNm: leftNm,
     isGood: isGood, avgSpeed: avgSpeed, motion: motion, etaMs: etaMs,

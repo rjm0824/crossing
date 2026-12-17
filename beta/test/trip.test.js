@@ -739,6 +739,52 @@
     eq(PL.planSummaries(null, PMY, null).fuel, 'Forecast not loaded');
   });
 
+  // ---- Plan page: departure times (F5, F7, Dec 17) ----
+  var MORNING = [5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11];
+  check('depHours: other days give the 12 morning times 5:30 to 11:00', function () {
+    eq(JSON.stringify(TM.depHours(false, 14 + 10 / 60, 17.53)), JSON.stringify(MORNING), 'tomorrow');
+    eq(JSON.stringify(TM.depHours(false, 3, null)), JSON.stringify(MORNING), 'no sunset');
+  });
+  check('depHours: today runs from the next half hour to one hour before sunset', function () {
+    eq(JSON.stringify(TM.depHours(true, 14 + 10 / 60, 17.53)), JSON.stringify([14.5, 15, 15.5, 16, 16.5]), '14:10');
+    eq(JSON.stringify(TM.depHours(true, 17, 17.53)), '[]', '17:00');
+    var early = TM.depHours(true, 4, 17.53);
+    eq(early[0], 5.5, '04:00 starts at 5:30');
+    eq(early[early.length - 1], 16.5, '04:00 ends at 4:30 PM');
+    eq(early.length, 23, '04:00 every half hour');
+    eq(JSON.stringify(TM.depHours(true, 14, 17.53)), JSON.stringify([14.5, 15, 15.5, 16, 16.5]), 'on the hour: the next half hour');
+  });
+  check('afterDark: a 4:30 PM departure on a 5.9 h run arrives after a 5:32 PM sunset', function () {
+    eq(TM.afterDark(16.5 + 5.9, 17.53), true, '16:30');
+    eq(TM.afterDark(11 + 5.9, 17.53), false, '11:00');
+    eq(TM.afterDark(16.5 + 5.9, null), false, 'no sunset known');
+  });
+  // Options as the page builds them: dep (a time), level (0 go, 1 crossable, 2 no-go, -1 no data), worstWave, dark.
+  function dopt(h, level, wave, dark, extra) { return { dep: h * 3600e3, level: level, worstWave: wave, dark: !!dark, extra: !!extra }; }
+  function hrsOf(l) { return l.map(function (o) { return o.dep / 3600e3; }).join(','); }
+  check('bestDep: lowest level, then lowest worst wave, then earliest; never after dark', function () {
+    var o = [dopt(14.5, 0, 1.8, true), dopt(15, 0, 1.2, true), dopt(16.5, 0, 1.0, true), dopt(11, 0, 2.0), dopt(10, 0, 2.0), dopt(9, 1, 0.5)];
+    eq(TM.bestDep(o).dep, 10 * 3600e3, 'earliest of the two 2.0 ft go times');
+    var dark = [dopt(14.5, 0, 1.8, true), dopt(15, 0, 1.2, true), dopt(16.5, 0, 1.0, true)];
+    eq(TM.bestDep(dark), null, 'all after dark: no Best');
+    eq(TM.bestDep(dark, true).dep, 16.5 * 3600e3, 'allowDark picks the one to show');
+    eq(TM.bestDep([dopt(6, -1, 0), dopt(7, 0, 3, false, true)]), null, 'no data and the captain\'s extra time never Best');
+  });
+  check('shortDeps: the 3 best in clock order, plus the saved time when not among them', function () {
+    var o = MORNING.map(function (h, i) { return dopt(h, i < 6 ? 1 : 0, 1 + (i % 4) * 0.3); });
+    // go times: 8.5 (1.6) 9 (1.9) 9.5 (1.0) 10 (1.3) 10.5 (1.6) 11 (1.9)
+    eq(hrsOf(TM.shortDeps(o, null)), '8.5,9.5,10', 'three best (8:30 and 10:30 tie at 1.6 ft: the earlier wins)');
+    eq(hrsOf(TM.shortDeps(o, 6 * 3600e3)), '6,8.5,9.5,10', 'plus the saved 6:00');
+    eq(hrsOf(TM.shortDeps(o, 10 * 3600e3)), '8.5,9.5,10', 'saved already among them');
+    var left = [dopt(7.25, 0, 1.0, false, true)].concat(o);
+    eq(hrsOf(TM.shortDeps(left, 7.25 * 3600e3)), '7.25,8.5,9.5,10', 'the LEFT time');
+    eq(hrsOf(TM.shortDeps([dopt(15, 0, 1, true), dopt(15.5, 0, 1, true)], null)), '15,15.5', 'fewer than 3');
+  });
+  check('shortDeps: after-dark times only fill in behind the daylight ones', function () {
+    var o = [dopt(14.5, 0, 1.0, true), dopt(15, 0, 1.0, true), dopt(10, 1, 2.5), dopt(10.5, 1, 2.6)];
+    eq(hrsOf(TM.shortDeps(o, null)), '10,10.5,14.5');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');
