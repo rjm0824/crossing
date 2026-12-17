@@ -52,25 +52,37 @@
   // Pull down from the top to reload. Safari did this for the whole page; it
   // can't see inside the scroll area, so the page does it (the Plan page's
   // "Pull to refresh" line). Not on Live: a pull mid-trip must never reload it.
+  // Never from a field or slider, while typing, while something typed is not
+  // saved yet (self-update.js), or for a sideways swipe: only a straight pull down.
   if (page !== 'live') (function () {
-    var PULL = 90, y0 = null, dy = 0;
+    var PULL = 90, x0 = 0, y0 = null, dx = 0, dy = 0;
     var tip = document.createElement('div');
     tip.className = 'pulltip'; tip.setAttribute('aria-hidden', 'true'); tip.hidden = true;
     document.body.appendChild(tip);
-    function done() { y0 = null; dy = 0; tip.hidden = true; }
+    function done() { y0 = null; dx = dy = 0; tip.hidden = true; }
+    function blocked(e) {
+      var b = document.body.classList;
+      if (b.contains('mapfull') || b.contains('kbd')) return true;
+      if (window.SelfUpdate && SelfUpdate.unsaved()) return true;
+      var t = e.target;
+      return !!(t && t.closest && (t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || t.isContentEditable));
+    }
     scroller.addEventListener('touchstart', function (e) {
-      y0 = scroller.scrollTop <= 0 && e.touches.length === 1 && !document.body.classList.contains('mapfull') ? e.touches[0].clientY : null;
-      dy = 0;
+      y0 = scroller.scrollTop <= 0 && e.touches.length === 1 && !blocked(e) ? e.touches[0].clientY : null;
+      x0 = y0 === null ? 0 : e.touches[0].clientX;
+      dx = dy = 0;
     }, { passive: true });
     scroller.addEventListener('touchmove', function (e) {
       if (y0 === null) return;
       if (e.touches.length !== 1 || scroller.scrollTop > 0) { done(); return; }
       dy = e.touches[0].clientY - y0;
+      dx = e.touches[0].clientX - x0;
+      if (Math.abs(dx) > 12 && Math.abs(dx) >= Math.abs(dy)) { done(); return; }   // sideways: not a pull
       tip.hidden = dy < 24;
       tip.textContent = dy >= PULL ? '\u21bb Let go to refresh' : '\u2193 Pull to refresh';
     }, { passive: true });
     scroller.addEventListener('touchend', function () {
-      var go = y0 !== null && dy >= PULL;
+      var go = y0 !== null && dy >= PULL && Math.abs(dy) > Math.abs(dx);
       done();
       if (go) location.reload();
     });
@@ -107,7 +119,15 @@
     }
     function revealSoon(ms) { clearTimeout(revealT); revealT = setTimeout(reveal, ms); }
     document.addEventListener('focusin', function () { clearTimeout(timer); apply(); revealSoon(350); });
-    document.addEventListener('focusout', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
+    // After the keyboard closes, put the window back if iPhone left it shifted
+    // (the page itself never scrolls; only #scroller does).
+    document.addEventListener('focusout', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        apply();
+        if (!document.body.classList.contains('kbd') && (window.pageYOffset || window.pageXOffset)) window.scrollTo(0, 0);
+      }, 120);
+    });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', function () {
       if (document.body.classList.contains('kbd')) revealSoon(60);
     });

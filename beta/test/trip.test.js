@@ -743,6 +743,40 @@
     eq(mr({ recentTouch: true }), false, 'touched just now');
     eq(mr({ recentTouch: true, hidden: true }), true, 'touched, then left the page');
   });
+  check('self-update: never while something typed is not saved yet, even in the background (fix wave 2)', function () {
+    eq(mr({ edited: true }), false, 'typed, not saved');
+    eq(mr({ edited: true, hidden: true }), false, 'typed, not saved, hidden');
+    eq(mr({ edited: false, hidden: true }), true, 'saved, hidden');
+  });
+  check('self-update: typed fields count as typing to keep; tick boxes and sliders do not', function () {
+    if (!SU.editField) throw new Error('no SelfUpdate.editField');
+    eq(SU.editField({ tagName: 'INPUT', type: 'text' }), true, 'text');
+    eq(SU.editField({ tagName: 'INPUT', type: 'number' }), true, 'number');
+    eq(SU.editField({ tagName: 'TEXTAREA' }), true, 'textarea');
+    eq(SU.editField({ tagName: 'SELECT' }), true, 'select');
+    eq(SU.editField({ tagName: 'DIV', isContentEditable: true }), true, 'contenteditable');
+    eq(SU.editField({ tagName: 'INPUT', type: 'checkbox' }), false, 'checkbox');
+    eq(SU.editField({ tagName: 'INPUT', type: 'range' }), false, 'range');
+    eq(SU.editField({ tagName: 'BUTTON' }), false, 'button');
+  });
+  check('self-update: Save, Add, Use, Done, Start and Cancel buttons count as saving the typing', function () {
+    if (!SU.SAVE_WORDS) throw new Error('no SelfUpdate.SAVE_WORDS');
+    ['Save', 'Save trip', 'Add', 'Add point here', 'Use my route', 'Done', 'Start sharing', 'Cancel'].forEach(function (t) { eq(SU.SAVE_WORDS.test(t), true, t); });
+    ['Satellite', 'Whole route', 'Addresses', 'Delete'].forEach(function (t) { eq(SU.SAVE_WORDS.test(t), false, t); });
+  });
+  check('self-update: the page version is the saved copy\'s when a service worker serves the page (fix wave 8)', function () {
+    if (!SU.pageVersion) throw new Error('no SelfUpdate.pageVersion');
+    eq(SU.pageVersion('v-old', 'v-new'), 'v-old', 'worker first');
+    eq(SU.pageVersion(null, 'v-new'), 'v-new', 'no worker: the network');
+    eq(SU.pageVersion(null, null), null, 'nothing known');
+  });
+  check('self-update: during a trip on Live it never asks the phone to download the new copy (fix wave 9)', function () {
+    if (!SU.mayAskWorker) throw new Error('no SelfUpdate.mayAskWorker');
+    eq(SU.mayAskWorker({ underway: true, installing: false, waiting: false, sinceAskedMs: 1e9 }), false, 'underway');
+    eq(SU.mayAskWorker({ underway: false, installing: false, waiting: false, sinceAskedMs: 1e9 }), true, 'after the trip');
+    eq(SU.mayAskWorker({ underway: false, installing: true, waiting: false, sinceAskedMs: 1e9 }), false, 'already installing');
+    eq(SU.mayAskWorker({ underway: false, installing: false, waiting: false, sinceAskedMs: 5e3 }), false, 'asked 5 s ago');
+  });
   check('self-update: version.json matches VERSION in sw.js; sw.js never saves version.json', function () {
     if (!inNode) return;
     var fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');

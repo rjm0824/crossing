@@ -542,10 +542,14 @@
     drawList();
     loadLeaflet().then(function () {
       if (!document.body.contains(mapEl)) return;
-      map = L.map(mapEl, { zoomControl: true, attributionControl: true });
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 13, attribution: 'Tiles \u00a9 Esri, GEBCO' }).addTo(map);
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 13 }).addTo(map);
-      L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '\u00a9 OpenSeaMap' }).addTo(map);
+      // No + and \u2212 (RJ, app-wide): pinch to zoom; Satellite and Whole
+      // route buttons, as on the other maps (tripmap.js).
+      map = L.map(mapEl, { zoomControl: false, attributionControl: true });
+      var chart = addChartLayers(map);
+      chart.addButton('Whole route', function () {
+        if (pts.length) map.fitBounds(pts.map(function (p) { return [p.lat, p.lon]; }), { padding: [30, 30], maxZoom: 12, animate: false });
+        else map.setView([26.3, -79.4], 7, { animate: false });
+      });
       layer = L.layerGroup().addTo(map);
       map.on('click', function (e) { map.panTo(e.latlng); });
       if (pts.length) map.fitBounds(pts.map(function (p) { return [p.lat, p.lon]; }), { padding: [30, 30], maxZoom: 12 });

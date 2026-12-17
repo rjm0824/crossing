@@ -9,8 +9,12 @@
 //   typed or scrolled for 60 seconds.
 // - Never while: the overdue notice shows, a trip is underway on this page
 //   (the Live screen shows one line instead and loads the new version after
-//   the trip), a text field has focus, a pop-up or sheet is open, or the
-//   tracking page shows a held (last known) position.
+//   the trip), a text field has focus, something has been typed and not yet
+//   saved, a pop-up, sheet or expander is open, or the tracking page shows a
+//   held (last known) position.
+// - Back to the front: it waits 60 s again before reloading.
+// - Setup (onboarding) never reloads by itself: it keeps the answers on the
+//   screen only, so it just notes the new version; the next normal open gets it.
 // - Captain pages (saved for no signal): it first waits until the phone has
 //   saved the new version, so the page still opens with no signal.
 // Not loaded on the two test pages' own runs and does nothing inside a panel
@@ -18,16 +22,36 @@
 // Undo: remove the <script src="js/self-update.js"> lines and this file.
 var SelfUpdate = (function () {
   'use strict';
-  // s: { newer, saving, overdueShowing, underway, typing, dialogOpen,
+  // s: { newer, saving, overdueShowing, underway, typing, edited, dialogOpen,
   //      heldPosition, recentTouch, hidden } (all true/false)
   function mayReload(s) {
     if (!s || !s.newer || s.saving) return false;
-    if (s.overdueShowing || s.underway || s.typing || s.dialogOpen || s.heldPosition) return false;
+    if (s.overdueShowing || s.underway || s.typing || s.edited || s.dialogOpen || s.heldPosition) return false;
     // A touch in the last 60 s waits, unless the person has since left the page.
     if (s.recentTouch && !s.hidden) return false;
     return true;
   }
-  return { mayReload: mayReload, CHECK_MS: 5 * 60e3, IDLE_MS: 60e3, LIVE_LINE: 'A new version is ready. It loads after this trip.' };
+  // The version this page opened with: the saved copy's (the service worker
+  // that serves the page) when there is one, else the site's version.json.
+  // On a slow signal the page may come from the saved copy while version.json
+  // already says newer, so the worker's answer goes first.
+  function pageVersion(workerV, netV) { return workerV || netV || null; }
+  // Ask the phone to fetch and save the new copy? Not during a trip on Live
+  // (it waits until the trip ends), and not more than once in 30 s.
+  function mayAskWorker(o) { return !o.underway && !o.installing && !o.waiting && o.sinceAskedMs > 30e3; }
+  // Typing that is not saved yet: a typed field (not a tick box or slider).
+  function editField(el) {
+    if (!el || !el.tagName) return false;
+    var t = el.tagName;
+    if (t === 'TEXTAREA' || t === 'SELECT') return true;
+    if (t === 'INPUT') return !/^(checkbox|radio|button|submit|reset|range|image|file|color|hidden)$/i.test(el.type);
+    return !!el.isContentEditable;
+  }
+  // A tap on one of these buttons saves (or drops) what was typed.
+  var SAVE_WORDS = /^(save|add|use|done|start|cancel)\b/i;
+  var SU = { mayReload: mayReload, pageVersion: pageVersion, mayAskWorker: mayAskWorker, editField: editField, SAVE_WORDS: SAVE_WORDS,
+    saved: function () {}, unsaved: function () { return false; }, CHECK_MS: 5 * 60e3, IDLE_MS: 60e3, LIVE_LINE: 'A new version is ready. It loads after this trip.' };
+  return SU;
 })();
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') (function () {
@@ -42,6 +66,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
   var $ = function (id) { return document.getElementById(id); };
   var isLive = /\/live\.html$/.test(location.pathname);
   var isFamily = /\/family\.html$/.test(location.pathname);
+  var isSetup = /\/setup\.html$/.test(location.pathname);
   var SCROLL_KEY = 'cx:beta:scroll:' + location.pathname;
   // Where the page was scrolled to, kept only across the reload. Captain pages
   // use this tab's session storage; the tracking page saves nothing on the
@@ -101,6 +126,21 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
   // Scrolling inside #scroller does not bubble, so listen while it passes down.
   document.addEventListener('scroll', function () { lastTouch = Date.now(); }, { capture: true, passive: true });
 
+  // ---- Typed and not yet saved (never lose typing) ----
+  // Set by typing in a field; cleared when a form is sent or a Save, Add,
+  // Use, Done, Start or Cancel button is tapped (or a page calls SelfUpdate.saved()).
+  var edited = false;
+  function onEdit(e) { if (SelfUpdate.editField(e.target)) edited = true; }
+  document.addEventListener('input', onEdit, true);
+  document.addEventListener('change', onEdit, true);
+  document.addEventListener('submit', function () { edited = false; }, true);
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('button, input[type=submit]') : null;
+    if (b && SelfUpdate.SAVE_WORDS.test((b.textContent || b.value || '').trim())) edited = false;
+  }, true);
+  SelfUpdate.saved = function () { edited = false; };
+  SelfUpdate.unsaved = function () { return edited; };     // frame.js: no pull to refresh over it
+
   // ---- What the page is showing ----
   function shown(el) { return !!el && !el.hidden && el.getClientRects().length > 0; }
   function anyShown(sel) {
@@ -131,7 +171,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
       overdueShowing: shown($('odAlert')),
       underway: underway(),
       typing: typing(),
-      dialogOpen: anyShown('dialog[open], .dialog:not([hidden]), #adjPanel:not([hidden])'),
+      edited: edited,
+      // Pop-ups, sheets and anything opened in place (an expander).
+      dialogOpen: anyShown('dialog[open], .dialog:not([hidden]), #adjPanel:not([hidden]), details[open], [aria-expanded="true"]'),
       heldPosition: isFamily && shown($('amber')),   // "not sharing right now / last position …"
       recentTouch: Date.now() - lastTouch < IDLE_MS,
       hidden: document.visibilityState === 'hidden'
@@ -139,7 +181,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
   }
 
   // ---- Versions ----
-  var base = null, newVer = null, saved = false, savingSince = 0, askedAt = 0, reloading = false;
+  var starting = true, base = null, newVer = null, saved = false, savingSince = 0, askedAt = 0, reloading = false;
   function fetchVersion() {
     return fetch('version.json', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -174,14 +216,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
   // takes over). No service worker (the tracking page): nothing to wait for.
   function checkSaved() {
     if (saved || !newVer) return Promise.resolve();
+    if (underway()) return Promise.resolve();      // after the trip (see mayAskWorker)
     if (!sw || !sw.controller) { saved = true; return Promise.resolve(); }
     if (Date.now() - savingSince > SAVE_WAIT_MS) { saved = true; return Promise.resolve(); }   // don't stay stale for ever
     return sw.getRegistration().then(function (reg) {
       if (!reg) { saved = true; return; }
       return workerVersion(reg.active).then(function (v) {
         if (v === newVer) { saved = true; return; }
-        // Ask for the new worker now and then (not on every tick).
-        if (!reg.installing && !reg.waiting && Date.now() - askedAt > 30e3) { askedAt = Date.now(); return reg.update().catch(function () {}); }
+        // Ask for the new worker now and then (not on every tick), and never
+        // during a trip on Live: it downloads the new copy after the trip.
+        if (SelfUpdate.mayAskWorker({ underway: underway(), installing: !!reg.installing, waiting: !!reg.waiting, sinceAskedMs: Date.now() - askedAt })) {
+          askedAt = Date.now(); return reg.update().catch(function () {});
+        }
       });
     }).catch(function () {});
   }
@@ -190,7 +236,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
     if (reloading) return Promise.resolve();
     return fetchVersion().then(function (v) {
       if (!v) return;
-      if (!base) { base = v; return; }
+      if (!base) { if (!starting) base = v; return; }    // the start below decides first
       if (v !== base && v !== newVer) { newVer = v; saved = false; savingSince = Date.now(); }
       return checkSaved();
     }).then(decide);
@@ -217,6 +263,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
     if (reloading || !newVer) return;
     var s = state();
     liveLine(s.underway);
+    if (isSetup) return;                           // Setup: the next normal open gets it
     if (!SelfUpdate.mayReload(s)) return;
     reloading = true;
     var top = Math.round(scrollBox().scrollTop || 0);
@@ -225,15 +272,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
   }
 
   // ---- Start: the version this page opened with ----
-  fetchVersion().then(function (v) {
-    if (v) { base = v; return; }
-    // No signal: the page came from the saved copy, so that is its version.
-    if (sw && sw.controller) return workerVersion(sw.controller).then(function (w) { if (w && !base) base = w; });
-  });
+  // Served by the saved copy (the service worker): ask it first, since on a
+  // slow signal version.json can already be newer than this page.
+  (sw && sw.controller ? workerVersion(sw.controller) : Promise.resolve(null)).then(function (w) {
+    return w ? [w, null] : fetchVersion().then(function (v) { return [null, v]; });
+  }).then(function (p) { starting = false; var v = SelfUpdate.pageVersion(p[0], p[1]); if (v && !base) base = v; });
   setInterval(check, CHECK_MS);
   setInterval(function () { if (newVer) { if (!saved) checkSaved().then(decide); else decide(); } }, TICK_MS);
+  // Back at the front: count 60 s from now, so it never reloads the moment
+  // someone looks at it again.
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') check(); else decide();
+    if (document.visibilityState === 'visible') { lastTouch = Date.now(); check(); } else decide();
   });
   // For the screen checks only.
   SelfUpdate._state = function () { return { base: base, newVer: newVer, saved: saved, s: state() }; };

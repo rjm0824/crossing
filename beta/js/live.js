@@ -264,7 +264,7 @@
     show('hpBox', true); show('hpBtn', false);
     var h = homePort(), last = RULES.points[RULES.points.length - 1];
     if (!hpMap) {
-      hpMap = makeTripMap($('hpMap'), { line: TRACK, points: RULES.points });
+      hpMap = makeTripMap($('hpMap'), { line: TRACK, points: RULES.points, pick: true });
       hpMap.map.on('click', function (e) { hpMap.map.panTo(e.latlng); });
     }
     sizeHpMap();
@@ -730,7 +730,10 @@
     mapMax = m.offsetHeight;                            // the CSS height is the most it gets
     var sc = document.getElementById('scroller');      // the page scrolls in here (frame.js, F9)
     var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + (sc ? sc.scrollTop : window.pageYOffset));
-    var h = Math.max(120, Math.min(mapMax, mapMax + room));
+    // Never shorter than its buttons plus 60 px of map (they wrap at 200 % text).
+    var btns = m.querySelector('.tm-btns');
+    var least = Math.max(120, btns ? Math.ceil(btns.getBoundingClientRect().height) + 60 : 0);
+    var h = Math.max(least, Math.min(mapMax, mapMax + room));
     if (h !== mapMax) m.style.height = h + 'px';
     if (map) map.invalidate();
   }
@@ -1030,7 +1033,7 @@
   };
   $('destMapBtn').onclick = function () {
     show('destMapBox', true);
-    if (!destMapObj) destMapObj = makeTripMap($('destMap'), { line: TRACK, points: RULES.points });
+    if (!destMapObj) destMapObj = makeTripMap($('destMap'), { line: TRACK, points: RULES.points, pick: true });
     var c = cur || RULES.points[RULES.points.length - 1];
     setTimeout(function () { destMapObj.invalidate(); destMapObj.map.setView([c.lat, c.lon], 11, { animate: false }); }, 60);
     var pickCentre = function () {

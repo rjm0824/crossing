@@ -3,7 +3,11 @@
 // makeTripMap(element, { line, points }) draws the chart layers, the route
 // (line, or straight lines between points) and the named points, and returns
 // { setBoat(pos, headingDeg, greyed), setTrail(list), clearBoat(), recenter(), fitRoute(), map }.
-// Its buttons: Satellite, Find boat (only once there is a boat) and Whole route.
+// Its buttons: Satellite, Find boat (only once there is a boat; its place is
+// kept so the row doesn't shift) and Whole route. opts.pick (a map for picking
+// a spot: home port, new destination): Satellite only.
+// addChartLayers(map) alone gives any other map the Satellite button and
+// addButton() for more (My Trips past-trip map, onboarding route map).
 // Uses TripMath for distances.
 function tripHeading(a, b) {
   var r = function (d) { return d * Math.PI / 180; };
@@ -117,10 +121,13 @@ function makeTripMap(element, opts) {
   }
 
   // Find boat: back to the boat, and keep following it. Shown once there is a boat.
-  var btn = chart.addButton('Find boat', function () { recenter(); });
-  chart.addButton('Whole route', function () { wholeRoute(); showFollow(); });
+  var btn = null;
+  if (!opts.pick) {
+    btn = chart.addButton('Find boat', function () { recenter(); });
+    chart.addButton('Whole route', function () { wholeRoute(); showFollow(); });
+  }
   function showFollow() {
-    btn.hidden = !boatPos;
+    if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept
   }
 
   // Someone drags or zooms the map: stop following until Find boat is tapped.

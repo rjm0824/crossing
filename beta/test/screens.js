@@ -89,6 +89,7 @@ function seedScript(opts) {
     'cx:beta:trip': JSON.stringify(trip)
   };
   if (opts.noTrip) delete data['cx:beta:trip'];
+  for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
   var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;return Promise.resolve();}};' +
@@ -498,7 +499,25 @@ var CHECKS = [
   { name: 'Live map: no + and −; Satellite, Find boat, Whole route buttons (44 px, inside the map); pinch zoom on (F8, F13)', sizes: ['phone', 'ipad'], shot: 'map-buttons', run: async function (page) {
     await checkMapButtons(page, '#map', TRIP_BUTTONS);
   } },
-  { name: 'Live map at its smallest (120 px tall): all three buttons fit inside, in one row', sizes: ['phone', 'small'], run: async function (page) {
+  { name: 'Live map at its smallest (120 px tall): all three buttons fit inside, in one row', sizes: ['phone', 'small', 'text200'], run: async function (page, size) {
+    if (size === 'text200') {
+      // 200 % text: the buttons wrap, so the map keeps at least their height + 60 px (fix wave 5).
+      if (SHOTS) {
+        await page.evaluate(function () { var sc = document.getElementById('scroller'); sc.scrollTop += document.getElementById('map').getBoundingClientRect().top - 4; });
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: path.join(SHOTS, 'live-map-text200.png') });
+        await page.evaluate(function () { document.getElementById('scroller').scrollTop = 0; });
+      }
+      // A short window squeezes the map to its smallest.
+      await page.setViewportSize({ width: 195, height: 260 }); await page.waitForTimeout(600);
+      try {
+        var r = await page.evaluate(function () { var m = document.getElementById('map'); return { mapH: m.getBoundingClientRect().height, barH: m.querySelector('.tm-btns').getBoundingClientRect().height }; });
+        if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-smallest-text200.png') });
+        ok(r.mapH >= Math.max(120, r.barH + 60) - 1, 'map ' + px(r.mapH) + ' tall with ' + px(r.barH) + ' of buttons');
+        await checkMapButtons(page, '#map', TRIP_BUTTONS);
+      } finally { await page.setViewportSize({ width: 195, height: 422 }); await page.waitForTimeout(400); }
+      return;
+    }
     await page.evaluate(function () { document.getElementById('map').style.height = '120px'; });
     await page.waitForTimeout(100);
     if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-120px-' + page.viewportSize().width + '.png') });
@@ -506,6 +525,18 @@ var CHECKS = [
     ok(tops.every(function (t) { return Math.abs(t - tops[0]) <= 1; }), 'buttons are not in one row on a 120 px map (tops ' + tops.join(', ') + ')');
     try { await checkMapButtons(page, '#map', TRIP_BUTTONS); }
     finally { await page.evaluate(function () { document.getElementById('map').style.height = ''; window.dispatchEvent(new Event('resize')); }); await page.waitForTimeout(300); }
+  } },
+  { name: 'Live map: the button row does not move when Find boat comes and goes (fix wave 7)', sizes: ['phone'], run: async function (page) {
+    var r = await page.evaluate(function () {
+      var bs = Array.prototype.slice.call(document.querySelectorAll('#map .tm-btn'));
+      var sat = bs.filter(function (b) { return b.textContent === 'Satellite'; })[0], fb = bs.filter(function (b) { return b.textContent === 'Find boat'; })[0];
+      // With no boat yet, tripmap.js marks Find boat tm-wait (unseen, place kept).
+      var a = sat.getBoundingClientRect().left; fb.classList.add('tm-wait');
+      var b = sat.getBoundingClientRect().left, seen = getComputedStyle(fb).visibility; fb.classList.remove('tm-wait');
+      return { a: a, b: b, seen: seen };
+    });
+    ok(Math.abs(r.a - r.b) < 0.5, 'Satellite moved ' + px(r.b - r.a) + ' when Find boat hid');
+    ok(r.seen === 'hidden', 'Find boat still seen with no boat (' + r.seen + ')');
   } },
   { name: 'Live map: Satellite reads Chart ("Show chart") while on, remembered on this phone', sizes: ['phone'], run: async function (page) {
     await checkSatToggle(page, '#map', true);
@@ -924,6 +955,120 @@ SCENARIOS.push({ name: 'new version: no reload while a text field has focus; it 
   ok(!(await reloaded(page)), 'reloaded while typing');
   await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.evaluate(function () { document.activeElement.blur(); })]);
   ok(await reloaded(page), 'did not reload after the field was left');
+} });
+
+// ---- Batch 4 fix wave ----
+function setVisible(page, vis) {
+  return page.evaluate(function (vis) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return vis; } });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, vis);
+}
+var SU_EXP = suOpts({ noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' });
+SCENARIOS.push({ name: 'new version: no reload while an expander is open; it reloads once it is closed (fix wave 1)', size: 'phone', opts: SU_EXP, run: async function (page) {
+  await page.evaluate(function () { document.querySelector('details.mdrow').open = true; });
+  await markPage(page);
+  await publish(page, SU_EXP);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded with an expander open');
+  // A "Show all" button that is open (as Departure times' once the forecast is in).
+  await page.evaluate(function () { document.querySelector('details.mdrow').open = false; var b = document.createElement('button'); b.id = 'testShowAll'; b.textContent = 'Show fewer'; b.setAttribute('aria-expanded', 'true'); document.getElementById('scroller').prepend(b); });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded with "Show all" open');
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.evaluate(function () { document.getElementById('testShowAll').setAttribute('aria-expanded', 'false'); })]);
+  ok(await reloaded(page), 'did not reload once closed');
+} });
+var SU_EDIT = suOpts({ noTrip: true, file: 'log.html', waitFor: '#noteText' });
+SCENARIOS.push({ name: 'new version: typed and not saved never reloads, even in the background; after Add it does (fix wave 2)', size: 'phone', opts: SU_EDIT, run: async function (page) {
+  await page.click('#noteText');
+  await page.keyboard.type('Stream 4 ft');
+  await page.evaluate(function () { document.activeElement.blur(); });
+  await markPage(page);
+  await publish(page, SU_EDIT);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded with unsaved typing (idle)');
+  await setVisible(page, 'hidden'); await page.waitForTimeout(1500);
+  ok(!(await reloaded(page)), 'reloaded with unsaved typing (in the background)');
+  ok(await page.$eval('#noteText', function (e) { return e.value; }) === 'Stream 4 ft', 'the typing is gone');
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.click('#noteAdd')]);
+  ok(await reloaded(page), 'did not reload after Add');
+} });
+var SU_BACK = suOpts({ noTrip: true, file: 'log.html', waitFor: '#noteText' });
+SCENARIOS.push({ name: 'new version: back at the front it waits 60 s (here 1.5 s) before reloading (fix wave 3)', size: 'phone', opts: SU_BACK, run: async function (page) {
+  await page.focus('#noteText');                    // holds it off while idle time passes
+  await markPage(page);
+  await publish(page, SU_BACK);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(2500);
+  ok(!(await reloaded(page)), 'reloaded while the field had focus');
+  await setVisible(page, 'hidden'); await page.waitForTimeout(300);
+  await setVisible(page, 'visible');
+  await page.evaluate(function () { document.activeElement.blur(); });
+  await page.waitForTimeout(900);
+  ok(!(await reloaded(page)), 'reloaded within a second of coming back to the front');
+  await page.waitForEvent('load', { timeout: 10000 });
+  ok(await reloaded(page), 'did not reload after the wait');
+} });
+async function swipeXY(page, x, y, dx, dy) {
+  var cdp = await page.context().newCDPSession(page), n = 12;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x, y: y }] });
+  for (var i = 1; i <= n; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / n, y: y + dy * i / n }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(400);
+}
+SCENARIOS.push({ name: 'pull to refresh: not from a text field, not a sideways swipe, not while typing (fix wave 4)', size: 'phone', opts: { noTrip: true, file: 'log.html', waitFor: '#noteText' }, run: async function (page) {
+  await scrollPage(page, 'top');
+  await page.evaluate(function () { window.__notReloaded = 1; });
+  var f = await rect(page, '#noteText');
+  await swipeXY(page, f.left + 20, f.top + f.height / 2, 0, 180);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a pull that started on the text field reloaded the page');
+  await swipeXY(page, 60, 200, 250, 120);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a sideways swipe reloaded the page');
+  await page.evaluate(function () { var e = document.getElementById('noteText'); e.value = 'x'; e.dispatchEvent(new Event('input', { bubbles: true })); e.blur(); });
+  await swipe(page, 195, 200, 180);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a pull with unsaved typing reloaded the page');
+  ok(await page.evaluate(function () { return getComputedStyle(document.documentElement).overscrollBehaviorY === 'none' && getComputedStyle(document.body).overscrollBehaviorY === 'none'; }), 'html.inscroll or its body lets Safari pull (fix wave 10)');
+} });
+SCENARIOS.push({ name: 'home-port picker map: Satellite only (no Whole route), no + and \u2212 (fix wave 7)', size: 'phone', opts: { noTrip: true }, run: async function (page) {
+  await page.click('#adjBtn'); await page.waitForTimeout(200);
+  await page.locator('#hpBtn').scrollIntoViewIfNeeded();
+  await page.click('#hpBtn'); await page.waitForSelector('#hpMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
+  await checkMapButtons(page, '#hpMap', ['Satellite']);
+} });
+var PAST = { 'cx:beta:pasttrips': [{ id: 'p1', startedAt: Date.now() - 86400e3, endedAt: Date.now() - 80000e3, durationMin: 160, distanceNm: 60, positions: 4,
+  track: [[26.77, -80.03], [26.85, -79.6], [26.9, -79.1], [26.77, -77.33]], route: 'abaco', home: false, endedHow: 'arrived' }] };
+SCENARIOS.push({ name: 'My Trips past-trip map: no + and \u2212; Satellite and Whole route (fix wave 6)', size: 'phone', shot: 'fixwave-mytrips-map',
+  opts: { noTrip: true, file: 'mytrips.html', seed: PAST, waitFor: '.pasttrip' }, run: async function (page) {
+  await page.click('.pasttrip button:text-is("View track")');
+  await page.waitForSelector('.pmap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
+  await page.locator('.pmap').scrollIntoViewIfNeeded();
+  if (SHOTS) await page.locator('.pmap').screenshot({ path: path.join(SHOTS, 'mytrips-past-map.png') });
+  await checkMapButtons(page, '.pmap', ['Satellite', 'Whole route']);
+  await page.click(mapBtn('.pmap', 'Whole route')); await page.waitForTimeout(300);
+} });
+var MYROUTE = { 'cx:beta:setup': { prefilled: 'friend', agreedAt: Date.now(), boat: { name: 'My boat', type: 'Center console', length: '30', engines: 'twin outboards', cruiseKt: 26, tankGal: 300, burnGph: 30 },
+  limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [],
+  myRoute: { name: 'My route', points: [{ name: 'Start', lat: 26.77, lon: -80.03 }, { name: 'Mid', lat: 26.9, lon: -79.1 }, { name: 'End', lat: 26.77, lon: -77.33 }] } } };
+SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Whole route (fix wave 6)', size: 'phone', shot: 'fixwave-onboard-map',
+  opts: { noTrip: true, file: 'setup.html', seed: MYROUTE, waitFor: '#obStart' }, run: async function (page) {
+  await page.click('#obStart');
+  for (var i = 0; i < 14 && !(await page.$('#rtMine')); i++) {
+    var nx = await page.$('#obNext');
+    if (!nx) break;
+    await nx.click(); await page.waitForTimeout(200);
+  }
+  ok(await page.$('#rtMine'), 'could not reach the route step');
+  await page.click('#rtMine');
+  await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
+  if (SHOTS) await page.locator('#obMap').screenshot({ path: path.join(SHOTS, 'onboard-route-map.png') });
+  await checkMapButtons(page, '#obMap', ['Satellite', 'Whole route']);
+  await checkWholeRoute(page, '#obMap');
 } });
 
 // ======================= Plan page (index.html#captain, F5) =======================
