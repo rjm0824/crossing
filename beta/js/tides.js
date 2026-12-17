@@ -41,7 +41,7 @@ function drawTideCurve(svg,title,level,events,day,marks){
   return true;
 }
 // Words under a chart: the highs and lows, and today the "now" reading on its own line.
-function tideLine(el,main,now){el.textContent=main||'';if(main&&now){el.appendChild(document.createElement('br'));el.appendChild(document.createTextNode(now));}}
+function tideLine(el,main,now){el.textContent=main||'';if(now){if(main)el.appendChild(document.createElement('br'));el.appendChild(document.createTextNode(now));}}
 function cosLevel(ev){return ms=>{let i=lastIdx(ev,e=>e.ms<=ms);if(i<0||i>=ev.length-1)return null;const a=ev[i],b=ev[i+1];const u=(ms-a.ms)/(b.ms-a.ms);return (a.ft+b.ft)/2+(a.ft-b.ft)/2*Math.cos(Math.PI*u);};}
 function modelLevel(pt){const t=pt.m.hourly.time,s=pt.m.hourly.sea_level_height_msl;if(!s)return ()=>null;const ms=t.map(etMs);
   return q=>{let i=lastIdx(ms,m=>m<=q);if(i<0||i>=ms.length-1||s[i]==null||s[i+1]==null)return null;const u=(q-ms[i])/(ms[i+1]-ms[i]);return s[i]+(s[i+1]-s[i])*u;};}
