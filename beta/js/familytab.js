@@ -46,9 +46,9 @@
   show('famNone', !key || !linkOpen);
   show('famTrip', !!key && linkOpen);
   if (!key) {
-    say('famNoneText', 'No trip on this device right now. Start a trip on the Plan screen to get a family link.');
+    say('famNoneText', 'No trip on this device right now. Start a trip on Live to get a tracking link.');
   } else if (!linkOpen) {
-    say('famNoneText', 'Your last trip ended at ' + t(trip.endedAt) + '. Its family link has closed. Start a new trip on the Plan screen to get a new link.');
+    say('famNoneText', 'Your last trip ended at ' + t(trip.endedAt) + '. Its tracking link has closed. Start a new trip on Live to get a new link.');
   } else {
     say('famRoute', (trip.practice ? 'Practice run: ' : '') + WP[0].name + ' → ' + DEST);
     if (underway) {

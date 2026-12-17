@@ -40,7 +40,7 @@
 <section id="ready" hidden>
   <div class="card" id="handedNote" hidden role="status">
     <b>✓ This iPhone stopped tracking.</b>
-    <span id="handedText">Your trip keeps going on your other device, with the same family link. Nothing was sent to your followers.</span>
+    <span id="handedText">Your trip keeps going on your other device, with the same tracking link. Nothing was sent to your followers.</span>
   </div>
   <div class="card" id="pickCard">
     <button type="button" class="bigbtn plain" id="pickBtn">Pick up a trip from my other device</button>
@@ -167,15 +167,15 @@
     <button type="button" class="bigbtn plain" id="destBtn">Change destination</button>
     <div class="result" id="destResult" aria-live="polite"></div>
     <span class="small" id="doorLive"></span>
-    <button type="button" class="bigbtn" id="shareBtn">Send link to family</button>
+    <button type="button" class="bigbtn" id="shareBtn">Send tracking link</button>
     <div class="result" id="shareResult" aria-live="polite"></div>
     <textarea id="shareBox" class="linkbox" rows="5" readonly hidden aria-label="Message for family"></textarea>
-    <button type="button" class="bigbtn plain" id="copyBtn">Copy family link</button>
+    <button type="button" class="bigbtn plain" id="copyBtn">Copy tracking link</button>
     <div class="result" id="copyResult" aria-live="polite"></div>
-    <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Family link">
+    <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Tracking link">
     <button type="button" class="bigbtn plain" id="contBtn">Continue on another device</button>
     <div id="contBox" hidden>
-      <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same family link, to your other device. Don't give it to family: it hands over control of the trip.</span>
+      <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same tracking link, to your other device. Don't give it to family: it hands over control of the trip.</span>
       <div id="contLinkBox">
         <p class="step"><b>Step 1.</b> On your other device, open Crossing, go to Live, tap <b>Pick up a trip from my other device</b> and type this code:</p>
         <div class="hcode" id="contCode" aria-live="polite">…</div>
@@ -254,7 +254,7 @@
 <div class="dialog" id="tookDialog" hidden role="dialog" aria-modal="true" aria-labelledby="tookQ">
   <div>
     <b id="tookQ">Your other device took over this trip.</b>
-    <span>Stop tracking on this device? Your followers won't notice: the trip and family link carry on from the other device.</span>
+    <span>Stop tracking on this device? Your followers won't notice: the trip and tracking link carry on from the other device.</span>
     <button type="button" class="bigbtn" id="tookStop">Stop tracking here</button>
     <button type="button" class="bigbtn plain" id="tookKeep">Keep both running</button>
   </div>
@@ -272,6 +272,7 @@
 
 </main>
 <p class="nfn"><b>Planning aid, not for navigation.</b> The captain decides.</p>
+<script src="js/first-open.js?v=ux1b"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/settings.js?v=20261120"></script>
 <script src="js/helpers.js?v=20261120"></script>
@@ -281,7 +282,7 @@
 <script src="js/tripmap.js?v=p62"></script>
 <script src="js/qrcode.js?v=qr1"></script>
 <script src="js/trip-events.js?v=took1"></script>
-<script src="js/live.js?v=qfix1"></script>
+<script src="js/live.js?v=ux1"></script>
 <script src="js/livemenu.js?v=p62"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=p62"></script>

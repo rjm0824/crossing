@@ -8,6 +8,7 @@
   var QR = inNode ? require('../js/queue.js') : window.QueueRules;
   var CF = inNode ? require('../js/calendar.js') : window.CalendarFile;
   var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
+  var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
 
   var checks = [];
   function check(name, fn) { checks.push({ name: name, fn: fn }); }
@@ -592,6 +593,83 @@
     eq(TE.recordEveryMs(2), 60e3);
     eq(TE.recordEveryMs(1.5), 300e3, 'drifting on a spot');
     eq(TE.recordEveryMs(null), 300e3, 'no speed yet');
+  });
+
+  check('Words: app pages never say "family link"', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');
+    var files = fs.readdirSync(dir).filter(function (f) { return /\.html$/.test(f) && !/test/.test(f); })
+      .concat(fs.readdirSync(path.join(dir, 'js')).map(function (f) { return 'js/' + f; }));
+    files.forEach(function (f) {
+      var lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n')
+        .filter(function (l) { return !/^\s*(\/\/|\*|<!--)/.test(l); });
+      lines.forEach(function (l) {
+        ok(!/family link/i.test(l), f + ' still says "family link": ' + l.trim().slice(0, 80));
+        ok(!/Trip (over|home)\b/.test(l), f + ' still shows "Trip over/home": ' + l.trim().slice(0, 80));
+      });
+    });
+  });
+  check('Words: no "nothing is shared until" promise left', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path');
+    ['index.html', 'family-tab.html', 'js/boot.js'].forEach(function (f) {
+      ok(!/Nothing is shared until|once you are clear of the start/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), f);
+    });
+  });
+  check('Words: family page and tab drop the open-water wording', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path');
+    ok(!/in open water|away from the dock/.test(fs.readFileSync(path.join(__dirname, '..', 'js/family.js'), 'utf8')), 'family.js');
+    ok(!/Go to Start trip/.test(fs.readFileSync(path.join(__dirname, '..', 'family-tab.html'), 'utf8')), 'family-tab.html');
+  });
+
+  check('Words: generic chartplotter and sources wording (F6)', function () {
+    if (!inNode) return;
+    var fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');
+    var files = ['index.html'].concat(fs.readdirSync(path.join(dir, 'js')).filter(function (f) { return /\.js$/.test(f); }).map(function (f) { return 'js/' + f; }));
+    var banned = ['GPSMAP 1242xsv', 'your own Aug 14', 'BlueChart', 'ActiveCaptain', 'Buoy: Fort Pierce'];
+    files.forEach(function (f) {
+      fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach(function (line) {
+        if (/^\s*(\/\/|\/\*|\*|<!--)/.test(line)) return;
+        banned.forEach(function (b) { ok(line.indexOf(b) < 0, f + ' says "' + b + '"'); });
+      });
+    });
+    ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').indexOf('your chartplotter (Garmin, Simrad, Raymarine)') >= 0, 'generic note in index.html');
+  });
+
+  // ---- Setup first on any captain page with no saved setup (F4) ----
+  function fstore(o) { return { get: function (k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; } }; }
+  function fo(over, keys) {
+    var a = { path: '/beta/index.html', hash: '', search: '', store: fstore(keys || {}), framed: false };
+    for (var k in over) a[k] = over[k];
+    return FO.needsSetup(a);
+  }
+  check('first open: plain Plan link, #captain and Live with no setup offer Setup', function () {
+    eq(fo({}), true, 'index.html plain');
+    eq(fo({ path: '/beta/' }), true, 'folder path');
+    eq(fo({ hash: '#captain' }), true, '#captain');
+    eq(fo({ path: '/beta/live.html' }), true, 'live.html');
+  });
+  check('first open: not when setup, boat, offered-before or a trip is saved', function () {
+    eq(fo({}, { 'cx:beta:setup': '{}' }), false, 'setup');
+    eq(fo({}, { 'cx:beta:boat': 'x' }), false, 'boat');
+    eq(fo({}, { 'cx:beta:setupOffered': '1' }), false, 'offered');
+    eq(fo({ path: '/beta/live.html' }, { 'cx:beta:trip': '{}' }), false, 'live trip');
+  });
+  check('first open: not for saved trips, frames, hand-over, pick-up, practice or the family page', function () {
+    eq(fo({ search: '?t=abc' }), false, 'saved trip');
+    eq(fo({ framed: true }), false, 'frame');
+    eq(fo({ path: '/beta/live.html', hash: '#cont=x' }), false, 'hand-over');
+    eq(fo({ path: '/beta/live.html', hash: '#pick=123456' }), false, 'pick-up');
+    eq(fo({ path: '/beta/live.html', search: '?practice=1' }), false, 'practice');
+    eq(fo({ path: '/beta/family.html' }), false, 'family');
+    eq(fo({ path: '/beta/setup.html' }), false, 'other page');
+  });
+
+  check('first open: Setup link remembers Live, so Skip can return there', function () {
+    eq(FO.setupUrl('/beta/live.html'), 'setup.html?first=1&from=live', 'live');
+    eq(FO.setupUrl('/beta/index.html'), 'setup.html?first=1', 'plan');
+    eq(FO.setupUrl('/beta/'), 'setup.html?first=1', 'folder');
   });
 
   // ---- Run ----

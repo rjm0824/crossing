@@ -111,6 +111,7 @@
 
   function welcome() {
     var started = st.answers.length > 0 || st.agree, finished = !!(S.load() || {}).doneAt;
+    var fromLive = /[?&]from=live(&|$)/.test(location.search);
     return h('div', { class: 'welcome' }, [h('div', { class: 'ob-in' }, [
       h('div', { class: 'top' }, [
         h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu' }),
@@ -127,7 +128,7 @@
         } }) : null,
         h('span', { class: 'small', text: 'About 2 minutes. Free while we test it with friends.' }),
         // First open (sent here once by the Plan page): a way straight to the plan.
-        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', href: 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: 'Skip for now, show me the plan' }) : null,
+        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan' }) : null,
         planningAid()
       ])
     ])]);
@@ -185,7 +186,7 @@
       h('div', { class: 'ob-card' }, [
         h('p', {}, [h('b', { text: 'This is a planning aid, not a navigation tool.' })]),
         h('p', { text: 'Forecasts can be wrong. Use your charts, plotter, VHF and your own eyes. The captain always decides.' }),
-        h('p', { text: 'The family link is a courtesy. It never replaces a VHF radio, an EPIRB or calling the Coast Guard.' })
+        h('p', { text: 'The tracking link is a courtesy. It never replaces a VHF radio, an EPIRB or calling the Coast Guard.' })
       ]),
       box,
       h('p', { class: 'ob-placeholder', text: 'Placeholder wording: to be reviewed by RJ’s attorney before launch. There is no Terms of use page yet.' })
@@ -433,8 +434,8 @@
         h('b', { text: r.name }),
         h('small', { text: 'About ' + Math.round(routeNm(r)) + ' nm \u00b7 ' + r.sub }),
         on ? pts : null,
-        on && r.home.from ? h('small', { text: 'Trip home: the same route reversed, starting at ' + r.home.from + '.' }) : null,
-        on && r.mine ? h('small', { text: 'Trip home: the same route reversed.' }) : null
+        on && r.home.from ? h('small', { text: 'Crossing home: the same route reversed, starting at ' + r.home.from + '.' }) : null,
+        on && r.mine ? h('small', { text: 'Crossing home: the same route reversed.' }) : null
       ]);
     });
     var hasMine = list.some(function (r) { return r.mine; });
@@ -443,7 +444,7 @@
       h('small', { text: 'Anywhere. Name each point and mark which are in the Gulf Stream.' })
     ]));
     return stepFrame(5, 'Your route', function () { go('limits'); }, [
-      h('p', { class: 'ob-lede', text: 'Pick your usual crossing. The trip home flips it.' }),
+      h('p', { class: 'ob-lede', text: 'Pick your usual crossing. The crossing home flips it.' }),
       h('div', { class: 'routes' }, cards),
       h('p', { class: 'ob-help', text: '\u201cStream\u201d marks where the no-north-wind rule applies. Fort Lauderdale and Miami to Bimini are being added.' })
     ], h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Use this route', onclick: function () {

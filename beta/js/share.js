@@ -124,7 +124,7 @@
       add('Make and model', b.make); add('Hull colour', b.colour); add('Home marina', b.marina); add('Papers link', b.papers ? 'yes' : '');
       add('Followers', d.followers && d.followers.length ? d.followers.join(', ') : '');
       if (d.prefs && (d.prefs.intervalMin || d.prefs.overdueMin)) add('Settings', [d.prefs.intervalMin ? 'every ' + d.prefs.intervalMin + ' min' : '', d.prefs.overdueMin ? 'overdue after ' + d.prefs.overdueMin + ' min' : ''].filter(Boolean).join(', '));
-      add('Upcoming trips', d.trips && d.trips.length ? d.trips.map(function (t) { return (t.name || (t.home ? 'Trip home' : 'Trip over')) + ' (' + MyTrips.fmtDate(t.date) + ')'; }).join('; ') : '');
+      add('Upcoming trips', d.trips && d.trips.length ? d.trips.map(function (t) { return (t.name || (t.home ? 'Crossing home' : 'Crossing over')) + ' (' + MyTrips.fmtDate(t.date) + ')'; }).join('; ') : '');
     }
     return out;
   }

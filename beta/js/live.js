@@ -16,12 +16,12 @@
   // ---- Rules for each direction (live-family.md, D1 and D11) ----
   var DIRS = {
     home: {
-      name: 'Trip home: Guana Cay to Palm Beach Inlet',
+      name: 'Crossing home: Guana Cay to Palm Beach Inlet',
       gate: { side: 'west', lon: -77.36 }, gatePlace: 'past Green Turtle',
       arrive: { lat: 26.7722, lon: -80.0301, pastSide: 'west', pastLon: -80.035 }
     },
     over: {
-      name: 'Trip over: Palm Beach Inlet to Green Turtle Cay',
+      name: 'Crossing over: Palm Beach Inlet to Green Turtle Cay',
       gate: { side: 'east', lon: -80.02 }, gatePlace: 'outside the inlet',
       arrive: { lat: 26.7700, lon: -77.3300, pastSide: 'east', pastLon: -77.325 }
     }
@@ -155,7 +155,7 @@
     show('ready', true); show('live', false); show('ended', false);
     show('contIn', !!handIn);
     if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
-      ' on this device. Same trip, same family link. Your followers won\'t notice a thing.');
+      ' on this device. Same trip, same tracking link. Your followers won\'t notice a thing.');
     show('practiceTag', PRACTICE_URL);
     var go = false;
     try { go = sessionStorage.getItem('cx:beta:pickGo') === '1'; sessionStorage.removeItem('cx:beta:pickGo'); } catch (e) {}
