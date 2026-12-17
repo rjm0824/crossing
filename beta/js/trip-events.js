@@ -215,7 +215,16 @@ var TripEvents = (function () {
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
+  // The screen-lock note (F12, Dec 17): 'warn' whenever the stay-awake
+  // request is not held (every trip); when it is held, 'full' the first time
+  // on this device (seenAt empty) and 'line' after that.
+  function lockNoteMode(seenAt, awakeHeld) {
+    if (!awakeHeld) return 'warn';
+    return seenAt ? 'line' : 'full';
+  }
+
   return {
+    lockNoteMode: lockNoteMode,
     PAUSED: PAUSED, BACK: BACK, PICKED: PICKED, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
     adjustSummary: adjustSummary, names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,

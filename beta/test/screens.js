@@ -203,6 +203,18 @@ var CHECKS = [
     var n = await page.$$eval('.tp #live .status, .tp #live .tripStatus', function (l) { return l.filter(function (e) { return !e.closest('#tripStatus') || e.id === 'tripStatus'; }).length; });
     ok(n === 1, 'want one status block on the page, got ' + n);
   } },
+  { name: 'lock note: full the first time, one quiet line once seen (F12)', sizes: ['phone', 'ipad'], run: async function (page) {
+    var first = await page.evaluate(function () { return document.getElementById('awake').textContent; });
+    ok(/Screen will stay awake/.test(first), 'first showing is not the full note: ' + first);
+    var seen = await page.evaluate(function () { return localStorage.getItem('cx:beta:lockNoteSeen'); });
+    ok(seen, 'cx:beta:lockNoteSeen not saved');
+    await page.reload();
+    await page.waitForTimeout(600);
+    var r = await page.evaluate(function () { var e = document.getElementById('awake'); var cs = getComputedStyle(e); return { text: e.textContent, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3, bg: cs.backgroundColor }; });
+    ok(r.text === 'Keep this page open in front while sharing.', 'second showing is "' + r.text + '"');
+    ok(r.h < r.lh * 1.8 + 6, 'not a single line: ' + px(r.h) + ' tall');
+    ok(r.bg === 'rgba(0, 0, 0, 0)', 'has a box colour ' + r.bg);
+  } },
   { name: 'numbers and Trip tools fit above the bars without scrolling', sizes: ['phone', 'phoneToolbars', 'ipad'], run: async function (page) {
     await page.evaluate(function () { window.scrollTo(0, 0); });
     await page.waitForTimeout(150);

@@ -690,6 +690,17 @@
     ok(!/Privacy/.test(TE.adjustSummary({ overdueMs: at(6, 1) })), 'never says Privacy');
   });
 
+  // ---- Screen-lock note (F12) ----
+  check('lockNoteMode: full the first time, a line after', function () {
+    eq(TE.lockNoteMode('', true), 'full');
+    eq(TE.lockNoteMode(null, true), 'full');
+    eq(TE.lockNoteMode('1765900000000', true), 'line');
+  });
+  check('lockNoteMode: warns whenever the stay-awake request is not held, even when seen', function () {
+    eq(TE.lockNoteMode('', false), 'warn');
+    eq(TE.lockNoteMode('1765900000000', false), 'warn');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');
