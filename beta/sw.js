@@ -24,12 +24,13 @@ var FILES = [
   'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/first-open.js', 'js/floatplan.js',
   'js/forecast.js', 'js/frame.js', 'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/map.js',
   'js/mysetup.js', 'js/mytrips-page.js', 'js/mytrips.js', 'js/offline.js', 'js/onboard.js', 'js/photo.js',
-  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/routes.js', 'js/safety.js', 'js/settings.js', 'js/setup.js',
+  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup.js',
   'js/share.js', 'js/tides.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/warnings.js',
   '../apple-touch-icon.png?v=1', '../favicon.png?v=1'
 ];
-// Pages that always go straight to the network (followers' page and test pages).
-var BYPASS = /\/beta\/(family\.html|tracker-test\.html|trip-test\.html|sw\.js)$/;
+// Pages that always go straight to the network (followers' page and test pages),
+// and version.json, which open pages read to see whether a new version is out (F10).
+var BYPASS = /\/beta\/(family\.html|tracker-test\.html|trip-test\.html|sw\.js|version\.json)$/;
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

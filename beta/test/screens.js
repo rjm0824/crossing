@@ -105,6 +105,10 @@ async function openLive(browser, base, sizeName, opts) {
   var codeGiven = false;
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
+    // Self-update checks (F10): the site's version.json says what opts.su.v says.
+    if (opts && opts.su && /\/beta\/version\.json(\?|$)/.test(url)) {
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ version: opts.su.v }) });
+    }
     if (url.indexOf(base) === 0) return route.continue();
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) {
@@ -118,7 +122,7 @@ async function openLive(browser, base, sizeName, opts) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: results }) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer()) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts)) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
@@ -136,6 +140,8 @@ async function openLive(browser, base, sizeName, opts) {
     return route.abort();      // tiles, radar, address search, anything else
   });
   await ctx.addInitScript(seedScript(opts || {}));
+  // Self-update checks: short timers through the test hook (the app's own are 5 min and 60 s).
+  if (opts && opts.su) await ctx.addInitScript('window.__selfUpdateTest={checkMs:500,idleMs:1500,tickMs:200,saveWaitMs:2000};');
   var page = await ctx.newPage();
   page.setDefaultTimeout(4000);
   var errors = [];
@@ -149,15 +155,16 @@ async function openLive(browser, base, sizeName, opts) {
 
 // What the tracker tells the family page (opened with #k=test-family-key): a trip
 // under way with a named route and a few positions along the first leg.
-function familyAnswer() {
+function familyAnswer(opts) {
   var now = Date.now();
+  var late = opts && opts.familyOverdue;     // past the overdue time: the overdue notice shows
   var pts = [{ name: 'Palm Beach Inlet', lat: 26.772, lon: -80.034 }, { name: 'Memory Rock', lat: 26.95, lon: -79.12 }, { name: 'Green Turtle Cay', lat: 26.77, lon: -77.33 }];
   var pos = [[26.80, -79.85], [26.84, -79.70], [26.87, -79.55]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (3 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 22 }; });
   var last = pos[pos.length - 1];
   return {
     status: 'underway', type: 'crossing', boat: 'Practice run', captain: 'Test',
     route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 22 },
-    startedAt: now - 20 * 60e3, plannedArrival: now + 3 * 3600e3, overdueAt: now + 4 * 3600e3,
+    startedAt: now - 20 * 60e3, plannedArrival: late ? now - 3600e3 : now + 3 * 3600e3, overdueAt: late ? now - 10 * 60e3 : now + 4 * 3600e3,
     last: { t: last.t, lat: last.lat, lon: last.lon, sog: 22 }, items: pos, more: false, now: now, pollSeconds: 30
   };
 }
@@ -830,6 +837,92 @@ SCENARIOS.push({ name: 'a text field low on the page is brought into view when i
   ok(w.se <= w.ih + 1 && w.y === 0, 'the page itself scrolled');
 } });
 
+// ---- Open pages pick up new versions by themselves (Task 4.3, F10) ----
+// opts.su.v is what version.json says; the test changes it to "publish" a new
+// version. Timers are shortened through window.__selfUpdateTest (see openLive).
+function suOpts(extra) { var o = { su: { v: 'test-old' } }; for (var k in extra) o[k] = extra[k]; return o; }
+async function markPage(page) { await page.evaluate(function () { window.__notReloaded = 1; }); }
+async function reloaded(page) { return page.evaluate(function () { return window.__notReloaded === undefined; }); }
+async function publish(page, opts) {
+  await page.waitForFunction(function () { return window.SelfUpdate && SelfUpdate._state && SelfUpdate._state().base === 'test-old'; }, null, { timeout: 5000 });
+  opts.su.v = 'test-new';
+}
+var SU_PLAN = suOpts({ noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' });
+SCENARIOS.push({ name: 'new version: the Plan page reloads by itself once idle, at the same scroll position (F10)', size: 'phone', opts: SU_PLAN, run: async function (page) {
+  await page.evaluate(function () { document.getElementById('scroller').scrollTop = 700; });
+  var y0 = await page.evaluate(function () { return document.getElementById('scroller').scrollTop; });
+  ok(y0 > 300, 'Plan page too short to scroll (' + y0 + ')');
+  await markPage(page);
+  await publish(page, SU_PLAN);
+  await page.waitForEvent('load', { timeout: 10000 });
+  await page.waitForTimeout(1500);
+  ok(await reloaded(page), 'did not reload');
+  var y1 = await page.evaluate(function () { return document.getElementById('scroller').scrollTop; });
+  ok(Math.abs(y1 - y0) <= 2, 'scroll was ' + y0 + ', after the reload ' + y1);
+  var again = await page.evaluate(function () { return SelfUpdate._state(); });
+  ok(again.base === 'test-new' && !again.newVer, 'after the reload: ' + JSON.stringify(again));
+} });
+var SU_HIDDEN = suOpts({ noTrip: true, file: 'menu.html' });
+SCENARIOS.push({ name: 'new version: a page sent to the background reloads even just after a tap; a visible one waits (F10)', size: 'phone', opts: SU_HIDDEN, run: async function (page) {
+  await markPage(page);
+  await publish(page, SU_HIDDEN);
+  // Keep tapping: it waits.
+  for (var i = 0; i < 6; i++) { await page.mouse.click(5, 300); await page.waitForTimeout(400); }
+  ok(!(await reloaded(page)), 'reloaded while being tapped');
+  await page.mouse.click(5, 300);
+  await Promise.all([page.waitForEvent('load', { timeout: 5000 }), page.evaluate(function () {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'hidden'; } });
+    document.dispatchEvent(new Event('visibilitychange'));
+  })]);
+  ok(await reloaded(page), 'did not reload once in the background');
+} });
+SCENARIOS.push({ name: 'new version: Live during a practice trip shows one line and does not reload; it reloads after the trip ends (F10)', size: 'phone', shot: 'f10-live-after-trip',
+  opts: suOpts({}), run: async function (page) {
+  var opts = this.opts;
+  await markPage(page);
+  await publish(page, opts);
+  await page.waitForSelector('#suNote:not([hidden])', { timeout: 5000 });
+  var line = await page.$eval('#suNote', function (e) { return e.textContent.trim(); });
+  ok(line === 'A new version is ready. It loads after this trip.', 'line "' + line + '"');
+  ok(await page.evaluate(function () { return document.getElementById('tripStatus').contains(document.getElementById('suNote')); }), 'line not in the status area');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-f10-live-line-during-trip.png') });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'the Live page reloaded during the trip');
+  await page.click('#stopBtn'); await page.waitForTimeout(150);
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.click('#stopYes')]);
+  ok(await reloaded(page), 'did not reload after the trip');
+  await page.waitForSelector('#ended:not([hidden])', { timeout: 5000 });
+  ok(!(await page.$('#suNote')), 'the line still shows after the new version loaded');
+} });
+var SU_OD = suOpts({ file: 'family.html', query: '#k=test-family-key', family: true, familyOverdue: true, noTrip: true, waitFor: '#odAlert:not([hidden])' });
+SCENARIOS.push({ name: 'new version: the tracking page does not reload while the overdue notice shows (F10)', size: 'phone', opts: SU_OD, run: async function (page) {
+  await markPage(page);
+  await publish(page, SU_OD);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await page.$eval('#odAlert', function (e) { return e.hidden; })), 'overdue notice not showing');
+  ok(!(await reloaded(page)), 'reloaded over the overdue notice');
+} });
+var SU_FAM = suOpts({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .boat-ico' });
+SCENARIOS.push({ name: 'new version: the tracking page with no overdue notice reloads by itself (F10)', size: 'phone', opts: SU_FAM, run: async function (page) {
+  await markPage(page);
+  await publish(page, SU_FAM);
+  await page.waitForEvent('load', { timeout: 10000 });
+  ok(await reloaded(page), 'did not reload');
+  ok(await page.evaluate(function () { return localStorage.length === 0 || Object.keys(localStorage).every(function (k) { return k.indexOf('cx:test') === 0 || k.indexOf('cx:beta:setup') === 0 || k === 'cx:beta:setupOffered'; }); }), 'the tracking page saved something on the phone');
+} });
+var SU_TYPE = suOpts({ noTrip: true, file: 'log.html', waitFor: '#noteText' });
+SCENARIOS.push({ name: 'new version: no reload while a text field has focus; it reloads once the field is left (F10)', size: 'phone', opts: SU_TYPE, run: async function (page) {
+  await page.focus('#noteText');
+  await markPage(page);
+  await publish(page, SU_TYPE);
+  await page.waitForFunction(function () { return SelfUpdate._state().newVer === 'test-new'; }, null, { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  ok(!(await reloaded(page)), 'reloaded while typing');
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.evaluate(function () { document.activeElement.blur(); })]);
+  ok(await reloaded(page), 'did not reload after the field was left');
+} });
+
 (async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
@@ -882,7 +975,7 @@ SCENARIOS.push({ name: 'a text field low on the page is brought into view when i
       var hh;
       try { hh = await openLive(browser, base, sc.size, sc.opts); }
       catch (e) { report(false, sc.name, sc.size, 'page did not open: ' + e.message.split('\n')[0]); continue; }
-      try { await sc.run(hh.page); report(true, sc.name, sc.size); }
+      try { await sc.run.call(sc, hh.page); report(true, sc.name, sc.size); }
       catch (e) { report(false, sc.name, sc.size, e.message.split('\n')[0]); }
       if (sc.shot) await shot(hh.page, sc.size + '-' + sc.shot);
       await hh.ctx.close();
