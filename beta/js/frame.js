@@ -43,6 +43,7 @@
       queued = false;
       var shift = Math.round(vv.offsetTop + vv.height - window.innerHeight);
       if (shift > 0 || vv.scale > 1.01) shift = 0;      // pinch-zoomed: leave it alone
+      if (document.body && document.body.classList.contains('kbd')) shift = 0;   // typing: the bars are hidden, no shift
       root.style.setProperty('--vv-shift', shift + 'px');
     }
     function later() { if (!queued) { queued = true; requestAnimationFrame(sync); } }
@@ -50,6 +51,26 @@
     vv.addEventListener('scroll', later);
     window.addEventListener('scroll', later, { passive: true });
     sync();
+  })();
+
+  // While a text field has focus (so the keyboard is up) hide the bottom bars:
+  // pinned to the shrunken visual viewport they would sit on top of the keyboard
+  // and cover the fields. The `kbd` class on <body> hides them (css/app.css).
+  (function () {
+    var timer = 0;
+    function typing(el) {
+      if (!el || el === document.body) return false;
+      var t = el.tagName;
+      if (t === 'TEXTAREA' || t === 'SELECT') return true;
+      if (t === 'INPUT') return !/^(checkbox|radio|button|submit|reset|range|image|file|color|hidden)$/i.test(el.type);
+      return !!el.isContentEditable;
+    }
+    function apply() {
+      timer = 0;
+      document.body.classList.toggle('kbd', typing(document.activeElement));
+    }
+    document.addEventListener('focusin', function () { clearTimeout(timer); apply(); });
+    document.addEventListener('focusout', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
   })();
 
   var nav = document.createElement('nav');
