@@ -142,7 +142,7 @@ Branch `claude/ux-batch-2-live` from `main`. Layout: Superdesign Start **A** and
 - [ ] **Step 3: Implement.** Order in `#ready`, nothing else above Start:
   1. Trip type switch (Crossing / Just tracking).
   2. "Where to" (Crossing) or "Back by" (Just tracking) with the value and a **Change** link (Crossing: opens the existing destination picker; Just tracking: opens the options with Back by focused).
-  3. Only when missing: the captain's first name field and the invite code box (first trip on this device; see Open questions 2).
+  3. Only when missing: the captain's first name field and the invite code box (first trip on this device; RJ, Dec 17).
   4. Big **Start trip**.
   5. A row button **"Adjust this trip"** with a ⌄ chevron and `adjustSummary` under it; tapping opens (`aria-expanded`) Left at, Planned arrival, Overdue time, Hide my home, Home port (with Use my location / Set home port), Arrival circle, Hide my trail (tracking only).
   6. Small link "Already tracking on another device? Pick it up" (opens the existing pick-up box).
@@ -204,9 +204,9 @@ Branch `claude/ux-batch-3-plan` from `main`. Layout: Plan **A, quiet lists**.
 
 **Files:** Modify `beta/js/plan.js:16-42` (`render` calls `TripMath.depHours`), `beta/js/plan.js:142` (`renderLegs`), `beta/js/trip-math.js`. Test: `trip.test.js`.
 
-**Interfaces:** Produces `TripMath.depHours(isToday, nowHour) -> number[]` in `beta/js/trip-math.js` (already loads in Node; add `trip-math.js` to `index.html` if not loaded there) (hours as decimals, Eastern time): 5.5 to 11 every half hour for other days; for today, every half hour from the next half hour after `now` up to **16.0** (see Open questions 3), never earlier than 5.5.
+**Interfaces:** Produces `TripMath.depHours(isToday, nowHour, sunsetHour) -> number[]` in `beta/js/trip-math.js` (already loads in Node; add `trip-math.js` to `index.html` if not loaded there) (hours as decimals, Eastern time): 5.5 to 11 every half hour for other days; for today, every half hour from the next half hour after `now` up to **one hour before sunset** at the departure point (RJ, Dec 17), rounded down to the half hour, never earlier than 5.5.
 
-- [ ] **Step 1: Failing checks:** tomorrow gives 12 hours 5.5…11; today at 14:10 gives 14.5, 15, 15.5, 16; today at 17:00 gives none; today at 04:00 gives 5.5…16.
+- [ ] **Step 1: Failing checks:** tomorrow gives 12 hours 5.5…11; with sunset 17.53: today at 14:10 gives 14.5, 15, 15.5, 16, 16.5; today at 17:00 gives none; today at 04:00 gives 5.5…16.5; other days still 5.5…11.
 - [ ] **Step 2:** FAIL. **Step 3:** implement; show the 3 best (lowest level, then lowest worst wave, then earliest) with "Show all N times"; hour by hour shows the first 3 rows with "Show all N points". The "No departure windows left" message stays for when `depHours` is empty.
 - [ ] **Step 4:** PASS. **Step 5:** commit `"beta: 3 best times, Show all, afternoon departures today (F5, F7)"`.
 
@@ -276,9 +276,9 @@ Branch `claude/ux-batch-5-look` from `main`, after Batches 2 to 4 are merged (it
 ## Open questions for RJ (answer before building the batch they affect)
 
 1. **Batch 4, F10 during a trip.** Reloading the Live screen mid-trip restarts GPS and screen-awake. Proposal: during a trip the page shows "A new version is ready. It loads after this trip." and updates when the trip ends. Every other page reloads by itself as decided.
-2. **Batch 2, first trip on a new phone.** The Start screen has to ask for the captain's first name and the invite code once. Proposal: they show above Start only when missing, then never again (the review said the name comes from Setup; Setup doesn't ask for the invite code).
-3. **Batch 3, F7 how late today.** Proposal: today offers departures every half hour until 4:00 PM. The call still scores only seas and wind; arriving after dark is the captain's call.
-4. **Branches.** This session may push only to `claude/trusting-heisenberg-8ppwmc`. One PR per batch from `main` needs five branches (`claude/ux-batch-1-words` … `-5-look`). OK to push those?
+2. ~~First trip on a new phone~~ **Decided (RJ, Dec 17): yes**, name and invite code show above Start only when missing.
+3. ~~How late today~~ **Decided (RJ, Dec 17): until an hour before dark** (sunset minus one hour).
+4. ~~Branches~~ **Decided (RJ, Dec 17): yes**, five branches `claude/ux-batch-1-words` … `claude/ux-batch-5-look`.
 
 ## Not in this plan
 
