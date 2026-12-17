@@ -1,10 +1,8 @@
 /* App frame (MVP row 7): bottom bar and the small Menu pages.
    Kept apart from app.css so the Live and family pages (code freeze) never change. */
 body.framed{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:#0a1824;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  /* Own layer, pinned to what's on screen (RJ, Dec 16: on iPhone the bar
-     sometimes floated up mid-page while Safari's toolbar slid in or out). */
-  transform:translate3d(0,var(--vv-shift,0px),0);-webkit-backface-visibility:hidden;backface-visibility:hidden;will-change:transform}
+/* The bar stays still because the page scrolls inside #scroller (F9, app.css). */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:#0a1824;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tabbar a{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--soft);text-decoration:none;font-size:13px;font-weight:500;border-top:3px solid transparent;-webkit-tap-highlight-color:transparent}
 .tabbar a .ic{font-size:19px;line-height:1}
 .tabbar a.on{color:var(--accent);font-weight:700;border-top-color:var(--accent)}

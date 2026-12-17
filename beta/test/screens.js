@@ -5,7 +5,8 @@
 //    map tiles, radar, the tracker and address search are always blocked;
 //  * seeds a practice trip that is under way (saved under cx:beta: only);
 //  * prints PASS or FAIL for each check and exits 1 on any FAIL;
-//  * saves screenshots to SHOTS when set.
+//  * saves screenshots to SHOTS when set;
+//  * ONLY=some words runs just the separate-page checks whose names contain them.
 // To add checks (e.g. hand-over in Task 2.4): push { name, sizes, run } onto CHECKS.
 // `sizes` lists size names from SIZES (or 'all'); `run(page, size, h)` throws to fail.
 'use strict';
@@ -280,6 +281,14 @@ function textLines(page, sel) {         // lines the button's words take
 async function bars(page) {
   return { thumb: await rect(page, '#thumbBar'), tab: await rect(page, 'nav.tabbar') };
 }
+// Scroll the page's content to its top or bottom. Framed pages scroll inside
+// #scroller (Task 4.2, F9); anything else scrolls the window.
+function scrollPage(page, where) {
+  return page.evaluate(function (w) {
+    var sc = document.getElementById('scroller') || document.scrollingElement;
+    sc.scrollTop = w === 'bottom' ? sc.scrollHeight : 0;
+  }, where);
+}
 function ok(v, msg) { if (!v) throw new Error(msg); }
 function px(n) { return Math.round(n * 10) / 10 + ' px'; }
 
@@ -342,7 +351,7 @@ var CHECKS = [
     ok(r.bg === 'rgba(0, 0, 0, 0)', 'has a box colour ' + r.bg);
   } },
   { name: 'numbers and Trip tools fit above the bars without scrolling', sizes: ['phone', 'phoneToolbars', 'ipad'], run: async function (page) {
-    await page.evaluate(function () { window.scrollTo(0, 0); });
+    await scrollPage(page, 'top');
     await page.waitForTimeout(150);
     var r = await bars(page), st = await rect(page, '#statsCard'), tb = await rect(page, '#toolsBtn');
     ok(st.bottom <= r.thumb.top, 'numbers end ' + px(st.bottom - r.thumb.top) + ' below the thumb bar');
@@ -351,11 +360,11 @@ var CHECKS = [
     ok(m.height >= 120, 'map only ' + px(m.height) + ' tall');
   } },
   { name: 'Planning aid line scrolls fully above the bars', sizes: ALL, run: async function (page) {
-    await page.evaluate(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
+    await scrollPage(page, 'bottom');
     await page.waitForTimeout(200);
     var r = await bars(page), n = await rect(page, '.nfn');
     ok(n.bottom <= r.thumb.top + 0.5, 'Planning aid line ends ' + px(n.bottom - r.thumb.top) + ' under the thumb bar');
-    await page.evaluate(function () { window.scrollTo(0, 0); });
+    await scrollPage(page, 'top');
   } },
   { name: 'iPad: thumb bar at most 560 px wide and centred', sizes: ['ipad'], run: async function (page) {
     var w = await rect(page, '#thumbBar .tbIn'), vw = await page.evaluate(function () { return document.documentElement.clientWidth; });
@@ -649,6 +658,178 @@ var SCENARIOS = [
   } }
 ];
 
+// ---- The bottom bar never moves (Task 4.2, F9) ----
+// Framed pages scroll inside their own area (#scroller), so the page itself
+// never scrolls: Safari's toolbar stays put and the bar has nothing to jump with.
+// A one-finger swipe (raw touch events, as a finger on glass) moves the content.
+async function swipe(page, x, y, dy) {
+  var cdp = await page.context().newCDPSession(page), n = 12;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x, y: y }] });
+  for (var i = 1; i <= n; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x, y: y + dy * i / n }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(250);
+}
+function frameState(page) {
+  return page.evaluate(function () {
+    var se = document.scrollingElement, sc = document.getElementById('scroller');
+    var tab = document.querySelector('nav.tabbar'), thumb = document.getElementById('thumbBar');
+    var tr = tab.getBoundingClientRect();
+    var barTop = tr.top;
+    if (thumb && getComputedStyle(thumb).display !== 'none' && thumb.offsetHeight) barTop = Math.min(barTop, thumb.getBoundingClientRect().top);
+    var last = null;
+    if (sc) {
+      var kids = sc.querySelectorAll('*');
+      for (var i = kids.length - 1; i >= 0; i--) {
+        var r = kids[i].getBoundingClientRect();
+        if (r.height > 0 && getComputedStyle(kids[i]).position !== 'fixed' && !kids[i].closest('.leaflet-container, dialog, [hidden]')) { last = { tag: kids[i].tagName + (kids[i].className ? '.' + String(kids[i].className).split(' ')[0] : ''), bottom: r.bottom }; break; }
+      }
+    }
+    return {
+      docH: se.scrollHeight, ih: window.innerHeight, winY: window.scrollY,
+      sc: !!sc, scTop: sc ? sc.scrollTop : 0, scH: sc ? sc.scrollHeight : 0, scCH: sc ? sc.clientHeight : 0,
+      scW: sc ? sc.scrollWidth - sc.clientWidth : 0,
+      tabTop: tr.top, barTop: barTop, last: last
+    };
+  });
+}
+async function checkBarStill(page, at) {
+  var a = await frameState(page);
+  ok(a.docH <= a.ih + 1, 'the page itself scrolls: ' + px(a.docH) + ' tall in a ' + px(a.ih) + ' window');
+  ok(a.sc, 'no scroll area (#scroller)');
+  if (a.scH <= a.scCH + 20) {   // short page: nothing to scroll, but still nothing may sit under the bar
+    ok(at.short, 'content fits without scrolling (' + px(a.scH) + ' in ' + px(a.scCH) + '): pick a smaller size');
+    ok(a.last && a.last.bottom <= a.barTop + 0.5, 'the last thing on the page (' + (a.last && a.last.tag) + ') sits under the bars');
+    return;
+  }
+  ok(a.scW <= 1, 'content scrolls sideways by ' + px(a.scW));
+  ok(a.scTop === 0, 'not at the top to begin with (' + px(a.scTop) + ')');
+  await swipe(page, at.x, at.y, -260);                    // finger moves up: content scrolls down
+  var b = await frameState(page);
+  ok(b.scTop > Math.min(40, a.scH - a.scCH - 2), 'a swipe on ' + at.what + ' did not scroll the content (' + px(b.scTop) + ')');
+  ok(b.winY === 0 && b.docH <= b.ih + 1, 'the page itself scrolled (' + px(b.winY) + ')');
+  ok(Math.abs(b.tabTop - a.tabTop) < 0.5, 'tab bar moved ' + px(b.tabTop - a.tabTop) + ' while scrolling down');
+  await scrollPage(page, 'bottom'); await page.waitForTimeout(150);
+  var c = await frameState(page);
+  ok(Math.abs(c.tabTop - a.tabTop) < 0.5, 'tab bar moved ' + px(c.tabTop - a.tabTop) + ' at the bottom');
+  ok(c.last && c.last.bottom <= c.barTop + 0.5, 'the last thing on the page (' + (c.last && c.last.tag) + ') ends ' + px(c.last ? c.last.bottom - c.barTop : 0) + ' under the bars');
+  await swipe(page, at.x, Math.min(at.y, a.ih * 0.4), 300);   // and back up
+  await scrollPage(page, 'top'); await page.waitForTimeout(150);
+  var d = await frameState(page);
+  ok(Math.abs(d.tabTop - a.tabTop) < 0.5, 'tab bar moved ' + px(d.tabTop - a.tabTop) + ' after scrolling back up');
+  ok(Math.abs(a.tabTop + (await rect(page, 'nav.tabbar')).height - a.ih) < 1, 'tab bar is not on the bottom edge');
+}
+var F9_PAGES = [
+  { what: 'Plan', opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, at: { x: 195, y: 300 }, sizes: ['phone', 'landscape', 'ipad'] },
+  { what: 'Live Start screen', opts: { noTrip: true }, at: { x: 195, y: 300 }, sizes: ['phone', 'landscape'] },
+  { what: 'Live trip screen', opts: {}, at: { x: 195, y: 150 }, sizes: ['phone', 'landscape'] },
+  { what: 'Menu', opts: { noTrip: true, file: 'menu.html' }, at: { x: 160, y: 250 }, sizes: ['small', 'landscape'] },
+  { what: 'My Trips', opts: { noTrip: true, file: 'mytrips.html' }, at: { x: 160, y: 250 }, sizes: ['small', 'landscape'], short: true },
+  { what: 'My Boat', opts: { noTrip: true, file: 'boat.html' }, at: { x: 160, y: 250 }, sizes: ['phone'] }
+].concat(['customs', 'log', 'float-plan', 'family-tab', 'share', 'safety', 'settings'].map(function (f) {
+  return { what: 'Menu page ' + f, opts: { noTrip: true, file: f + '.html', query: f === 'float-plan' ? '#captain' : '' }, at: { x: 160, y: 250 }, sizes: ['small'], short: true };
+}));
+F9_PAGES.forEach(function (p) {
+  p.sizes.forEach(function (size) {
+    SCENARIOS.push({ name: p.what + ': the page itself never scrolls, its content does, and the tab bar stays put (F9)', size: size, opts: p.opts,
+      shot: 'f9-' + p.what.toLowerCase().replace(/\W+/g, '-'), run: function (page) { return checkBarStill(page, { x: Math.min(p.at.x, SIZES[size].w / 2), y: Math.min(p.at.y, SIZES[size].h / 2), what: p.what, short: p.short }); } });
+  });
+});
+SCENARIOS.push({ name: 'Plan full-screen map covers the screen; the page does not scroll behind it (F9)', size: 'phone', shot: 'f9-plan-mapfull',
+  opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  await page.locator('#fullBtn').scrollIntoViewIfNeeded();
+  await page.click('#fullBtn'); await page.waitForTimeout(400);
+  var r = await rect(page, '#mapwrap'), m = await rect(page, '#map');
+  var vp = await page.evaluate(function () { return { w: innerWidth, h: innerHeight, se: document.scrollingElement.scrollHeight }; });
+  ok(Math.abs(r.top) < 1 && Math.abs(r.bottom - vp.h) < 1 && Math.abs(r.left) < 1 && Math.abs(r.right - vp.w) < 1, 'full-screen map box is ' + JSON.stringify(r));
+  ok(m.height > vp.h * 0.7, 'map only ' + px(m.height) + ' tall');
+  ok(vp.se <= vp.h + 1, 'the page itself scrolls under the full-screen map');
+  ok((await barsHidden(page))[0] === true, 'tab bar shows over the full-screen map');
+} });   // left in full screen for the screenshot
+SCENARIOS.push({ name: 'Plan: one finger on the map scrolls the content past it (F13 with F9)', size: 'phone',
+  opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  var m0 = await page.evaluate(function () {
+    var m = document.getElementById('map'), sc = document.getElementById('scroller') || document.scrollingElement;
+    sc.scrollTop += m.getBoundingClientRect().top - 120;   // the map near the top of the screen
+    return { top: m.getBoundingClientRect().top, st: sc.scrollTop, c: map.getCenter() };
+  });
+  await swipe(page, 195, m0.top + 100, -200);
+  var m1 = await page.evaluate(function () { var sc = document.getElementById('scroller') || document.scrollingElement; return { st: sc.scrollTop, c: map.getCenter(), winY: scrollY }; });
+  ok(m1.st > m0.st + 40, 'content did not scroll (' + px(m1.st - m0.st) + ')');
+  ok(m1.winY === 0, 'the page itself scrolled');
+  ok(Math.abs(m1.c.lat - m0.c.lat) < 1e-6 && Math.abs(m1.c.lng - m0.c.lng) < 1e-6, 'the map moved under one finger');
+} });
+SCENARIOS.push({ name: 'Plan: pulling down from the top reloads the page (its "Pull to refresh" line); a short pull does not (F9)', size: 'phone',
+  opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  await scrollPage(page, 'top');
+  await page.evaluate(function () { window.__notReloaded = 1; });
+  await swipe(page, 195, 250, 50);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'a short pull reloaded the page');
+  await Promise.all([page.waitForEvent('load', { timeout: 8000 }), swipe(page, 195, 250, 180)]);
+  ok(await page.evaluate(function () { return window.__notReloaded === undefined; }), 'a long pull did not reload the page');
+} });
+SCENARIOS.push({ name: 'Live: pulling down never reloads the trip (F9)', size: 'phone', run: async function (page) {
+  await scrollPage(page, 'top');
+  await page.evaluate(function () { window.__notReloaded = 1; });
+  await swipe(page, 195, 250, 200); await page.waitForTimeout(800);
+  ok(await page.evaluate(function () { return window.__notReloaded === 1; }), 'the Live page reloaded');
+} });
+SCENARIOS.push({ name: 'Live: the Menu panel over the trip still scrolls inside its frame (F9)', size: 'small', shot: 'f9-live-menu-panel', run: async function (page) {
+  await page.click('nav.tabbar a[href*="menu.html"]');
+  await page.waitForSelector('.lp.lp-on iframe', { timeout: 5000 });
+  var f = await (await page.$('.lp iframe')).contentFrame();
+  await f.waitForLoadState('load'); await page.waitForTimeout(300);
+  var r = await f.evaluate(function () {
+    var se = document.scrollingElement, out = { inPanel: document.documentElement.classList.contains('in-panel'), scroller: !!document.getElementById('scroller'), h: se.scrollHeight, ih: innerHeight };
+    se.scrollTop = se.scrollHeight; out.top = se.scrollTop;
+    var l = document.querySelector('#menuList li:last-child').getBoundingClientRect(); out.lastBottom = l.bottom;
+    return out;
+  });
+  ok(r.inPanel && !r.scroller, 'panel page set up as a full page: ' + JSON.stringify(r));
+  ok(r.h > r.ih, 'menu fits in the small panel, nothing to scroll (' + px(r.h) + ' in ' + px(r.ih) + ')');
+  ok(r.top > 0, 'the panel did not scroll');
+  ok(r.lastBottom <= r.ih + 0.5, 'last Menu row ends ' + px(r.lastBottom - r.ih) + ' below the panel');
+} });
+SCENARIOS.push({ name: 'Float plan prints the whole page, not one screenful (F9)', size: 'small', opts: { noTrip: true, file: 'float-plan.html', query: '#captain' }, run: async function (page) {
+  await page.emulateMedia({ media: 'print' });
+  var r = await page.evaluate(function () {
+    var sc = document.getElementById('scroller'), cs = sc && getComputedStyle(sc);
+    return { sc: !!sc, ov: cs && cs.overflowY, h: sc && sc.getBoundingClientRect().height, sh: sc && sc.scrollHeight, doc: document.scrollingElement.scrollHeight };
+  });
+  await page.emulateMedia({ media: 'screen' });
+  ok(r.sc, 'no scroll area on the float plan');
+  ok(r.ov === 'visible' && r.h >= r.sh - 1, 'printing would cut the page to one screen: ' + JSON.stringify(r));
+} });
+SCENARIOS.push({ name: 'Live Start: with "Adjust this trip" open, everything still scrolls clear of the bar (F9)', size: 'phone', shot: 'f9-live-adjust', opts: { noTrip: true }, run: async function (page) {
+  await page.locator('#adjBtn').scrollIntoViewIfNeeded();
+  await page.click('#adjBtn'); await page.waitForSelector('#adjPanel:not([hidden])');
+  await scrollPage(page, 'top'); await page.waitForTimeout(100);
+  await checkBarStill(page, { x: 195, y: 300, what: 'Live Start with Adjust open' });
+  await scrollPage(page, 'bottom'); await page.waitForTimeout(150);
+  var c = await frameState(page);
+  ok(c.last && c.last.bottom <= c.barTop + 0.5, 'the last thing (' + (c.last && c.last.tag) + ') ends ' + px(c.last ? c.last.bottom - c.barTop : 0) + ' under the bar');
+  var p = await rect(page, '#adjPanel');
+  ok(p.bottom <= c.barTop + 0.5, 'Adjust panel ends ' + px(p.bottom - c.barTop) + ' under the bar');
+} });
+SCENARIOS.push({ name: 'a text field low on the page is brought into view when it gets focus (F9)', size: 'small', shot: 'f9-boat-focus',
+  opts: { noTrip: true, file: 'boat.html', waitFor: '#boatForm input' }, run: async function (page) {
+  var id = await page.evaluate(function () { var l = document.querySelectorAll('#boatForm input'); var e = l[l.length - 1]; return e && e.id; });
+  ok(id, 'no field on My Boat');
+  await scrollPage(page, 'top'); await page.waitForTimeout(100);
+  var before = await rect(page, '#' + id), ih = SIZES.small.h;
+  ok(before.top > ih, 'the last field already shows at the top (' + px(before.top) + '): test needs it lower');
+  await page.evaluate(function (id) { document.getElementById(id).focus({ preventScroll: true }); }, id);
+  await page.waitForTimeout(600);
+  var after = await rect(page, '#' + id);
+  ok(after.top >= 0 && after.bottom <= ih, 'focused field is at ' + px(after.top) + '-' + px(after.bottom) + ', outside the ' + px(ih) + ' screen');
+  ok((await barsHidden(page))[0] === true, 'tab bar still showing while typing');
+  var w = await page.evaluate(function () { return { se: document.scrollingElement.scrollHeight, ih: innerHeight, y: scrollY }; });
+  ok(w.se <= w.ih + 1 && w.y === 0, 'the page itself scrolled');
+} });
+
 (async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
@@ -662,16 +843,16 @@ var SCENARIOS = [
   }
   async function shot(page, file) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, file + '.png'), fullPage: false }); }
   try {
-    for (var sizeName of Object.keys(SIZES)) {
+    for (var sizeName of (process.env.ONLY ? [] : Object.keys(SIZES))) {
       var h = await openLive(browser, base, sizeName);
       var page = h.page;
       var s = SIZES[sizeName], tag = sizeName + '-' + s.w + 'x' + s.h;
       await shot(page, tag + '-top');
       if (SHOTS) {
-        await page.evaluate(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
+        await scrollPage(page, 'bottom');
         await page.waitForTimeout(200);
         await shot(page, tag + '-bottom');
-        await page.evaluate(function () { window.scrollTo(0, 0); });
+        await scrollPage(page, 'top');
       }
       for (var c of CHECKS) {
         if (c.sizes !== ALL && c.sizes.indexOf(sizeName) < 0) continue;
@@ -689,6 +870,7 @@ var SCENARIOS = [
           await page.evaluate(function () {
             var d = document.getElementById('toolsSheet'); if (d && d.open) d.close();
             ['stopDialog', 'arrDialog', 'destDialog'].forEach(function (id) { var e = document.getElementById(id); if (e) e.hidden = true; });
+            var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0;
             window.scrollTo(0, 0);
           });
         } catch (e) {}
@@ -696,6 +878,7 @@ var SCENARIOS = [
       await h.ctx.close();
     }
     for (var sc of SCENARIOS) {
+      if (process.env.ONLY && sc.name.indexOf(process.env.ONLY) < 0) continue;
       var hh;
       try { hh = await openLive(browser, base, sc.size, sc.opts); }
       catch (e) { report(false, sc.name, sc.size, 'page did not open: ' + e.message.split('\n')[0]); continue; }

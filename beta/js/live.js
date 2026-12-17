@@ -728,7 +728,8 @@
     var m = $('map'), tb = $('toolsBtn');
     m.style.height = '';
     mapMax = m.offsetHeight;                            // the CSS height is the most it gets
-    var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + window.pageYOffset);
+    var sc = document.getElementById('scroller');      // the page scrolls in here (frame.js, F9)
+    var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + (sc ? sc.scrollTop : window.pageYOffset));
     var h = Math.max(120, Math.min(mapMax, mapMax + room));
     if (h !== mapMax) m.style.height = h + 'px';
     if (map) map.invalidate();
@@ -1188,6 +1189,7 @@
     var dev = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device';
     $('handedNote').querySelector('b').textContent = '\u2713 This ' + dev + ' stopped tracking.';
     show('handedNote', true);
+    var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0;
     window.scrollTo(0, 0);
   };
 

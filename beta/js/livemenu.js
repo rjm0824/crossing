@@ -27,7 +27,7 @@
     // Room for the bar (frame.css does this on the other pages).
     'body.tp.framed{padding-bottom:calc(84px + env(safe-area-inset-bottom))}',
     // The bar, as in frame.css, with the dark-theme colours it has everywhere else.
-    '.tp .tabbar{--soft:#9fb7c9;--accent:#5cc8ff;--line:#1f4260;--go:#2fbf71;position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:#0a1824;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);transform:translate3d(0,var(--vv-shift,0px),0);-webkit-backface-visibility:hidden;backface-visibility:hidden;will-change:transform}',
+    '.tp .tabbar{--soft:#9fb7c9;--accent:#5cc8ff;--line:#1f4260;--go:#2fbf71;position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:#0a1824;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}',
     '.tp .tabbar a{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--soft);text-decoration:none;font-size:13px;font-weight:500;border-top:3px solid transparent;-webkit-tap-highlight-color:transparent}',
     '.tp .tabbar a .ic{font-size:19px;line-height:1}',
     '.tp .tabbar a.on{color:var(--accent);font-weight:700;border-top-color:var(--accent)}',
@@ -45,7 +45,7 @@
     '.lm-msg{font-size:14px;font-weight:600;min-height:1.2em;color:var(--go)}',
     // Panels over Live (piece 3, R6): Plan, My Trips, Family and Menu slide up
     // over the trip, which keeps running underneath. The bar stays on top.
-    '.lp{position:fixed;left:0;right:0;top:0;bottom:calc(61px + env(safe-area-inset-bottom) - var(--vv-shift,0px));z-index:1400;background:#F3F6F8;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .22s ease-out;box-shadow:0 -6px 24px rgba(14,34,51,.25)}',
+    '.lp{position:fixed;left:0;right:0;top:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:1400;background:#F3F6F8;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .22s ease-out;box-shadow:0 -6px 24px rgba(14,34,51,.25)}',
     '.lp.lp-on{transform:none}',
     '@media (prefers-reduced-motion:reduce){.lp{transition:none}}',
     '.lp-top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#0a1824;color:#fff}',
