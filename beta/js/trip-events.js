@@ -216,11 +216,13 @@ var TripEvents = (function () {
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
   // The screen-lock note (F12, Dec 17): 'warn' whenever the stay-awake
-  // request is not held (every trip); when it is held, 'full' the first time
-  // on this device (seenAt empty) and 'line' after that.
-  function lockNoteMode(seenAt, awakeHeld) {
+  // request is not held. When it is held: 'full' until the first trip it was
+  // shown on ends (seen = { at, trip }), then 'line' on later trips. An empty
+  // value is the first time; an old plain-string value counts as another trip.
+  function lockNoteMode(seen, awakeHeld, tripKey) {
     if (!awakeHeld) return 'warn';
-    return seenAt ? 'line' : 'full';
+    if (!seen) return 'full';
+    return typeof seen === 'object' && seen.trip && seen.trip === tripKey ? 'full' : 'line';
   }
 
   return {

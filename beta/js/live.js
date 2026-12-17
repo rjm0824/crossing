@@ -1347,14 +1347,14 @@
     var el = $('awake');
     if (!underway()) return;
     var awake = !!(wakeLock && !wakeLock.released);
-    var mode = TripEvents.lockNoteMode(store.get('lockNoteSeen'), awake);
+    var mode = TripEvents.lockNoteMode(store.get('lockNoteSeen'), awake, trip.tripKey);
     var line = '<b>Keep this page open in front while sharing.</b>';
     el.className = 'note' + (mode === 'line' ? ' quiet' : awake ? ' ok' : '');
     if (mode === 'line') el.innerHTML = line;
     else {
       el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>⚠ The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
         + '<br>' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
-      if (mode === 'full') store.set('lockNoteSeen', String(Date.now()));
+      if (mode === 'full' && !store.get('lockNoteSeen')) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
     }
     if (pauseNote) { var s = document.createElement('div'); s.textContent = pauseNote; el.appendChild(s); }
   }

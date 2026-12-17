@@ -691,14 +691,19 @@
   });
 
   // ---- Screen-lock note (F12) ----
-  check('lockNoteMode: full the first time, a line after', function () {
-    eq(TE.lockNoteMode('', true), 'full');
-    eq(TE.lockNoteMode(null, true), 'full');
-    eq(TE.lockNoteMode('1765900000000', true), 'line');
+  check('lockNoteMode: full the first time and for the whole trip it was first shown on', function () {
+    eq(TE.lockNoteMode('', true, 'k1'), 'full');
+    eq(TE.lockNoteMode(null, true, 'k1'), 'full');
+    eq(TE.lockNoteMode({ at: 1765900000000, trip: 'k1' }, true, 'k1'), 'full', 'same trip after a re-render');
+  });
+  check('lockNoteMode: a line on later trips; old plain-string values count as another trip', function () {
+    eq(TE.lockNoteMode({ at: 1765900000000, trip: 'k1' }, true, 'k2'), 'line');
+    eq(TE.lockNoteMode('1765900000000', true, 'k1'), 'line');
   });
   check('lockNoteMode: warns whenever the stay-awake request is not held, even when seen', function () {
-    eq(TE.lockNoteMode('', false), 'warn');
-    eq(TE.lockNoteMode('1765900000000', false), 'warn');
+    eq(TE.lockNoteMode('', false, 'k1'), 'warn');
+    eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k1'), 'warn');
+    eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k2'), 'warn');
   });
 
   // ---- Run ----
