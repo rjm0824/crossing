@@ -172,7 +172,8 @@
   </div>
 </section>
 
-<!-- Live screen: trip underway -->
+<!-- Live screen: trip underway (F3, Dec 17): lock line, status, map, numbers,
+     Trip tools, log. Stop sharing and Copy tracking link sit in the thumb bar. -->
 <section id="live" hidden>
   <div class="note" id="awake" role="status">Keep this page open in front while sharing.</div>
   <div class="alert" id="odAlert" hidden role="alert">
@@ -181,59 +182,82 @@
     <div class="result odResult" aria-live="polite"></div>
   </div>
   <div class="sub" id="started"></div>
+  <!-- The one status line: sharing, overdue time, where it stops, the last action's result, sending -->
+  <div class="tripStatus" id="tripStatus">
+    <div class="tsLine"><span class="tsDot" aria-hidden="true"></span><b>Sharing on</b> · <span id="stopsAt"></span></div>
+    <div class="tsLine" id="odLine"></div>
+    <div class="tsAct">
+      <div class="result" id="okResult" aria-live="polite"></div>
+      <div class="result odResult" aria-live="polite"></div>
+      <div class="result" id="destResult" aria-live="polite"></div>
+      <div class="result" id="shareResult" aria-live="polite"></div>
+      <textarea id="shareBox" class="linkbox" rows="5" readonly hidden aria-label="Message for family"></textarea>
+      <div class="result" id="copyResult" aria-live="polite"></div>
+      <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Tracking link">
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </div>
   <div id="map" aria-label="Map of the route and the boat"></div>
-  <div class="card">
+  <div class="card statsCard" id="statsCard">
     <div class="stats">
       <div><span>Speed</span><b id="sSpeed">–</b><em id="sMotion" hidden></em></div>
       <div><span id="lLeft">Left to go</span><b id="sLeft">–</b></div>
       <div><span id="lEta">Live arrival estimate</span><b id="sEta">–</b></div>
       <div><span>Underway</span><b id="sUnder">–</b></div>
     </div>
-    <span class="small" id="sAcc">Waiting for GPS…</span>
   </div>
-  <div class="status" id="status" role="status" aria-live="polite"></div>
-  <button type="button" class="bigbtn go" id="okBtn">Send "All good" to family</button>
-  <div class="result" id="okResult" aria-live="polite"></div>
-  <button type="button" class="bigbtn" id="arrBtn">I've arrived</button>
-  <div class="card">
-    <span>Sharing: <b style="color:var(--go)">on</b> · <span id="every">every 5 min</span></span>
-    <span id="odLine"></span>
-    <button type="button" class="bigbtn plain odAdd">I'm fine, add 1 hour</button>
-    <div class="result odResult" aria-live="polite"></div>
-    <span class="small" id="stopsAt"></span>
-    <button type="button" class="bigbtn plain" id="destBtn">Change destination</button>
-    <div class="result" id="destResult" aria-live="polite"></div>
-    <span class="small" id="doorLive"></span>
-    <button type="button" class="bigbtn" id="shareBtn">Send tracking link</button>
-    <div class="result" id="shareResult" aria-live="polite"></div>
-    <textarea id="shareBox" class="linkbox" rows="5" readonly hidden aria-label="Message for family"></textarea>
-    <button type="button" class="bigbtn plain" id="copyBtn">Copy tracking link</button>
-    <div class="result" id="copyResult" aria-live="polite"></div>
-    <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Tracking link">
-    <button type="button" class="bigbtn plain" id="contBtn">Continue on another device</button>
-    <div id="contBox" hidden>
-      <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same tracking link, to your other device. Don't give it to family: it hands over control of the trip.</span>
-      <div id="contLinkBox">
-        <p class="step"><b>Step 1.</b> On your other device, open Crossing, go to Live, tap <b>Pick up a trip from my other device</b> and type this code:</p>
-        <div class="hcode" id="contCode" aria-live="polite">…</div>
-        <div class="small" id="contCodeNote"></div>
-        <div id="contQr" hidden aria-label="QR code for the same code"></div>
-        <div class="small" id="contWatch" aria-live="polite"></div>
-        <div class="small" id="contQrNote" hidden>Or point the other device's camera at this square and tap the link it shows.</div>
-        <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
-        <p class="step"><b>Step 2.</b> Once the other device shows the trip, stop this one so only one device shares. Your followers won't notice.</p>
-        <button type="button" class="bigbtn" id="contHand">Stop tracking on this device (the trip keeps going)</button>
-        <div class="result" id="contResult" aria-live="polite"></div>
-        <span class="small">To end the trip for everyone instead, use "Stop sharing now".</span>
-      </div>
+  <button type="button" class="toolsBtn" id="toolsBtn" aria-haspopup="dialog" aria-controls="toolsSheet"><span>Trip tools</span><span class="chev" aria-hidden="true"></span></button>
+  <!-- Continue on another device: opens here on the page, from Trip tools -->
+  <div class="card contCard" id="contBox" hidden>
+    <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same tracking link, to your other device. Don't give it to family: it hands over control of the trip.</span>
+    <div id="contLinkBox">
+      <p class="step"><b>Step 1.</b> On your other device, open Crossing, go to Live, tap <b>Pick up a trip from my other device</b> and type this code:</p>
+      <div class="hcode" id="contCode" aria-live="polite">…</div>
+      <div class="small" id="contCodeNote"></div>
+      <div id="contQr" hidden aria-label="QR code for the same code"></div>
+      <div class="small" id="contWatch" aria-live="polite"></div>
+      <div class="small" id="contQrNote" hidden>Or point the other device's camera at this square and tap the link it shows.</div>
+      <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
+      <p class="step"><b>Step 2.</b> Once the other device shows the trip, stop this one so only one device shares. Your followers won't notice.</p>
+      <button type="button" class="bigbtn" id="contHand">Stop tracking on this device (the trip keeps going)</button>
+      <div class="result" id="contResult" aria-live="polite"></div>
+      <span class="small">To end the trip for everyone instead, use "Stop sharing now".</span>
     </div>
   </div>
   <div class="card" id="logCard" hidden>
     <h2>Check-ins and changes</h2>
     <ul class="log" id="log"></ul>
   </div>
-  <button type="button" class="bigbtn stop" id="stopBtn">Stop sharing now</button>
+  <!-- Thumb bar: fixed right above the tab bar -->
+  <div class="thumbbar" id="thumbBar">
+    <div class="tbIn">
+      <button type="button" class="tbStop" id="stopBtn">Stop sharing</button>
+      <button type="button" class="tbCopy" id="copyBtn">Copy tracking link</button>
+    </div>
+  </div>
 </section>
+
+<!-- Trip tools (F3): every row the same weight; any action closes the sheet
+     and its result shows in the status line. -->
+<dialog class="toolsSheet" id="toolsSheet" aria-labelledby="toolsQ">
+  <div class="tsHead">
+    <h2 id="toolsQ">Trip tools</h2>
+    <button type="button" class="tsClose" id="toolsClose">Close</button>
+  </div>
+  <div class="toolRows">
+    <button type="button" class="bigbtn" id="okBtn">Send "All good" to family</button>
+    <button type="button" class="bigbtn" id="arrBtn">I've arrived</button>
+    <button type="button" class="bigbtn odAdd">I'm fine, add 1 hour</button>
+    <button type="button" class="bigbtn" id="destBtn">Change destination</button>
+    <button type="button" class="bigbtn" id="shareBtn">Send tracking link (text or email)</button>
+    <button type="button" class="bigbtn" id="contBtn">Continue on another device</button>
+  </div>
+  <div class="tsInfo">
+    <span class="small">Position sent <span id="every">every 5 min</span>.</span>
+    <span class="small" id="sAcc">Waiting for GPS…</span>
+    <span class="small" id="doorLive"></span>
+  </div>
+</dialog>
 
 <!-- Ended screen -->
 <section id="ended" hidden>
@@ -304,6 +328,7 @@
   <div>
     <b id="stopQ">Stop sharing?</b>
     <span id="stopText">Your followers will no longer see the boat. To share again you would start a new trip.</span>
+    <button type="button" class="bigbtn go" id="stopArr">I've arrived</button>
     <button type="button" class="bigbtn" id="stopHere" hidden>Stop only this device (trip keeps going)</button>
     <button type="button" class="bigbtn danger" id="stopYes">Stop sharing</button>
     <button type="button" class="bigbtn plain" id="stopNo">Keep sharing</button>

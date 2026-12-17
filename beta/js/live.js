@@ -200,6 +200,7 @@
   $('dirHome').onclick = function () { pickDir('home'); };
   function showReady() {
     show('ready', true); show('live', false); show('ended', false);
+    tripScreen(false);
     show('contIn', !!handIn);
     if (handIn) text('contInText', 'Pick up ' + (handIn.captain ? handIn.captain + '\u2019s' : 'the') + ' trip started ' + tz(handIn.startedAt) +
       ' on this device. Same trip, same tracking link. Your followers won\'t notice a thing.');
@@ -642,6 +643,7 @@
   function showLive() {
     show('practiceTag', !!(trip && trip.practice) || PRACTICE_URL);
     show('ready', false); show('ended', false); show('live', true);
+    tripScreen(true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
       (trip.practice ? ' · practice run, the boat is made up' : ''));
@@ -666,6 +668,66 @@
     startGps();
     keepAwake();
     render();
+  }
+
+  // ---- Trip tools sheet (F3) ----
+  // A native dialog: Escape and Close shut it and focus goes back to Trip tools.
+  // Any action shuts it first (before the action's own handler runs, so the
+  // action's question gets the focus); the result shows in the status line.
+  var tools = $('toolsSheet');
+  function closeTools() { if (tools.open) tools.close(); }
+  $('toolsBtn').onclick = function () {
+    if (tools.open) return;
+    if (typeof tools.showModal === 'function') tools.showModal(); else tools.setAttribute('open', '');
+  };
+  $('toolsClose').onclick = function () { closeTools(); $('toolsBtn').focus(); };
+  tools.addEventListener('cancel', function () { setTimeout(function () { $('toolsBtn').focus(); }, 0); });
+  tools.addEventListener('click', function (e) {
+    if (e.target === tools) { closeTools(); $('toolsBtn').focus(); return; }   // tap on the dimmed page
+    var b = e.target.closest && e.target.closest('.toolRows button');
+    if (b) closeTools();
+  }, true);
+  // Only the latest action's result shows (review b). id: the one about to show.
+  function lastAction(id) {
+    var els = $('tripStatus').querySelectorAll('.tsAct .result');
+    for (var i = 0; i < els.length; i++) if (els[i].id !== id) setResult(els[i], '');
+    show('shareBox', false); show('linkBox', false);
+  }
+
+  // The thumb bar sits right above the tab bar (frame.js draws that one, after
+  // this file runs). Their heights are measured, the page leaves room for both,
+  // and the map gives up height so the numbers and Trip tools stay above the bars.
+  function tripScreen(on) {
+    document.body.classList.toggle('tripOn', on);
+    if (!on) closeTools();
+    if (on) setTimeout(layoutBars, 0);
+  }
+  var mapMax = 0;
+  function layoutBars() {
+    if ($('live').hidden) return;
+    var root = document.documentElement, tab = document.querySelector('nav.tabbar');
+    var tabH = tab && getComputedStyle(tab).display !== 'none' ? tab.offsetHeight : 0;
+    root.style.setProperty('--tabbar-h', tabH + 'px');
+    root.style.setProperty('--thumb-h', $('thumbBar').offsetHeight + 'px');
+    fitMap(tabH + $('thumbBar').offsetHeight);
+  }
+  function fitMap(barsH) {
+    var m = $('map'), tb = $('toolsBtn');
+    m.style.height = '';
+    mapMax = m.offsetHeight;                            // the CSS height is the most it gets
+    var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + window.pageYOffset);
+    var h = Math.max(120, Math.min(mapMax, mapMax + room));
+    if (h !== mapMax) m.style.height = h + 'px';
+    if (map) map.invalidate();
+  }
+  var barsTimer = null;
+  function layoutSoon() { clearTimeout(barsTimer); barsTimer = setTimeout(layoutBars, 120); }
+  window.addEventListener('resize', layoutSoon);
+  window.addEventListener('orientationchange', layoutSoon);
+  window.addEventListener('load', layoutSoon);
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(layoutSoon);
+    ['awake', 'odAlert', 'started', 'tripStatus', 'thumbBar'].forEach(function (id) { ro.observe($(id)); });
   }
 
   function heading() {
@@ -711,9 +773,10 @@
 
     // Overdue.
     var over = now > trip.overdueAt;
+    if (over && $('odAlert').hidden) closeTools();       // the notice comes first (review d)
     show('odAlert', over);
     if (over) text('odAlertText', 'You are past your overdue time (' + tz(trip.overdueAt) + '). Your followers see an overdue notice.');
-    text('odLine', 'If not arrived by ' + tz(trip.overdueAt) + ' your followers see an overdue notice.');
+    text('odLine', 'Overdue notice at ' + tz(trip.overdueAt) + ' if you\'re not in.');
 
     renderStatus($('status'), Queue.status());
   }
@@ -763,13 +826,13 @@
     if (pendingOk) {
       var r = rowOf(pendingOk);
       if (r && r.state === 'received') {
-        setResult($('okResult'), '✓ Received ' + t(r.rt), 'good');
+        setResult($('okResult'), '✓ "All good" received ' + t(r.rt), 'good');
         pendingOk = null; resetOk();
       } else if (r && r.state === 'refused') {
-        setResult($('okResult'), 'The tracker did not accept it. Followers may not see it.', 'bad');
+        setResult($('okResult'), 'The tracker did not accept "All good". Followers may not see it.', 'bad');
         pendingOk = null; resetOk();
       } else if (!q.sending && q.lastError) {
-        setResult($('okResult'), 'Couldn\'t send. Saved, will retry.', 'wait');
+        setResult($('okResult'), 'Couldn\'t send "All good". Saved, will retry.', 'wait');
         resetOk();
       }
     }
@@ -794,7 +857,8 @@
     if (!trip || trip.status !== 'underway') return;
     $('okBtn').disabled = true;
     text('okBtn', 'Sending…');
-    setResult($('okResult'), '');
+    lastAction('okResult');
+    setResult($('okResult'), 'Sending "All good"…', 'wait');
     var now = svcNow();
     pendingOk = QueueRules.eventId();
     Queue.enqueue({ id: pendingOk, t: now, kind: 'checkin' }, 'All good');
@@ -812,6 +876,7 @@
     trip.overdueAt = value;           // shown at once, marked saved until the tracker confirms
     saveTrip();
     setOdButtons(true);
+    lastAction();
     var els = document.querySelectorAll('.odResult');
     for (var i = 0; i < els.length; i++) setResult(els[i], '');
     pendingOd = { id: QueueRules.eventId(), value: value, before: before, wasOver: now > before };
@@ -840,7 +905,7 @@
   }
   $('shareBtn').onclick = function () {
     var msg = familyText();
-    show('shareBox', false);
+    lastAction('shareResult');
     var copyInstead = function () {
       var shown = function () {
         $('shareBox').value = msg; show('shareBox', true); $('shareBox').select();
@@ -861,12 +926,13 @@
 
   $('copyBtn').onclick = function () {
     var link = familyLink();
+    lastAction('copyResult');
     var shown = function () {
       $('linkBox').value = link; show('linkBox', true); $('linkBox').select();
       setResult($('copyResult'), 'Couldn\'t copy by itself. The link is below: press and hold it to copy.', 'wait');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(link).then(function () { setResult($('copyResult'), 'Link copied', 'good'); show('linkBox', false); }, shown);
+      navigator.clipboard.writeText(link).then(function () { setResult($('copyResult'), '✓ Tracking link copied. Paste it into a text or email.', 'good'); show('linkBox', false); }, shown);
     } else shown();
   };
 
@@ -977,6 +1043,7 @@
     Queue.enqueue({ id: QueueRules.eventId(), t: now, kind: 'dest', lat: d.lat, lon: d.lon, label: d.name }, 'New destination: ' + d.name);
     Queue.enqueue({ id: QueueRules.eventId(), t: now + 1, kind: 'overdue', value: od }, 'Overdue time changed to ' + t(od));
     show('destDialog', false);
+    lastAction('destResult');
     setResult($('destResult'), '✓ Now heading to ' + d.name + '. Your followers see it with the new estimate.', 'good');
     text('stopsAt', trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + d.name + '.'
       : 'Stops by itself within about ' + ydText(tripYd()) + ' of your home port.');
@@ -1019,7 +1086,10 @@
     box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
     show('contQr', true); show('contQrNote', true);
   }
-  $('contBtn').onclick = function () { show('contBox', true); show('contBtn', false); getCode(); };
+  $('contBtn').onclick = function () {
+    show('contBox', true); show('contBtn', false); getCode();
+    setTimeout(function () { $('contBox').scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+  };
   $('contNewCode').onclick = getCode;
 
   // The other device: type the code, then pick up the trip.
@@ -1103,6 +1173,8 @@
     show('stopDialog', true); $(m ? 'stopHere' : 'stopNo').focus();
   };
   $('stopHere').onclick = function () { show('stopDialog', false); $('contHand').click(); };
+  // "I've arrived" (review a): does exactly what the I've arrived button does.
+  $('stopArr').onclick = function () { show('stopDialog', false); $('arrBtn').click(); };
 
   // A trip that may run on two devices: notice when the other one ends it,
   // once a minute, so this one stops too instead of sharing into a closed trip.
@@ -1141,7 +1213,7 @@
         if (it.seq > (trip.seenSeq || 0)) trip.seenSeq = it.seq;
         if (it.kind === 'waypoint' && it.label === TripEvents.PICKED && it.t > since) found = true;
       });
-      if (found) { trip.pickupSeen = true; text('contWatch', '✓ Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
+      if (found) { closeTools(); trip.pickupSeen = true; text('contWatch', '✓ Your other device picked up the trip.'); show('tookDialog', true); $('tookStop').focus(); }
       saveTrip();
     });
   }, 3e3);
@@ -1168,6 +1240,7 @@
   // =====================================================================
   function showEnded() {
     show('ready', false); show('live', false); show('ended', true);
+    tripScreen(false);
     show('practiceTag', !!trip.practice);
     Queue.start(trip.tripKey);      // anything still waiting goes when there is signal
     renderEnded();
