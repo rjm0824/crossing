@@ -199,12 +199,36 @@ var TripEvents = (function () {
     return isNum(speedKt) && speedKt >= MOVING_KT ? 60e3 : 5 * 60e3;
   }
 
+  // Start screen, "Adjust this trip" (F2, RJ Dec 17): one line that says what
+  // the closed options are set to. Times in this device's own time zone.
+  function clock(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' '); }
+  function adjustSummary(o) {
+    o = o || {};
+    return [
+      'Overdue at ' + (isNum(o.overdueMs) ? clock(o.overdueMs) : '\u2013'),
+      isNum(o.leftAtMs) ? 'left ' + clock(o.leftAtMs) : 'leaving now',
+      o.homePort ? 'home port set' : 'no home port',
+      'Hide my home ' + (o.hideHome === true ? 'on' : 'off')
+    ].join(' \u00b7 ');
+  }
+
   // The calm line on the family page while the phone is quiet (A1, Dec 15).
   var CALM = 'Normal offshore. Signal drops mid-crossing and it picks back up on its own.';
 
+  // The screen-lock note (F12, Dec 17): 'warn' whenever the stay-awake
+  // request is not held. When it is held: 'full' until the first trip it was
+  // shown on ends (seen = { at, trip }), then 'line' on later trips. An empty
+  // value is the first time; an old plain-string value counts as another trip.
+  function lockNoteMode(seen, awakeHeld, tripKey) {
+    if (!awakeHeld) return 'warn';
+    if (!seen) return 'full';
+    return typeof seen === 'object' && seen.trip && seen.trip === tripKey ? 'full' : 'line';
+  }
+
   return {
+    lockNoteMode: lockNoteMode,
     PAUSED: PAUSED, BACK: BACK, PICKED: PICKED, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
-    names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
+    adjustSummary: adjustSummary, names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,

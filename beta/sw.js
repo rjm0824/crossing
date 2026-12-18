@@ -13,23 +13,24 @@
 // checks that every beta page, script and style is listed below.
 // Undo: delete this file. The phone drops the saved copy the next time it
 // checks with signal (the browser removes a worker whose file is gone).
-var VERSION = '2026-12-16-qfix1';
+var VERSION = '2026-12-18-m10e';
 var CACHE = 'cx-beta-app-' + VERSION;
 var LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
                'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 var FILES = [
   './', 'index.html', 'live.html', 'mytrips.html', 'menu.html', 'boat.html', 'safety.html', 'customs.html',
-  'settings.html', 'log.html', 'setup.html', 'float-plan.html', 'share.html', 'family-tab.html',
-  'css/app.css', 'css/frame.css', 'css/log.css', 'css/onboard.css',
-  'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/floatplan.js',
-  'js/forecast.js', 'js/frame.js', 'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/map.js',
+  'settings.html', 'log.html', 'setup.html', 'float-plan.html', 'share.html', 'family-tab.html', 'tour.html',
+  'css/app.css', 'css/frame.css', 'css/log.css', 'css/look.css', 'css/onboard.css', 'css/tips.css', 'css/tour.css', 'css/views.css',
+  'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/first-open.js', 'js/floatplan.js',
+  'js/forecast.js', 'js/period.js', 'js/frame.js', 'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/look.js', 'js/map.js',
   'js/mysetup.js', 'js/mytrips-page.js', 'js/mytrips.js', 'js/offline.js', 'js/onboard.js', 'js/photo.js',
-  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/routes.js', 'js/safety.js', 'js/settings.js', 'js/setup.js',
-  'js/share.js', 'js/tides.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/warnings.js',
+  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/radar.js', 'js/route-weather.js', 'js/routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup-form.js', 'js/setup.js',
+  'js/share.js', 'js/sun.js', 'js/tides.js', 'js/tips.js', 'js/tour.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/views.js', 'js/warnings.js',
   '../apple-touch-icon.png?v=1', '../favicon.png?v=1'
 ];
-// Pages that always go straight to the network (followers' page and test pages).
-var BYPASS = /\/beta\/(family\.html|tracker-test\.html|trip-test\.html|sw\.js)$/;
+// Pages that always go straight to the network (followers' page and test pages),
+// and version.json, which open pages read to see whether a new version is out (F10).
+var BYPASS = /\/beta\/(family\.html|tracker-test\.html|trip-test\.html|sw\.js|version\.json)$/;
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

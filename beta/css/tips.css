@@ -1,0 +1,24 @@
+/* One-at-a-time tips (Batch 6): js/tips.js. Colours from css/look.css, so light
+   and dark both work: the tip is the selected-item colour (--sel) with its text
+   colour (--onsel); "Got it" swaps the two. It sits above the page and the trip's
+   thumb bar (1300) but under panels over Live (1400), the tab bar (1500) and dialogs. */
+.cxtip{position:fixed;z-index:1350;top:0;left:0;box-sizing:border-box;width:min(320px,calc(100vw - 16px));
+  background:var(--sel);color:var(--onsel);border-radius:14px;padding:12px 14px 12px 16px;
+  box-shadow:0 6px 22px var(--shadow);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.cxtip p{margin:0;align-self:stretch;font-size:16px;font-weight:600;color:var(--onsel)}
+.cxtip .cxgot{min-height:44px;min-width:96px;padding:0 18px;border:0;border-radius:12px;cursor:pointer;
+  background:var(--onsel);color:var(--sel);font:inherit;font-size:16px;font-weight:700}
+.cxtip .cxgot:focus-visible{outline:3px solid var(--onsel);outline-offset:3px}
+/* The arrow: above the tip pointing up at the button, or under it pointing down (.up). */
+.cxtip .cxarrow{position:absolute;top:-7px;left:20px;width:14px;height:14px;background:var(--sel);transform:rotate(45deg);border-radius:2px}
+.cxtip.up .cxarrow{top:auto;bottom:-7px}
+@media (prefers-reduced-motion:no-preference){.cxtip.cxin{animation:cxin .2s ease-out}}
+@keyframes cxin{from{opacity:0}to{opacity:1}}
+
+/* Menu > Show tips again: a row like the others, as a button. */
+.flist button.row{width:100%;border:0;background:transparent;font:inherit;text-align:left;cursor:pointer}
+.flist button.row:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* Very short screens (big text, or a panel over Live): a tighter tip, so it
+   still fits beside its button without covering it. */
+@media (max-height:420px){.cxtip{padding:8px 10px 8px 12px;gap:4px}.cxtip p{line-height:1.3}}

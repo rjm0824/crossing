@@ -3,6 +3,11 @@
 // makeTripMap(element, { line, points }) draws the chart layers, the route
 // (line, or straight lines between points) and the named points, and returns
 // { setBoat(pos, headingDeg, greyed), setTrail(list), clearBoat(), recenter(), fitRoute(), map }.
+// Its buttons: the Chart | Satellite switch, Find boat (only once there is a
+// boat; its place is kept so the row doesn't shift) and Whole route. opts.pick
+// (a map for picking a spot: home port, new destination): the switch only.
+// addChartLayers(map) alone gives any other map the Chart | Satellite switch and
+// addButton() for more (My Trips past-trip map, onboarding route map).
 // Uses TripMath for distances.
 function tripHeading(a, b) {
   var r = function (d) { return d * Math.PI / 180; };
@@ -16,25 +21,36 @@ function tripHeading(a, b) {
 // From SAT_ZOOM in, Esri's satellite picture takes over (islands, docks and
 // the boat up close), with place names on top; zoom out and the ocean map
 // comes back. Both are Esri's free tiles: licence check before selling.
-// A satellite button (RJ, Dec 16) keeps the satellite picture on at every
-// zoom; tap again for Auto. The captain's choice is remembered on his device;
-// the family page saves nothing, so there it lasts for the visit only.
+// The Chart | Satellite switch (RJ, Dec 16; a two-part switch from Dec 18): Satellite
+// keeps the satellite picture on at every zoom; Chart is the chart, with the satellite
+// picture only up close (Auto). The side that is on is filled, like Crossing / Just
+// tracking. The captain's choice is remembered on his device; the family page saves
+// nothing, so there it lasts for the visit only.
+// The dark chart (Batch 10): on the captain's maps, in Dark, the chart tiles go dark like a
+// chartplotter (css/look.css, by data-chart); Night keeps its red chart; satellite and radar are
+// never filtered. The tracking page keeps the calm light chart. CHART_STYLE picks one of the
+// options for RJ to choose from screenshots: 'deep' (inverted to navy water and dark land, light
+// labels), 'dim' (the day chart dimmed) or 'teal' (inverted and tinted to the app's teal).
+// Only CSS filters on the same free Esri tiles: no new tile source.
+var CHART_STYLES = ['deep', 'dim', 'teal'];
+var CHART_STYLE = 'deep';
 function addChartLayers(map) {
   var KEY = 'cx:beta:mapSat';
   var remember = !/family\.html$/.test(location.pathname);
+  if (remember) { map.getContainer().classList.add('tm-captain'); map.getContainer().setAttribute('data-chart', CHART_STYLE); }
   var always = false;
   if (remember) { try { always = localStorage.getItem(KEY) === '1'; } catch (e) {} }
   var SAT_ZOOM = 11;
   var esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var ocean = L.layerGroup([
-    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, attribution: 'Tiles © Esri, GEBCO, NOAA, Garmin' }),
-    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13 })
+    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, className: 'tm-chart', attribution: 'Tiles ©\uFE0E Esri, GEBCO, NOAA, Garmin' }),
+    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, className: 'tm-chart' })
   ]);
   var sat = L.layerGroup([
-    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
-    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18 })
+    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, className: 'tm-sat', attribution: 'Imagery ©\uFE0E Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, className: 'tm-sat' })
   ]);
-  var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '© OpenSeaMap' });
+  var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '©\uFE0E OpenSeaMap' });
   function pick() {
     var close = always || map.getZoom() >= SAT_ZOOM;
     var on = close ? sat : ocean, off = close ? ocean : sat;
@@ -43,44 +59,62 @@ function addChartLayers(map) {
     if (!map.hasLayer(seamarks)) seamarks.addTo(map);
     seamarks.bringToFront();
   }
-  var satBtn = null;
-  function showSat() {
-    if (!satBtn) return;
-    satBtn.classList.toggle('on', always);
-    satBtn.setAttribute('aria-pressed', String(always));
-    satBtn.title = always ? 'Satellite on at every zoom: tap for Auto' : 'Satellite: Auto (up close). Tap to keep it on';
-    satBtn.setAttribute('aria-label', satBtn.title);
-  }
-  var SatControl = L.Control.extend({
-    options: { position: 'topleft' },
+  // The map's buttons (F8, F13, RJ Dec 17): words, not icons, in one row in
+  // the top-right corner (it wraps on a narrow map). No + and −: pinch or
+  // double-tap to zoom (the keyboard's + and − still work).
+  var bar = null;
+  var ButtonBar = L.Control.extend({
+    options: { position: 'topright' },
     onAdd: function () {
-      var box = L.DomUtil.create('div', 'leaflet-bar leaflet-control tm-sat');
-      satBtn = L.DomUtil.create('a', '', box);
-      satBtn.href = '#'; satBtn.setAttribute('role', 'button');
-      satBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/><rect x="1.5" y="10" width="6" height="4" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.5" y="10" width="6" height="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 15.5v3M9.5 20.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-      L.DomEvent.disableClickPropagation(box);
-      L.DomEvent.on(satBtn, 'click', function (e) {
-        L.DomEvent.preventDefault(e);
-        always = !always;
-        if (remember) { try { localStorage.setItem(KEY, always ? '1' : '0'); } catch (err) {} }
-        showSat(); pick();
-      });
-      showSat();
-      return box;
+      bar = L.DomUtil.create('div', 'leaflet-control tm-btns');
+      L.DomEvent.disableClickPropagation(bar);
+      L.DomEvent.disableScrollPropagation(bar);
+      return bar;
     }
   });
-  map.addControl(new SatControl());
+  map.addControl(new ButtonBar());
+  map.getContainer().classList.add('tm-hasbtns');
+  function addButton(label, onTap) {
+    var b = L.DomUtil.create('button', 'tm-btn', bar);
+    b.type = 'button';
+    b.textContent = label;
+    L.DomEvent.on(b, 'click', function (e) { L.DomEvent.stop(e); onTap(b); });
+    return b;
+  }
+  // The switch: two real buttons in a labelled group; aria-pressed says which side is on.
+  var seg = L.DomUtil.create('div', 'tm-seg', bar);
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Map picture');
+  function side(label, sat) {
+    var b = L.DomUtil.create('button', 'tm-btn tm-side', seg);
+    b.type = 'button';
+    b.textContent = label;
+    L.DomEvent.on(b, 'click', function (e) {
+      L.DomEvent.stop(e);
+      if (always === sat) return;
+      always = sat;
+      if (remember) { try { localStorage.setItem(KEY, always ? '1' : '0'); } catch (err) {} }
+      showSat(); pick();
+    });
+    return b;
+  }
+  var chartBtn = side('Chart', false), satBtn = side('Satellite', true);
+  function showSat() {
+    chartBtn.setAttribute('aria-pressed', always ? 'false' : 'true');
+    satBtn.setAttribute('aria-pressed', always ? 'true' : 'false');
+  }
+  showSat();
   map.setMaxZoom(18);
   map.on('zoomend', pick);
   map.whenReady(pick);
-  return { pick: pick, SAT_ZOOM: SAT_ZOOM };
+  return { pick: pick, SAT_ZOOM: SAT_ZOOM, addButton: addButton };
 }
 
 function makeTripMap(element, opts) {
   'use strict';
   var FOLLOW_MAX_NM = 40;       // recenter zooms in to about 40 nm across
-  var map = L.map(element, { zoomControl: true, attributionControl: true });
-  addChartLayers(map);
+  var map = L.map(element, { zoomControl: false, attributionControl: true });
+  var chart = addChartLayers(map);
 
   var points = opts.points || [];
   var lineSrc = opts.line && opts.line.length ? opts.line : points;
@@ -96,28 +130,33 @@ function makeTripMap(element, opts) {
 
   function moveMap(fn) { quiet++; fn(); setTimeout(function () { quiet = Math.max(0, quiet - 1); }, 400); }
   function fitRoute() { if (route.getLatLngs().length) moveMap(function () { map.fitBounds(route.getBounds(), { padding: [20, 20] }); }); }
+  // Whole route: the route, the trail and the boat all in view (with no
+  // route, Just tracking: the trail and the boat). Stops following the boat.
+  function wholeRoute() {
+    var b = L.latLngBounds([]);
+    if (route.getLatLngs().length) b.extend(route.getBounds());
+    if (trail && trail.getLatLngs().length) b.extend(trail.getBounds());
+    if (boatPos) b.extend([boatPos.lat, boatPos.lon]);
+    follow = false;
+    if (b.isValid()) moveMap(function () { map.fitBounds(b, { padding: [20, 20], maxZoom: 13, animate: false }); });
+  }
 
-  // Recenter: a third square button under + and −.
-  var btn;
-  var Recenter = L.Control.extend({
-    options: { position: 'topleft' },
-    onAdd: function () {
-      var box = L.DomUtil.create('div', 'leaflet-bar leaflet-control tm-recenter');
-      btn = L.DomUtil.create('a', '', box);
-      btn.href = '#';
-      btn.setAttribute('role', 'button');
-      btn.setAttribute('aria-label', 'Recenter');
-      btn.title = 'Recenter';
-      btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle class="tm-dot" cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      L.DomEvent.disableClickPropagation(box);
-      L.DomEvent.on(btn, 'click', function (e) { L.DomEvent.preventDefault(e); recenter(); });
-      return box;
-    }
-  });
-  map.addControl(new Recenter());
-  function showFollow() { if (btn) btn.classList.toggle('on', follow && !!boatPos); }
+  // Find boat: back to the boat, and keep following it. Shown once there is a boat.
+  var btn = null;
+  if (!opts.pick) {
+    btn = chart.addButton('Find boat', function () { recenter(); });
+    chart.addButton('Whole route', function () { wholeRoute(); showFollow(); });
+    // Radar with its time slider (Batch 10): Live and the tracking page too (followers can check
+    // the weather ahead of the boat; nothing is saved on their phone).
+    // Times are the phone's own, with the zone name, as on the rest of Live and the tracking page.
+    // A radar fault never stops the map (or Live's start) from working.
+    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local' }); } catch (e) { if (window.console) console.warn('radar', e); } }
+  }
+  function showFollow() {
+    if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept
+  }
 
-  // Someone drags or zooms the map: stop following until Recenter is tapped.
+  // Someone drags or zooms the map: stop following until Find boat is tapped.
   map.on('dragstart', function () { follow = false; showFollow(); });
   map.on('zoomstart', function () { if (!quiet) { follow = false; showFollow(); } });
 
@@ -173,7 +212,7 @@ function makeTripMap(element, opts) {
   showFollow();
   return {
     map: map, setBoat: setBoat, setTrail: setTrail, clearBoat: clearBoat,
-    recenter: recenter, fitRoute: fitRoute,
+    recenter: recenter, fitRoute: fitRoute, wholeRoute: wholeRoute,
     following: function () { return follow; },
     invalidate: function () { map.invalidateSize(); }
   };

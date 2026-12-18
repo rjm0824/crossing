@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Crossing">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
+<title>Show me around · Crossing</title>
+<link rel="stylesheet" href="css/look.css?v=m10e">
+<script src="js/sun.js?v=n6b"></script>
+<script src="js/look.js?v=n6c"></script>
+<link rel="stylesheet" href="css/app.css?v=m10e">
+<link rel="stylesheet" href="css/tour.css?v=w6d">
+</head>
+<body class="tourpg">
+<!-- Show me around (Batch 6): five cards, opened from Menu only; js/tour.js. -->
+<div class="tour" id="tour">
+  <div class="preview" id="previewBar">BETA · trying new features, not the crossing copy</div>
+  <div class="ttop">
+    <span class="tcount" id="tourCount">Step 1 of 5</span>
+    <button type="button" class="tskip" id="tourSkip">Skip</button>
+  </div>
+  <section class="tcard" id="tourCard" aria-live="polite" aria-atomic="true"></section>
+  <div class="tmorew"><span class="tmore" id="tourMore" aria-hidden="true" hidden>More below &darr;</span></div>
+  <div class="tdots" id="tourDots" aria-hidden="true"></div>
+  <div class="tnav">
+    <button type="button" class="tback" id="tourBack" hidden>Back</button>
+    <button type="button" class="tnext" id="tourNext">Next</button>
+  </div>
+  <div class="nfn tnfn"><b>Planning aid, not for navigation.</b> The captain decides.</div>
+  <noscript><p class="tcard">The tour needs JavaScript turned on. <a href="menu.html">Back to Menu</a>.</p></noscript>
+</div>
+<script src="js/tour.js?v=w6d"></script>
+<script src="js/self-update.js?v=w6b"></script>
+</body>
+</html>

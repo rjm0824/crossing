@@ -60,8 +60,8 @@
     var r = routeById($('fRoute').value, setup);
     $('fOver').setAttribute('aria-pressed', dirHome ? 'false' : 'true'); $('fOver').className = dirHome ? '' : 'on';
     $('fHome').setAttribute('aria-pressed', dirHome ? 'true' : 'false'); $('fHome').className = dirHome ? 'on' : '';
-    $('fOver').textContent = 'Trip over · ' + dirLabel(r, false);
-    $('fHome').textContent = 'Trip home · ' + dirLabel(r, true);
+    $('fOver').textContent = 'Crossing over · ' + dirLabel(r, false);
+    $('fHome').textContent = 'Crossing home · ' + dirLabel(r, true);
   }
   function result(s, kind) { var el = $('fResult'); el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : ''); }
   $('fOver').onclick = function () { setDir(false); };
@@ -102,7 +102,7 @@
       MyTrips.remove(t.id); render();
     } }));
     return h('section', { class: 'card trip' + (past ? ' past' : '') }, [
-      h('div', { class: 'thead' }, [h('b', { text: t.name || dirLabel(r, t.home) }), h('span', { class: 'tdir', text: (t.home ? 'Trip home' : 'Trip over') })]),
+      h('div', { class: 'thead' }, [h('b', { text: t.name || dirLabel(r, t.home) }), h('span', { class: 'tdir', text: (t.home ? 'Crossing home' : 'Crossing over') })]),
       h('div', { class: 'twhen', text: when }),
       t.name ? h('div', { class: 'troute', text: dirLabel(r, t.home) }) : null,
       t.followers.length ? h('div', { class: 'troute', text: 'Followers: ' + t.followers.join(', ') }) : null,
@@ -176,7 +176,7 @@
     var C = typeof CalendarFile !== 'undefined' ? CalendarFile : null;
     if (!C) return;
     var d = t.date.replace(/-/g, ''), d2 = MyTrips.addDays(t.date, 1).replace(/-/g, '');
-    var title = 'Crossing: ' + (t.name || ((t.home ? 'Trip home' : 'Trip over') + ', ' + dirLabel(r, t.home)));
+    var title = 'Crossing: ' + (t.name || ((t.home ? 'Crossing home' : 'Crossing over') + ', ' + dirLabel(r, t.home)));
     var link = location.origin + location.pathname.replace(/[^/]*$/, '') + MyTrips.planHref(t);
     var note = 'Check the forecast and plan the departure. Planning aid, not for navigation.\n' + link;
     var text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crossing beta//My Trips//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
@@ -213,7 +213,7 @@
         MyTrips.removePast(p.id); renderPast();
       };
       var card = h('section', { class: 'card trip pasttrip' }, [
-        h('div', { class: 'thead' }, [h('b', { text: p.name || dirLabel(r, p.home) }), h('span', { class: 'tdir', text: p.home ? 'Trip home' : 'Trip over' })]),
+        h('div', { class: 'thead' }, [h('b', { text: p.name || dirLabel(r, p.home) }), h('span', { class: 'tdir', text: p.home ? 'Crossing home' : 'Crossing over' })]),
         h('div', { class: 'twhen', text: when }),
         p.name ? h('div', { class: 'troute', text: dirLabel(r, p.home) }) : null,
         h('div', { class: 'tstatus', text: stats }),
@@ -240,9 +240,12 @@
     if (!box.hidden) { box.hidden = true; btn.textContent = 'View track'; return; }
     box.hidden = false; btn.textContent = 'Hide track';
     if (box._map || typeof L === 'undefined') { if (box._map) box._map.invalidateSize(); else box.textContent = 'The map needs a signal to load.'; return; }
-    var map = L.map(box, { zoomControl: true, attributionControl: true });
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 13, attribution: 'Tiles \u00a9 Esri, GEBCO' }).addTo(map);
+    // No + and \u2212 (RJ, app-wide): pinch to zoom; the same Satellite and
+    // Whole route buttons as the other maps (tripmap.js).
+    var map = L.map(box, { zoomControl: false, attributionControl: true });
+    var chart = addChartLayers(map);
     var line = L.polyline(p.track, { color: '#5cc8ff', weight: 3 }).addTo(map);
+    chart.addButton('Whole route', function () { map.fitBounds(line.getBounds(), { padding: [16, 16], animate: false }); });
     L.circleMarker(p.track[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#2fbf71', fillOpacity: 1 }).addTo(map).bindTooltip('First shared position');
     L.circleMarker(p.track[p.track.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#f2b33d', fillOpacity: 1 }).addTo(map).bindTooltip('Last position');
     map.fitBounds(line.getBounds(), { padding: [16, 16] });

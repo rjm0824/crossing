@@ -1,15 +1,6 @@
 // ---------- Boot ----------
 window.addEventListener('hashchange',()=>location.reload());
 (async function(){
-  // First open with no setup (row 8, held until after the crossing; built in
-  // beta Nov 26): captain mode only, once per device, never for a saved trip.
-  // After that the Plan page opens as usual, even if Setup was skipped.
-  try{
-    if(IS_CAPTAIN&&!TRIP_PLAN&&window.self===window.top&&!localStorage.getItem('cx:beta:setup')&&!localStorage.getItem('cx:beta:boat')&&!localStorage.getItem('cx:beta:setupOffered')){
-      localStorage.setItem('cx:beta:setupOffered',String(Date.now()));
-      location.replace('setup.html?first=1');return;
-    }
-  }catch(e){}
   const days=dayList();
   let saved=null;try{saved=localStorage.getItem('cx:beta:crossDay');}catch(e){}
   DAY=days.includes(saved)?saved:days[0];
@@ -18,19 +9,21 @@ window.addEventListener('hashchange',()=>location.reload());
   renderTripCard();
   // The boat's name from setup (row 11); with no setup it reads as before.
   $('boatTitle').textContent=MY.boatName;
-  document.title=(HOME?'Trip home · ':'Crossing · ')+MY.boatName;
+  document.title=(HOME?'Crossing home · ':'Crossing · ')+MY.boatName;
   if(location.pathname.includes('/beta/')){$('previewBar').style.display='block';document.title='BETA · '+document.title;}
   renderDays();initMap();
   // Saved setup and route (rows 8 and 9). With no setup and the Abaco route, the page reads as before.
   if(MY.saved)$('callHow').textContent=`The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ${MY.cruiseKt} kt, from your setup). Your limits: seas over ${MY.seasFt} ft = no, within a foot of it = crossable, not comfortable; wind over ${MY.windKt} kt = crossable, not comfortable`+(MY.noNorth?`; north wind of ${MY.windKt} kt or more against the Gulf Stream = no.`:'.');
+  // Batch 8: the wave period option, on or off (period.js; Settings).
+  if(typeof WavePeriod!=='undefined'){$('periodHow').textContent=WavePeriod.howText(WavePeriod.isOn());$('legPeriod').hidden=!WavePeriod.isOn();}   // map legend line too (Batch 7 legs follow the period rule)
   if(!RT.abaco){
     $('insideCard').style.display='none';
-    $('gpxNote').textContent='GPX: save it, then send it to your plotter (for a Garmin, through the ActiveCaptain app or a microSD card). This route is the points you set, joined by straight lines. Check it against your charts before you run it.';
     // The Live screen is frozen until after the crossing and only knows the Abaco route.
     $('liveBtn').style.display='none';
     $('trackNote').textContent='Live tracking follows West Palm \u2192 Abaco until after the crossing (Dec 1). To start a trip now, pick that route in Menu \u2192 Setup.';
+    $('trackNote').hidden=false;
   }
-  // Start trip & share with family: opens the Live page, keeping the direction.
+  // Ready? Start the trip on Live: opens the Live page, keeping the direction.
   try{const tr=JSON.parse(localStorage.getItem('cx:beta:trip')||'null');$('liveBtn').href='live.html'+(HOME?'?trip=home':'');
     if(tr&&tr.status==='underway')$('liveBtn').textContent='Back to your trip';}catch(e){}
   // Row 13 part 2: the models and US marine warnings load after the main forecast and never hold it up.
@@ -46,7 +39,7 @@ window.addEventListener('hashchange',()=>location.reload());
   };
   const extras=()=>Promise.allSettled([loadModels(),loadAlerts()]).then(()=>{if(FC)render();});
   try{await loadForecast();stamp();render();extras();}
-  catch(e){$('upd').textContent='Forecast failed to load';$('call').innerHTML='<div class="badge na">Offline</div><div class="why">Couldn\'t reach the forecast service. Pull to refresh, or use the source links below.</div>';}
+  catch(e){$('upd').textContent='Forecast failed to load';$('call').innerHTML='<div class="badge na">Offline</div><div class="why">Couldn\'t reach the forecast service. Pull to refresh, or use Check the sources below.</div>';renderSummaries(null);}
   // Move the tide "now" marker every minute.
   setInterval(()=>{if(FC)renderTFF(LASTSEL);},60e3);
   setInterval(async()=>{try{await loadForecast();stamp();render();extras();}catch(e){}},30*60e3);
@@ -76,14 +69,14 @@ window.addEventListener('hashchange',()=>location.reload());
     it('fuel','Fuel and reserve check','Top up at Green Turtle if the reserve looks thin. '+fuelHint),
     it('whale','Whale Cay passage check','See Inside water; go inside or wait in a big northeast swell.'),
     it('papers','Registration, insurance, permit aboard',papers),
-    it('start','Start trip & share with family','Button below (on the helm iPad), then Send link to family. Positions begin past Green Turtle.'),
+    it('start','Start trip & send the tracking link','Button below (on the phone or iPad at the helm), then Copy tracking link (or Trip tools › Send tracking link).'),
     it('roam','Report arrival in CBP ROAM','Right after you reach Palm Beach; DTOPS decal number ready.'),
     it('ends','Trip ends by itself near home','Check the Live page says your followers can see the trip has ended.')
   ]);
   else if(RT.abaco)ITEMS=common.concat([
     it('fuel','Fuel and reserve check',fuelHint),
     it('papers','Current registration + insurance aboard',papers),
-    it('start','Start trip & share with family','Button below (on the helm iPad), then Send link to family. Positions begin outside the inlet.'),
+    it('start','Start trip & send the tracking link','Button below (on the phone or iPad at the helm), then Copy tracking link (or Trip tools › Send tracking link).'),
     it('c2c','Click2Clear filed and paid',customs+': Cruising Permit, Pleasure Craft, Create Inbound. 30-day permit + fishing.'),
     it('qflag','Q flag up at Green Turtle','Only the captain goes ashore until cleared.'),
     it('cleared','Cleared: permit stamped and signed','Then the courtesy flag goes up.'),
@@ -109,6 +102,7 @@ window.addEventListener('hashchange',()=>location.reload());
       li.append(cb,sp);ol.append(li);
     });
     $('chkCount').textContent=n+' of '+ITEMS.length+' done';
+    GODAY={done:n,total:ITEMS.length};renderSummaries(LASTSEL);   // the Get ready row's summary (F5)
   }
   $('chkReset').onclick=()=>{t={};save();draw();};
   // Buttons under the list: the captain's own papers (when a link is saved) and Bahamas Customs (Abaco only).
@@ -127,12 +121,11 @@ window.addEventListener('hashchange',()=>location.reload());
   const other=HOME?location.pathname+h:location.pathname+'?trip=home'+h;
   // Route line with a ⇄ button to flip direction (mockup: route label and flip).
   const label=!RT.abaco?esc(RT.orig)+' → '+esc(RT.dest):HOME?'Guana Cay → Palm Beach':'Palm Beach → Green Turtle';
-  $('dirBar').innerHTML='<div class="rt"><small>'+(HOME?'Trip home':'Trip over')+(TRIP_PLAN&&TRIP_PLAN.name?' \u00b7 '+esc(TRIP_PLAN.name):'')+'</small>'+label+'</div>'
-    +'<a class="flip" href="'+other+'" aria-label="'+(HOME?'Switch to the trip over':'Switch to the trip home')+'">⇄ '+(HOME?'Trip over':'Trip home')+'</a>';
+  $('dirBar').innerHTML='<div class="rt"><small>'+(HOME?'Crossing home':'Crossing over')+(TRIP_PLAN&&TRIP_PLAN.name?' \u00b7 '+esc(TRIP_PLAN.name):'')+'</small>'+label+'</div>'
+    +'<a class="flip" href="'+other+'" aria-label="'+(HOME?'Switch to the crossing over':'Switch to the crossing home')+'">⇄ '+(HOME?'Crossing over':'Crossing home')+'</a>';
   if(!RT.abaco){$('depFrom').textContent='Departure options from '+RT.orig+'.';}
   else if(HOME){
     $('depFrom').textContent='Departure options from Guana Cay (via Whale Cay and Green Turtle).';
-    $('trackNote').textContent='Start the trip on the helm iPad, then send the family link. Family follow the boat on their own page. Nothing is shared until you are past Green Turtle, and sharing stops when you arrive.';
   }
 })();
 
@@ -145,14 +138,14 @@ function renderTripCard(){
   if(!t){box.hidden=true;return;}
   const n=MyTrips.daysOut(t.date),st=MyTrips.stage(t);
   const when=MyTrips.fmtDate(t.date)+(n===0?' (today)':n===1?' (tomorrow)':n>1?' (in '+n+' days)':'');
-  const title=esc(t.name||(t.home?'Trip home':'Trip over'));
+  const title=esc(t.name||(t.home?'Crossing home':'Crossing over'));
   let body,btn='';
   if(TRIP_PLAN){
     body=st==='full'?'This page is planning this trip: its route, direction, day and followers.'
       :'This trip is more than '+MyTrips.FULL_DAYS+' days out, so the departure times below are for the days the forecast covers. '+(st==='outlook'?'My Trips has its early outlook.':'Forecast opens '+MyTrips.fmtDate(MyTrips.forecastOpens(t))+'.');
     btn='<a class="btn" href="index.html'+(HOME?'?trip=home':'')+'#captain">Back to my usual plan</a> <a class="btn" href="mytrips.html'+(HOME?'?trip=home':'')+'">My Trips</a>';
   }else{
-    body=(t.home?'Trip home':'Trip over')+(st==='full'?' \u00b7 forecast ready.':st==='outlook'?' \u00b7 early outlook in My Trips.':' \u00b7 forecast opens '+MyTrips.fmtDate(MyTrips.forecastOpens(t))+'.');
+    body=(t.home?'Crossing home':'Crossing over')+(st==='full'?' \u00b7 forecast ready.':st==='outlook'?' \u00b7 early outlook in My Trips.':' \u00b7 forecast opens '+MyTrips.fmtDate(MyTrips.forecastOpens(t))+'.');
     btn=(st==='full'?'<a class="btn primary" href="'+MyTrips.planHref(t)+'">Plan this trip</a> ':'')+'<a class="btn" href="mytrips.html'+(HOME?'?trip=home':'')+'">My Trips</a>';
   }
   box.innerHTML='<div class="tc"><small>'+(TRIP_PLAN?'Planning':'Next trip')+'</small><b>'+title+'</b><span>'+when+'</span></div><p class="note" style="margin-top:6px">'+body+'</p><div class="track" style="margin-top:8px">'+btn+'</div>';
