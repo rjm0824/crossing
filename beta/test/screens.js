@@ -191,8 +191,9 @@ function seedScript(opts) {
   for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
-  var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;return Promise.resolve();}};' +
-    'Object.defineProperty(navigator,"wakeLock",{configurable:true,value:{request:function(){fake.released=false;return Promise.resolve(fake);}}});}catch(e){}';
+  // window.__cxWakeHeld says whether the page holds it now (Batch 15: Keep screen on).
+  var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;window.__cxWakeHeld=false;return Promise.resolve();}};' +
+    'Object.defineProperty(navigator,"wakeLock",{configurable:true,value:{request:function(){fake.released=false;window.__cxWakeHeld=true;return Promise.resolve(fake);}}});}catch(e){}';
   return wake + 'try{if(!sessionStorage.getItem("cx:test:seeded")){' +
     'var d=' + JSON.stringify(data) + ';for(var k in d)localStorage.setItem(k,d[k]);' +
     'sessionStorage.setItem("cx:test:seeded","1");}}catch(e){}';
@@ -3491,10 +3492,10 @@ SCENARIOS.push({ name: 'Settings: "Count wave period in the GO call" switch, off
   eq((await periodSwitch(page)).checked, 'true', 'still on after reopening');
   await page.focus('#wavePeriodSw'); await page.keyboard.press('Space'); s = await periodSwitch(page);
   eq(s.checked, 'false', 'off again with the keyboard'); eq(s.prefs.wavePeriod, false, 'saved off');
-  // Choosing a tracking interval keeps the switch as it is.
+  // Choosing an overdue time keeps the switch as it is (the interval group is hidden since Batch 15).
   await page.click('#wavePeriodSw');
   await page.click('#prefsBox .seg button:first-child');
-  eq((await periodSwitch(page)).prefs.wavePeriod, true, 'interval choice kept the switch on');
+  eq((await periodSwitch(page)).prefs.wavePeriod, true, 'overdue choice kept the switch on');
 } });
 SCENARIOS.push({ name: 'Night: Settings with the wave period switch on shows only reds', size: 'phone',
   opts: { noTrip: true, file: 'settings.html', waitFor: '#wavePeriodSw', look: 'night', seed: { 'cx:beta:prefs': { wavePeriod: true } } }, run: async function (page) {
@@ -3534,7 +3535,7 @@ PLAN_SCENARIOS.push({ name: 'Wave period: hour table shows 5.96 s as 5.9s; off: 
 });
 // Menu → Settings (the only way in from the app).
 ['dark', 'night'].forEach(function (look) {
-  SCENARIOS.push({ name: 'Menu (' + look + '): a Settings row opens Settings; tracking warning sits in the Tracking card', size: 'phone',
+  SCENARIOS.push({ name: 'Menu (' + look + '): a Settings row opens Settings; the Tracking card says how often the position is sent (no "not connected" warning since Batch 15)', size: 'phone',
     opts: { noTrip: true, file: 'menu.html', waitFor: '#menuSettings', look: look }, run: async function (page) {
     var r = await page.evaluate(function () { var a = document.getElementById('menuSettings'); return { h: a.getBoundingClientRect().height, t: a.textContent }; });
     ok(r.h >= 44 && /Settings/.test(r.t) && /the GO call/.test(r.t), 'Menu row: ' + JSON.stringify(r));
@@ -3543,8 +3544,8 @@ PLAN_SCENARIOS.push({ name: 'Wave period: hour table shows 5.96 s as 5.9s; off: 
     await page.click('#menuSettings');
     await page.waitForURL(/\/settings\.html/, { timeout: 5000 });
     await page.waitForSelector('#wavePeriodSw');
-    var w = await page.evaluate(function () { var f = document.querySelector('.fwarn'); return { inCard: !!f.closest('section.card[aria-labelledby="trackTitle"]'), t: f.textContent }; });
-    ok(w.inCard && /^Tracking settings are not connected yet/.test(w.t), 'warning: ' + JSON.stringify(w));
+    var w = await page.evaluate(function () { var c = document.querySelector('section.card[aria-labelledby="trackTitle"]'); return { warn: !!document.querySelector('.fwarn'), t: c.textContent }; });
+    ok(!w.warn && /every minute while moving/.test(w.t), 'Tracking card: ' + JSON.stringify(w));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-settings-' + look + '.png'), fullPage: true });
     if (look === 'night') await nightOk(page, 'Settings from Menu');
   } });
@@ -4637,6 +4638,44 @@ SCENARIOS.push({ name: 'B15 Live Delete box (trip ended): a modal dialog; Escape
     var d = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')).deleted || false; });
     ok(!d, 'Escape deleted the trip');
   });
+} });
+// Item 2: Settings that do something. Overdue time is used when a new trip starts; Keep screen on
+// holds or lets go of the stay-awake request; Tracking interval is hidden until it can be connected.
+SCENARIOS.push({ name: 'B15 Settings: Overdue time and Keep screen on, no Tracking interval, no "not connected" or crossing note', size: 'phone', shot: 'b15-settings',
+  opts: { noTrip: true, file: 'settings.html', waitFor: '#prefsBox .seg' }, run: async function (page) {
+  var st = await page.evaluate(function () {
+    var sec = document.getElementById('trackTitle').closest('section');
+    return { titles: Array.prototype.map.call(sec.querySelectorAll('.ptitle'), function (e) { return e.textContent; }).filter(function (x, i, a) { return true; }),
+      shownTitles: Array.prototype.filter.call(sec.querySelectorAll('.ptitle'), function (e) { return e.checkVisibility(); }).map(function (e) { return e.textContent; }),
+      text: sec.innerText, warn: !!sec.querySelector('.fwarn') };
+  });
+  eq(st.shownTitles.join(' / '), 'Overdue time / Keep screen on while sharing', 'groups shown');
+  ok(!/crossing/i.test(st.text) && !/not connected/i.test(st.text) && !st.warn, 'old note: ' + st.text);
+} });
+function clockMin(s) { var m = /(\d{1,2}):(\d\d)\s?([AP]M)/.exec(s); return (+m[1] % 12 + (m[3] === 'PM' ? 12 : 0)) * 60 + +m[2]; }
+[[120, 120], [30, 30], [null, 80]].forEach(function (c) {
+  SCENARIOS.push({ name: 'B15 Live Start: the overdue time is ' + c[1] + ' min after the planned arrival with Settings at ' + (c[0] || 'nothing saved'), size: 'phone',
+    opts: { noTrip: true, waitFor: '#ready:not([hidden])', seed: c[0] ? { 'cx:beta:prefs': { overdueMin: c[0], keepAwake: true } } : {} }, run: async function (page) {
+    var st = await page.evaluate(function () { return { p: document.getElementById('rPlanned').textContent, o: document.getElementById('rOverdue').textContent }; });
+    eq((clockMin(st.o) - clockMin(st.p) + 1440) % 1440, c[1], 'overdue minus planned (' + st.p + ', ' + st.o + ')');
+  } });
+});
+SCENARIOS.push({ name: 'B15 Live: Keep screen on off lets the screen lock and says so; on again holds it', size: 'phone',
+  opts: { seed: { 'cx:beta:prefs': { overdueMin: 80, keepAwake: false } } }, run: async function (page) {
+  var a = await page.$eval('#awake', function (e) { return e.textContent; });
+  ok(/Keep screen on is off/.test(a) && !/will stay awake/.test(a), 'note with it off: ' + a);
+  ok(await page.evaluate(function () { return !window.__cxWakeHeld; }), 'the stay-awake request is held with it off');
+  await page.evaluate(function () { localStorage.setItem('cx:beta:prefs', JSON.stringify({ overdueMin: 80, keepAwake: true })); });
+  await page.reload(); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(600);
+  a = await page.$eval('#awake', function (e) { return e.textContent; });
+  ok(/Screen will stay awake/.test(a), 'note with it on: ' + a);
+  ok(await page.evaluate(function () { return window.__cxWakeHeld === true; }), 'the stay-awake request is not held with it on');
+} });
+SCENARIOS.push({ name: 'B15 Live: the green "Screen will stay awake" note is one line after the first minute of the trip', size: 'phone',
+  opts: { seed: { 'cx:beta:lockNoteSeen': { at: Date.now() - 2 * 60e3, trip: 'test-trip-key' } } }, run: async function (page) {
+  var r = await page.evaluate(function () { var e = document.getElementById('awake'); var cs = getComputedStyle(e); return { text: e.textContent, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3 }; });
+  ok(r.text === 'Keep this page open in front while sharing.', 'after a minute: "' + r.text + '"');
+  ok(r.h < r.lh * 1.8 + 6, 'not a single line: ' + px(r.h));
 } });
 
 async function runPlan(browser, base, report, shot) {
