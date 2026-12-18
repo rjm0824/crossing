@@ -74,7 +74,12 @@ var RouteWeather = (function () {
 
   // One point's forecast hour against the limits: seas and wind colours
   // (g, m, n as the Plan page's table) and its level (0 GO, 1 CROSSABLE, 2 NO-GO, -1 no forecast).
-  function levelOf(v, wp, L) {
+  // pOpts: { on } for the wave period rule (Batch 8, period.js); left out, it follows the
+  // Settings switch when period.js is loaded, else off. Same rule as scoreRun: a short, steep
+  // point is lowered one step (level, and the seas colour as on the Plan page).
+  var PER = typeof WavePeriod !== 'undefined' ? WavePeriod
+    : (typeof require === 'function' ? (function () { try { return require('./period.js'); } catch (e) { return null; } })() : null);
+  function levelOf(v, wp, L, pOpts) {
     v = v || {};
     var stream = !!(wp && (wp.ocean || wp.id === 'inlet'));
     var north = L.noNorth && northish(v.dir) && stream;
@@ -85,6 +90,11 @@ var RouteWeather = (function () {
     };
     // The rules themselves live in trip-math.js (pointLevel, Batch 7), shared with the Plan page's GO call.
     out.lv = TM.pointLevel(v, L, north).level;
+    var on = pOpts ? pOpts.on === true : !!(PER && typeof localStorage !== 'undefined' && PER.isOn());
+    if (on && PER && PER.step({ wave: v.wave, per: v.per, name: wp && wp.name }, { on: true }).step) {
+      out.lv = PER.lower(out.lv, { wave: v.wave, per: v.per, name: wp && wp.name }, { on: true });
+      if (out.seas) out.seas = out.seas === 'g' ? 'm' : 'n';
+    }
     return out;
   }
 
