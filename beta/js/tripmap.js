@@ -112,6 +112,49 @@ function addChartLayers(map) {
   return { pick: pick, SAT_ZOOM: SAT_ZOOM, addButton: addButton };
 }
 
+// The map credit on a small map (Live and the tracking page on a phone; RJ, Dec 18): folded into a
+// small "©" button in the bottom-right corner that opens the full credit line on tap (and closes it
+// on a second tap or a tap on the map). The credit must stay reachable (tile and radar licences),
+// but on a 390 px phone it wrapped to three lines over half the map. Maps 600 px wide and more keep
+// the line open, with no button. The corner starts after the Radar button (css/app.css), so the
+// two never overlap.
+function foldCredits(map) {
+  'use strict';
+  var box = map.getContainer(), btn = null, open = false;
+  var Ctl = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd: function () {
+      var wrap = L.DomUtil.create('div', 'leaflet-control tm-credit');
+      btn = L.DomUtil.create('button', 'tm-credit-btn', wrap);
+      btn.type = 'button';
+      btn.setAttribute('aria-label', 'Map credits');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.innerHTML = '<span aria-hidden="true">\u00a9\uFE0E</span>';
+      L.DomEvent.disableClickPropagation(wrap);
+      L.DomEvent.on(btn, 'click', function (e) { L.DomEvent.stop(e); set(!open); });
+      return wrap;
+    }
+  });
+  var ctl = new Ctl();
+  map.addControl(ctl);
+  // Leaflet puts newer bottom controls on top: move the button under (after) the credit line.
+  var wrap = ctl.getContainer();
+  wrap.parentNode.appendChild(wrap);
+  function set(v) {
+    open = v;
+    box.classList.toggle('credit-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function fit() {
+    var small = map.getSize().x < 600;
+    box.classList.toggle('credit-fold', small);
+    if (!small) set(false);
+  }
+  map.on('resize', fit);
+  map.on('click', function () { if (open) set(false); });
+  fit();
+}
+
 function makeTripMap(element, opts) {
   'use strict';
   var FOLLOW_MAX_NM = 40;       // recenter zooms in to about 40 nm across
@@ -154,10 +197,11 @@ function makeTripMap(element, opts) {
     // A radar fault never stops the map (or Live's start) from working.
     // Rain ahead (Batch 11): forecast rain around the route after the radar pictures. Saved for an
     // hour on this phone only when the page asks for it (opts.saveRain: Live, the captain's page);
-    // the tracking page and anything else keep the forecast in memory only.
+    // the tracking page and anything else keep the forecast in memory only. compact: the one-row bar.
     var rainOpts = lineSrc.length ? { line: lineSrc, save: !!opts.saveRain } : null;
-    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local', rain: rainOpts }); } catch (e) { if (window.console) console.warn('radar', e); } }
+    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local', compact: true, rain: rainOpts }); } catch (e) { if (window.console) console.warn('radar', e); } }
   }
+  foldCredits(map);
   function showFollow() {
     if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept
   }

@@ -141,11 +141,13 @@ function rvList(opts) {
   return { version: '2.0', generated: last + 60, host: RV_HOST, radar: { past: past, nowcast: nc } };
 }
 function fakeRainMm(lat, lon, t) {
-  var k = (t - Math.floor(Date.now() / 3600e3) * 3600) / 3600, c = -79.7 + 0.25 * k;
+  var k = (t - Math.floor(Date.now() / 3600e3) * 3600) / 3600, c = -79.7 + 0.15 * k;
   return Math.round(Math.max(0, 3.5 - Math.abs(lon - c) * 4) * (lat > 26.85 ? 1 : 0.45) * 10) / 10;
 }
 // Rain ahead (Batch 11): Open-Meteo's hourly rain for the points asked, as unix times from this hour.
 // A band of rain over the Gulf Stream drifts east an hour at a time, wetter on the north side.
+// (Slowly enough that the last forecast hour still has rain on the Live map whatever the minute: when
+// the radar's look-ahead runs past the next hour, the forecast hours start an hour later.)
 function fakeRain(url, dry) {
   var u = new URL(url), la = u.searchParams.get('latitude').split(',').map(Number), lo = u.searchParams.get('longitude').split(',').map(Number);
   var h = +u.searchParams.get('forecast_hours') || 8, t0 = Math.floor(Date.now() / 3600e3) * 3600, out = [];
@@ -325,7 +327,8 @@ function mapButtons(page, mapSel) {
     var m = document.querySelector(mapSel);
     if (!m) return null;
     var mr = m.getBoundingClientRect();
-    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button'), function (b) {
+    // (The folded map credit's "©" button is checked on its own: creditFold below.)
+    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button:not(.tm-credit-btn)'), function (b) {
       var r = b.getBoundingClientRect();
       return {
         text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label') || b.textContent.trim(),
@@ -4208,13 +4211,53 @@ SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slide
     }
     var h3 = await fit('radar on, back on Live');
     ok(Math.abs(h3 - h1) < 2, 'back on Live the map changed: ' + h1 + ' then ' + h3);
-    if (size === 'phone') { var v3 = await views(page); ok(v3.tools.bottom <= v3.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll'); }
+    if (size === 'phone') {
+      var v3 = await views(page); ok(v3.tools.bottom <= v3.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll');
+      // The compact radar bar and the folded map credit leave the 390x844 map at least 180 px (it was 132).
+      ok(h3 >= 180, '390x844: the Live map is only ' + h3 + ' px with radar on (want 180)');
+      var vt = await page.evaluate(function () { var t = document.querySelector('#views .viewTabs'), b = document.getElementById('thumbBar'); return t && b ? [t.getBoundingClientRect().bottom, b.getBoundingClientRect().top] : null; });
+      ok(vt && vt[0] <= vt[1] + 1, '390x844 with radar on: the view tabs are under the thumb bar: ' + JSON.stringify(vt));
+      var bh = await page.evaluate(function () { return document.querySelector('.rbar').getBoundingClientRect().height; });
+      ok(bh <= 64, '390x844: the compact radar bar is ' + bh + ' px tall (want one row, 64 px at most)');
+      console.log('  (390x844, radar on: map ' + h3 + ' px, radar bar ' + Math.round(bh) + ' px)');
+    }
     if (size === 'ipad') ok(h3 > 180, 'the iPad map is only ' + h3 + ' px with radar on');
     if (size === 'phone' && SHOTS) await page.screenshot({ path: path.join(SHOTS, 'live-radar-views.png') });
     await page.click('#map .tm-radar');
     var h4 = await fit('radar off again');
     ok(Math.abs(h4 - h0) < 2, 'radar off did not give the map its height back: ' + h0 + ' then ' + h4);
     ok(h1 <= h0 + 1, 'radar on made the map taller: ' + h0 + ' then ' + h1);
+  } });
+});
+// The map credit on a small map (Live and the tracking page on a phone): folded into a "©" button
+// (44 px to tap) that opens the full credit line; it never covers the Radar button; on the iPad it stays open.
+async function creditFold(page, where, size) {
+  var g = function () { return page.evaluate(function () {
+    function R(e) { if (!e) return null; var r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).display !== 'none' ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } : null; }
+    var a = document.querySelector('#map .leaflet-control-attribution'), b = document.querySelector('#map .tm-credit-btn');
+    return { att: R(a), text: a ? a.textContent : '', btn: R(b), exp: b ? b.getAttribute('aria-expanded') : null, name: b ? b.getAttribute('aria-label') : null, radar: R(document.querySelector('#map .tm-radar')) };
+  }); };
+  var hit = function (x, y) { return x && y && !(x.r <= y.l || y.r <= x.l || x.b <= y.t || y.b <= x.t); };
+  var s = await g();
+  if (size === 'ipad') { ok(s.att && !s.btn, where + ' (iPad): the credit line is folded on a big map'); return; }
+  ok(!s.att && s.btn && s.btn.w >= 44 && s.btn.h >= 44 && s.exp === 'false' && /credit/i.test(s.name), where + ': the credit is not folded into a 44 px button: ' + JSON.stringify(s));
+  ok(!hit(s.btn, s.radar), where + ': the credit button covers the Radar button');
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  s = await g();
+  ok(s.att && s.exp === 'true' && /Leaflet/.test(s.text) && /RainViewer/.test(s.text) && /Esri/.test(s.text), where + ': tapping the credit button does not show the full credit: ' + JSON.stringify(s));
+  ok(!hit(s.att, s.radar) && !hit(s.btn, s.radar), where + ': the open credit covers the Radar button: ' + JSON.stringify(s));
+  if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'b10-' + where.toLowerCase().replace(/\W+/g, '-') + '-credit-open.png') });
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  s = await g();
+  ok(!s.att && s.exp === 'false', where + ': a second tap does not fold the credit again');
+}
+['phone', 'ipad'].forEach(function (size) {
+  SCENARIOS.push({ name: 'Map credit (Live, radar on): folded into a button on a phone, open on the iPad', size: size,
+    opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {
+    if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+    await radarOn(page, '#map');
+    var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+    await creditFold(page, 'Live', size);
   } });
 });
 SCENARIOS.push({ name: 'Radar slider (Live, Night): red only', size: 'phone',
@@ -4233,6 +4276,7 @@ SCENARIOS.push({ name: 'Radar slider (tracking page): off by default, works the 
   await radarFlow(page, '#map', 'tracking page', 'b10-family-radar');
   await radarOn(page, '#map');
   var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await creditFold(page, 'tracking page', 'phone');
   await barShot(page, 'b10-family-radar-on');
   var after = await page.evaluate(function () { return Object.keys(localStorage).sort().join(); });
   ok(after === before, 'the tracking page saved something: ' + before + ' -> ' + after);
@@ -4437,6 +4481,43 @@ SCENARIOS.push({ name: 'Rain ahead (tracking page, iPad)', size: 'ipad',
   await barShot(page, 'b11-family-ipad');
 } });
 
+// Merge of #89 (compact radar bar) and Batch 11 (rain ahead): on a forecast hour the compact bar on
+// Live stays one row: "5\u20136 PM EST" with the shading's colour swatch over "Forecast, not radar"
+// (the legend's words are kept for screen readers only); the 390x844 Live map keeps at least 180 px,
+// the view tabs and Trip tools stay above the thumb bar, and the folded "\u00a9" credit includes
+// "Rain forecast: Open-Meteo" while the shading shows.
+SCENARIOS.push({ name: 'Rain ahead on the compact bar (Live, 390x844, forecast hour): one row, two-line label with swatch, map 180 px or more, credit names Open-Meteo', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RAIN), run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  await page.evaluate(function () { var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); });
+  await page.waitForTimeout(500);
+  var c = await page.evaluate(function () {
+    var bar = document.querySelector('.rbar'), R = function (e) { var b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right, h: b.height, w: b.width }; };
+    var lg = bar.querySelector('.rbar-legend'), clk = bar.querySelector('.rt-clock'), rest = bar.querySelector('.rt-rest');
+    var sw = clk ? getComputedStyle(clk, '::after') : null;
+    var tabs = document.querySelector('#views .viewTabs'), thumb = document.getElementById('thumbBar');
+    return { compact: bar.classList.contains('rbar-compact'), bar: R(bar), map: R(document.getElementById('map')),
+      clock: clk ? clk.textContent : null, rest: rest ? rest.innerText : null, clockRow: clk && rest ? [R(clk).b, R(rest).t] : null,
+      swatch: sw ? { w: sw.width, bg: sw.backgroundImage } : null, legend: lg.textContent.replace(/\s+/g, ' ').trim(), legendBox: R(lg),
+      tabs: tabs ? R(tabs).b : null, thumb: thumb ? R(thumb).t : null };
+  });
+  ok(c.compact, 'the Live bar is not the compact one');
+  ok(/^\d{1,2}(?: [AP]M)?\u2013\d{1,2} [AP]M [A-Z]{2,5}$/.test(c.clock || '') && c.rest === 'Forecast, not radar' && c.clockRow && c.clockRow[0] <= c.clockRow[1] + 1,
+    'compact forecast label is not "5\u20136 PM EST" over "Forecast, not radar": ' + JSON.stringify([c.clock, c.rest, c.clockRow]));
+  ok(c.swatch && c.swatch.w === '24px' && /gradient/.test(c.swatch.bg), 'no rain colour swatch next to the hour: ' + JSON.stringify(c.swatch));
+  ok(/Light to heavy rain/.test(c.legend) && c.legendBox.h <= 1, 'the legend words are not kept for screen readers only: ' + JSON.stringify([c.legend, c.legendBox]));
+  ok(c.map.h >= 180, '390x844, forecast hour: the Live map is only ' + c.map.h + ' px (want 180)');
+  ok(c.bar.h <= 64, '390x844, forecast hour: the compact bar is ' + c.bar.h + ' px tall (want one row, 64 px at most)');
+  ok(c.tabs !== null && c.thumb !== null && c.tabs <= c.thumb + 1, '390x844, forecast hour: the view tabs are under the thumb bar: ' + JSON.stringify([c.tabs, c.thumb]));
+  var v = await views(page); ok(v.tools.bottom <= v.thumb.top + 1, '390x844, forecast hour: Trip tools under the thumb bar');
+  console.log('  (390x844, forecast hour: map ' + Math.round(c.map.h) + ' px, radar bar ' + Math.round(c.bar.h) + ' px)');
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  var cr = await page.evaluate(function () { var a = document.querySelector('#map .leaflet-control-attribution'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : null; });
+  ok(cr && /Rain forecast: Open-Meteo/.test(cr) && /RainViewer/.test(cr), 'the opened credit does not name the rain forecast: ' + cr);
+  if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'b11-live-credit-open.png') });
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+} });
 function after0(v) { return v === null; }
 // Review fix (Dec 18): from a forecast hour to a radar picture that is still loading, the forecast
 // shading goes at once: the label then says a radar time and "loading", so no forecast rain under it.

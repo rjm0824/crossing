@@ -177,7 +177,11 @@
 
     // The bar under the map.
     var bar = doc.createElement('div');
-    bar.className = 'rbar';
+    // opts.compact (Live and the tracking page, whose maps are small on a phone): one row, the
+    // picture's time on the left ("4:10 PM EST" over "Radar · 18 min ago" or "forecast") and the
+    // slider filling the rest; no "2 hr ago / Now / Forecast" row (the "Now" tick and the dashed
+    // forecast part of the track stay). At large text it wraps to two rows.
+    bar.className = 'rbar' + (opts.compact ? ' rbar-compact' : '');
     bar.hidden = true;
     bar.innerHTML =
       '<p class="rbar-msg" role="status"></p>' +
@@ -210,7 +214,7 @@
     // Large text on a narrow map: when "2 hr ago", "Now" and "Forecast" do not fit in one line,
     // only "Now" stays (the label above gives each picture's time and says "forecast").
     function fitScale() {
-      if (scale.hidden || !scale.clientWidth) return;
+      if (opts.compact || scale.hidden || !scale.clientWidth) return;
       scale.classList.remove('is-tight');
       var o = oldLbl.getBoundingClientRect(), n = nowLbl.getBoundingClientRect();
       if (scale.scrollWidth > scale.clientWidth + 1 || o.right > n.left - 4) scale.classList.add('is-tight');
@@ -237,8 +241,18 @@
     }
     function showLabel() {
       if (!data || idx < 0) return;
-      var now = Date.now(), f = data.list[idx], t = label(f, now, idx === data.nowIdx, opts.zone);
-      timeEl.textContent = t;
+      var now = Date.now(), f = data.list[idx], latest = idx === data.nowIdx, t = label(f, now, latest, opts.zone);
+      // The label's words in parts, so the compact bar can put the clock time on its own line (the
+      // separator and "latest, " are hidden there; the "Now" tick shows it). A rain-ahead hour
+      // (Batch 11): "5\u20136 PM EST" over "Forecast, not radar".
+      var clk = f.model ? hourRange(f.time, opts.zone, '\u2013') : clock(f.time, opts.zone);
+      timeEl.textContent = '';
+      [['rt-clock', clk], ['rt-sep', ' \u00b7 '], ['rt-latest', f.forecast || !latest ? '' : 'latest, '],
+        ['rt-rest', f.model ? 'forecast, not radar' : f.forecast ? 'forecast' : ago(f.time, now)]].forEach(function (p) {
+        if (!p[1]) return;
+        var sp = doc.createElement('span'); sp.className = p[0]; sp.textContent = p[1]; timeEl.appendChild(sp);
+      });
+      if (timeEl.textContent !== t) timeEl.textContent = t;   // never other words than label()
       oldLbl.textContent = ago(data.list[0].time, now);
       fitScale();
       range.setAttribute('aria-valuetext', valueText(f, now, idx === data.nowIdx, opts.zone));
@@ -247,7 +261,7 @@
       // A rain-ahead hour never says "Radar": the source reads "Rain forecast" and the legend shows.
       bar.classList.toggle('is-model', !!f.model);
       srcEl.textContent = f.model ? 'Rain forecast' : 'Radar';
-      if (f.model && swEl) swEl.style.background = RA.swatch(map);
+      if (f.model && swEl) { swEl.style.background = RA.swatch(map); bar.style.setProperty('--rsw', swEl.style.background); }
     }
 
     // ---- Picture layers ----
@@ -339,6 +353,7 @@
       // A dry hour all round: the legend says so, with no colour swatch.
       var wet = v.some(function (p) { return RA.level(p.mm, p.pp) > 0; });
       lgwEl.textContent = wet ? 'Light to heavy rain' : 'No rain forecast near the route';
+      bar.classList.toggle('is-dry', !wet);   // the compact bar says "no rain" after the hour
       swEl.hidden = !wet;
       shownIdx = i;
       bar.classList.remove('is-wait', 'is-off', 'is-bad');
