@@ -353,3 +353,5 @@ body.mapfull #scroller{overflow:hidden}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip{background:var(--panel);color:var(--ink)}
 .leaflet-popup-content{font-size:15px}
 .leaflet-tooltip{border-color:var(--line);font-size:14px}
+/* Small drawn icons (the anchor, the warning sign) sit on the text line in the text colour (Night fix round, Dec 18). */
+.ico{display:inline-block;vertical-align:-.125em;flex:none}

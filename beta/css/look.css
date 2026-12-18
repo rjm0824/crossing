@@ -123,3 +123,12 @@
 :root[data-look=night] #contQr svg rect{fill:#E8B4AE}
 :root[data-look=night] #contQr svg path{fill:#5A140E}
 :root[data-look=night] #contQr:not([hidden])+.nightOnly{display:block}
+/* Native parts of fields and the map (fix round, Dec 18): left alone, iPhone draws the typing caret
+   in its own blue, the hint text in grey and Leaflet's pop-up close button in grey. */
+:root[data-look=night] input,:root[data-look=night] textarea,:root[data-look=night] select{caret-color:var(--ink);accent-color:var(--accent)}
+:root[data-look=night] input::placeholder,:root[data-look=night] textarea::placeholder{color:var(--soft);opacity:.7}
+:root[data-look=night] .leaflet-container a.leaflet-popup-close-button{color:var(--soft)}
+:root[data-look=night] .leaflet-container a.leaflet-popup-close-button:hover,:root[data-look=night] .leaflet-container a.leaflet-popup-close-button:focus{color:var(--ink)}
+:root[data-look=night] ::selection{background:var(--tint);color:var(--ink)}
+/* Menu > Screen look: the reminder to dim the screen shows in Night only. */
+:root[data-look=night] #lookDim.nightOnly{display:block}

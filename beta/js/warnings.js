@@ -95,7 +95,9 @@ function renderAlerts(o) {
   var el = document.getElementById('warnings'); if (!el) return;
   el.innerHTML = ''; el.className = 'warnings';
   if (!ALERTS) return;
-  var add = function (txt, cls) { var li = document.createElement('li'); li.textContent = txt; if (cls) li.className = cls; el.appendChild(li); };
+  var add = function (txt, cls, icon) { var li = document.createElement('li'); li.textContent = txt; if (icon) li.insertAdjacentHTML('afterbegin', icon + ' '); if (cls) li.className = cls; el.appendChild(li); };
+  // The warning sign is drawn in the text colour (a ⚠ symbol can show as a yellow emoji, even in Night).
+  var WARN_ICON = '<svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 2 20.5h20z"/><path d="M12 9.5v5M12 17.6v.01"/></svg>';
   if (!ALERTS.ok) { add('Couldn’t check US marine warnings. See NWS Miami waters under Check the sources.', 'warn'); add('The Bahamas side is not covered.'); return; }
   if (!ALERTS.bands.length) { add('No US waters on this route to check for marine warnings. The Bahamas side is not covered.'); return; }
   var from = o && o.dep ? o.dep.getTime() : Date.now();
@@ -109,7 +111,7 @@ function renderAlerts(o) {
     hits.forEach(function (a) {
       var t = a.event + (a.to ? ' until ' + fmtDay(new Date(a.to)) + ', ' + fmtT(new Date(a.to)) : '');
       if (seen[t]) return; seen[t] = 1;
-      add('⚠ ' + t + ' · ' + a.area.slice(0, 120), 'warn');
+      add(t + ' · ' + a.area.slice(0, 120), 'warn', WARN_ICON);
     });
   }
   add('From the US National Weather Service. The Bahamas side is not covered.');

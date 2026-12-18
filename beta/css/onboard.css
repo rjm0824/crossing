@@ -169,6 +169,8 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 .routecard.add b{color:var(--ob-accent)}
 .mapwrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--mapline)}
 .mymap{height:320px;background:var(--mapbg)}
+/* Leaflet's own stylesheet is added after this one (onboard.js), so these say :root to win over its grey map and white credit (Night fix round). */
+:root .mymap.leaflet-container{background:var(--mapbg)}
 /* Map buttons (Satellite, Whole route): the same as css/app.css's trip-map buttons; Setup doesn't load app.css. */
 .tm-hasbtns .leaflet-top.leaflet-right{left:0}
 .tm-btns.leaflet-control{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;max-width:calc(100% - 12px);margin:6px 6px 0 0}
@@ -191,5 +193,5 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 .ptick input{width:24px;height:24px;accent-color:var(--ob-accent);flex:none}
 .mypts .rm{flex:0 0 auto;width:44px;height:44px;border:0;background:transparent;color:var(--ob-soft);font-size:26px;cursor:pointer}
 /* Map credits follow the look; the map tiles do not (Batch 10). */
-.leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
-.leaflet-container .leaflet-control-attribution a{color:var(--accent)}
+:root .leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
+:root .leaflet-container .leaflet-control-attribution a{color:var(--accent)}

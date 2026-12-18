@@ -126,7 +126,7 @@
         s.nearDest = s.leftNm <= 2;
       }
     }
-    if (boat) { $('title').textContent = '⚓ ' + boat; document.title = boat + ' · Crossing'; }
+    if (boat) { $('titleText').textContent = boat; document.title = boat + ' · Crossing'; }
 
     // Cannot reach the tracker.
     if (s.unavailable && s.state !== 'unavailable') {

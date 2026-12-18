@@ -1060,6 +1060,27 @@
     p = LK.place(from({ trail: 'not a list', setup: 'junk', homeport: { lat: 'x' } }));
     ok(p.from === 'default' && Math.abs(p.lat - 26.7) < 0.1 && Math.abs(p.lon + 80.05) < 0.1, 'West Palm Beach: ' + JSON.stringify(p));
   });
+  check('Look.place: before a trip, the chosen direction\'s start (Crossing home starts at Green Turtle Cay)', function () {
+    function from(o) { return function (k) { return o[k] === undefined ? null : o[k]; }; }
+    var hp = { lat: 26.5, lon: -80.06 };
+    var mine = { route: { id: 'mine' }, myRoute: { points: [{ lat: 25.76, lon: -80.13 }, { lat: 25.72, lon: -79.3 }] } };
+    var p = LK.place(from({ setup: { route: { id: 'abaco' } }, homeport: hp }), 'home');
+    ok(p.from === 'route' && p.lat === 26.77 && p.lon === -77.33, 'Abaco, crossing home: Green Turtle Cay: ' + JSON.stringify(p));
+    p = LK.place(from({ setup: { route: { id: 'abaco' } }, homeport: hp }), 'over');
+    ok(p.from === 'route' && p.lat === 26.7722, 'Abaco, crossing over: Palm Beach Inlet: ' + JSON.stringify(p));
+    p = LK.place(from({ setup: mine, homeport: hp }), 'home');
+    ok(p.from === 'route' && p.lat === 25.72 && p.lon === -79.3, 'own route home: its far end: ' + JSON.stringify(p));
+    p = LK.place(from({ setup: { done: true }, homeport: hp }), 'home');
+    ok(p.from === 'route' && p.lat === 26.77 && p.lon === -77.33, 'no route chosen, crossing home: Green Turtle Cay: ' + JSON.stringify(p));
+    var trail = [{ lat: 26.9, lon: -79.1, t: 2 }];
+    p = LK.place(from({ trip: { status: 'underway' }, trail: trail, setup: { route: { id: 'abaco' } } }), 'home');
+    ok(p.from === 'boat' && p.lat === 26.9, 'during a trip the boat still wins: ' + JSON.stringify(p));
+    // Green Turtle's sunset is about 11 minutes before Palm Beach's: at 5:25 PM Eastern (Dec 18) the
+    // crossing-home plan is already Night while the crossing-over plan is still Dark.
+    var t = utc('2026-12-18T22:25:00Z');
+    eq(LK.pick('auto', t, LK.place(from({ setup: { route: { id: 'abaco' } } }), 'home')), 'night', 'home at 5:25 PM');
+    eq(LK.pick('auto', t, LK.place(from({ setup: { route: { id: 'abaco' } } }), 'over')), 'dark', 'over at 5:25 PM');
+  });
   check('Look.saved: old choices keep working; anything else is Auto', function () {
     eq(LK.norm('light'), 'light'); eq(LK.norm('dark'), 'dark'); eq(LK.norm('night'), 'night');
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
