@@ -75,7 +75,10 @@ var ALL_TIPS = require('../js/tips.js').LIST.map(function (t) { return t.id; });
 // The fewest fields live.js needs to pick a trip up as under way (a practice run:
 // a made-up boat moves along the route and nothing real is sent).
 function seedScript(opts) {
-  var now = Date.now();
+  // When the page's clock is installed at another time (opts.clockAt), the trip is seeded on that clock, not the
+  // real one: otherwise the practice boat's elapsed time is negative whenever the real time is later, and it
+  // would sit at a made-up place far off the route (so Auto's sunset check looked at the wrong longitude).
+  var now = opts.clockAt != null ? +opts.clockAt : Date.now();
   var trip = {
     tripKey: 'test-trip-key', familyKey: 'test-family-key', dir: 'over',
     startedAt: now - 60e3, clockOffsetMs: 0,
