@@ -26,20 +26,29 @@ function tripHeading(a, b) {
 // picture only up close (Auto). The side that is on is filled, like Crossing / Just
 // tracking. The captain's choice is remembered on his device; the family page saves
 // nothing, so there it lasts for the visit only.
+// The dark chart (Batch 10): on the captain's maps, in Dark, the chart tiles go dark like a
+// chartplotter (css/look.css, by data-chart); Night keeps its red chart; satellite and radar are
+// never filtered. The tracking page keeps the calm light chart. CHART_STYLE picks one of the
+// options for RJ to choose from screenshots: 'deep' (inverted to navy water and dark land, light
+// labels), 'dim' (the day chart dimmed) or 'teal' (inverted and tinted to the app's teal).
+// Only CSS filters on the same free Esri tiles: no new tile source.
+var CHART_STYLES = ['deep', 'dim', 'teal'];
+var CHART_STYLE = 'deep';
 function addChartLayers(map) {
   var KEY = 'cx:beta:mapSat';
   var remember = !/family\.html$/.test(location.pathname);
+  if (remember) { map.getContainer().classList.add('tm-captain'); map.getContainer().setAttribute('data-chart', CHART_STYLE); }
   var always = false;
   if (remember) { try { always = localStorage.getItem(KEY) === '1'; } catch (e) {} }
   var SAT_ZOOM = 11;
   var esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var ocean = L.layerGroup([
-    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, attribution: 'Tiles ©\uFE0E Esri, GEBCO, NOAA, Garmin' }),
-    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13 })
+    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, className: 'tm-chart', attribution: 'Tiles ©\uFE0E Esri, GEBCO, NOAA, Garmin' }),
+    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, className: 'tm-chart' })
   ]);
   var sat = L.layerGroup([
-    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, attribution: 'Imagery ©\uFE0E Esri, Maxar, Earthstar Geographics' }),
-    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18 })
+    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, className: 'tm-sat', attribution: 'Imagery ©\uFE0E Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, className: 'tm-sat' })
   ]);
   var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '©\uFE0E OpenSeaMap' });
   function pick() {
@@ -101,6 +110,49 @@ function addChartLayers(map) {
   return { pick: pick, SAT_ZOOM: SAT_ZOOM, addButton: addButton };
 }
 
+// The map credit on a small map (Live and the tracking page on a phone; RJ, Dec 18): folded into a
+// small "©" button in the bottom-right corner that opens the full credit line on tap (and closes it
+// on a second tap or a tap on the map). The credit must stay reachable (tile and radar licences),
+// but on a 390 px phone it wrapped to three lines over half the map. Maps 600 px wide and more keep
+// the line open, with no button. The corner starts after the Radar button (css/app.css), so the
+// two never overlap.
+function foldCredits(map) {
+  'use strict';
+  var box = map.getContainer(), btn = null, open = false;
+  var Ctl = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd: function () {
+      var wrap = L.DomUtil.create('div', 'leaflet-control tm-credit');
+      btn = L.DomUtil.create('button', 'tm-credit-btn', wrap);
+      btn.type = 'button';
+      btn.setAttribute('aria-label', 'Map credits');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.innerHTML = '<span aria-hidden="true">\u00a9\uFE0E</span>';
+      L.DomEvent.disableClickPropagation(wrap);
+      L.DomEvent.on(btn, 'click', function (e) { L.DomEvent.stop(e); set(!open); });
+      return wrap;
+    }
+  });
+  var ctl = new Ctl();
+  map.addControl(ctl);
+  // Leaflet puts newer bottom controls on top: move the button under (after) the credit line.
+  var wrap = ctl.getContainer();
+  wrap.parentNode.appendChild(wrap);
+  function set(v) {
+    open = v;
+    box.classList.toggle('credit-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function fit() {
+    var small = map.getSize().x < 600;
+    box.classList.toggle('credit-fold', small);
+    if (!small) set(false);
+  }
+  map.on('resize', fit);
+  map.on('click', function () { if (open) set(false); });
+  fit();
+}
+
 function makeTripMap(element, opts) {
   'use strict';
   var FOLLOW_MAX_NM = 40;       // recenter zooms in to about 40 nm across
@@ -137,7 +189,13 @@ function makeTripMap(element, opts) {
   if (!opts.pick) {
     btn = chart.addButton('Find boat', function () { recenter(); });
     chart.addButton('Whole route', function () { wholeRoute(); showFollow(); });
+    // Radar with its time slider (Batch 10): Live and the tracking page too (followers can check
+    // the weather ahead of the boat; nothing is saved on their phone).
+    // Times are the phone's own, with the zone name, as on the rest of Live and the tracking page.
+    // A radar fault never stops the map (or Live's start) from working.
+    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local', compact: true }); } catch (e) { if (window.console) console.warn('radar', e); } }
   }
+  foldCredits(map);
   function showFollow() {
     if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept
   }

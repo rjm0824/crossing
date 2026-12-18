@@ -166,3 +166,10 @@ if (typeof module !== 'undefined') module.exports = CXLookRules;
     }
   };
 })();
+// Notes meant only for RJ (e.g. Setup's "Placeholder wording" line) show with
+// ?debug=1 on the address, or cx:beta:debug = 1 saved on this phone (Batch 13).
+if (typeof document !== 'undefined') (function () {
+  try {
+    if (/[?&]debug=1(&|$)/.test(location.search) || localStorage.getItem('cx:beta:debug') === '1') document.documentElement.classList.add('cxdebug');
+  } catch (e) {}
+})();

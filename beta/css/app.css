@@ -141,6 +141,9 @@ body.tp{
 .tp .note.quiet{color:var(--soft);background:none;padding:2px 0}
 .tp .alert{border-radius:16px;padding:14px 16px;background:var(--badbg);border:1px solid var(--badline);color:var(--badink);display:flex;flex-direction:column;gap:8px;font-size:15px}
 .tp .alert b{font-size:17px}
+.tp .alert .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+.tp .alert .odSteps a{color:inherit;text-decoration:underline;font-weight:700;white-space:nowrap}
+#radioCard a{color:var(--accent);font-weight:700;text-decoration:underline}
 .tp .bigbtn{min-height:52px;border:none;border-radius:14px;background:var(--accent);color:var(--onaccent);font-size:17px;font-weight:700;cursor:pointer;padding:10px 14px;width:100%}
 .tp .bigbtn.go{background:var(--gofill);color:var(--ongo)}
 .tp .bigbtn.plain{background:var(--panel);color:var(--ink);border:1px solid var(--edge)}
@@ -260,6 +263,11 @@ header{flex-wrap:wrap}
 .tp #ready .firstSlot:empty,.tp #ready #nameSlot:empty,.tp #ready #inviteSlot:empty,.tp #ready #hpSlot:empty{display:none}
 .tp #ready .startBtn,.tp #ended .startBtn{min-height:58px;font-size:19px}
 .tp #ready .startSays{margin-top:-4px;text-align:center;font-size:14px}
+/* Batch 13: "This starts the trip now" above Start; the practice link under it */
+.tp #ready .startNow{margin:4px 0 0;font-size:15px;font-weight:600;text-align:center}
+.tp #ready .practiceRow{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:6px}
+.tp #ready .practiceRow .linkrow{min-height:44px;display:flex;align-items:center;font-weight:600;font-size:16px}
+.tp #live .linkLine{font-weight:700}
 .tp #ready .adj{border:1px solid var(--line);border-radius:14px}
 .tp #ready .adjBtn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 16px 2px 14px;background:none;border:0;font:inherit;font-size:17px;font-weight:700;color:var(--ink);text-align:left;cursor:pointer}
 .tp #ready .chev{flex:none;width:10px;height:10px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);margin-top:-5px;transition:transform .15s}
@@ -378,7 +386,8 @@ body.mapfull #scroller{overflow:hidden}
 @media print{html.inscroll,html.inscroll body,#scroller{height:auto!important;overflow:visible!important;display:block}#scroller::after,.pulltip{display:none!important}}
 .pulltip{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:1600;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 2px 8px var(--shadow);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;pointer-events:none}
 
-/* Map credits and Leaflet's own boxes follow the look; the map tiles do not (Batch 10).
+/* Map credits and Leaflet's own boxes follow the look. The map tiles: the dark chart in Dark and the red
+   chart in Night are in css/look.css (captain maps only).
    The credit line stays 12 px (the one exception to 14 px besides the BETA line): at 14 px it
    takes two lines and covers a fifth of the Live map. It is a licence credit, not something to read. */
 .leaflet-container{font-family:inherit;background:var(--mapbg)}
@@ -389,3 +398,75 @@ body.mapfull #scroller{overflow:hidden}
 .leaflet-tooltip{border-color:var(--line);font-size:14px}
 /* Small drawn icons (the anchor, the warning sign) sit on the text line in the text colour (Night fix round, Dec 18). */
 .ico{display:inline-block;vertical-align:-.125em;flex:none}
+/* ---------- Radar with a time slider (Batch 10, js/radar.js) ----------
+   The Radar button sits in the map's bottom-left corner (the top row keeps one line on a phone);
+   on, it is filled and carries a tick, so "on" is never shown by colour alone. The slim bar under
+   the map: the picture's time, then a slider with a 44 px thumb, a "Now" tick and, past it, the
+   forecast part of the track drawn dashed. */
+.tm-rbtn.leaflet-control{margin:0 0 6px 6px}
+.tm-radar[aria-pressed="true"]{background:var(--sel);color:var(--onsel);border-color:var(--sel)}
+.tm-radar[aria-pressed="true"]::before{content:"";display:inline-block;width:5px;height:10px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin:0 8px 3px 2px}
+.has-radar .leaflet-bottom.leaflet-right{left:calc(var(--rbtn-w,86px) + 6px)}
+/* The credit line never runs under the Radar button; on a narrow map with large text it stops at 3 lines (ending "..."). */
+.has-radar .leaflet-bottom.leaflet-right .leaflet-control-attribution{max-width:100%;box-sizing:border-box;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+/* The folded map credit (js/tripmap.js foldCredits): a "©" button, 44 px to tap, drawn as a 30 px
+   circle; open, the credit line sits to its left in the same corner. */
+.tm-credit{display:none}
+.credit-fold .tm-credit{display:block;margin:0!important}
+.credit-fold .leaflet-bottom.leaflet-right{display:flex;align-items:flex-end;justify-content:flex-end}
+.credit-fold .leaflet-bottom.leaflet-right .leaflet-control{float:none;clear:none}
+.credit-fold:not(.credit-open) .leaflet-bottom.leaflet-right .leaflet-control-attribution{display:none}
+.credit-fold.credit-open .leaflet-bottom.leaflet-right .leaflet-control-attribution{display:block;-webkit-line-clamp:none;line-clamp:none;overflow:visible;border-radius:8px;margin:0 0 6px 0;flex:0 1 auto;min-width:0}
+.tm-credit-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;margin:0;border:0;background:transparent;cursor:pointer;color:var(--onmapbtn)}
+.tm-credit-btn span{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--mapbtn);border:1px solid var(--edge);box-shadow:0 1px 4px rgba(0,0,0,.25);font:700 17px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.tm-credit-btn[aria-expanded="true"] span{background:var(--sel);color:var(--onsel);border-color:var(--sel)}
+.tm-credit-btn:focus-visible{outline:none}
+.tm-credit-btn:focus-visible span{outline:3px solid var(--accent);outline-offset:2px}
+.rbar{margin-top:8px;padding:8px 12px 6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+.rbar[hidden],#map[hidden]+.rbar{display:none}
+.rbar-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;column-gap:10px}
+.rbar-head[hidden],.rbar-track[hidden],.rbar-scale[hidden],.rbar-msg[hidden],.rbar-fc[hidden]{display:none}
+.rbar-time{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.1px;color:var(--ink)}
+.rbar.is-fc .rbar-time{color:var(--accent)}
+.rbar-src{font-size:14px;color:var(--soft);white-space:nowrap}
+.rbar.is-wait .rbar-src::after{content:" \00b7  loading"}
+.rbar.is-bad .rbar-src::after{content:" \00b7  picture didn\2019t load"}
+.rbar.is-off .rbar-src::after{content:" \00b7  not loaded"}
+.rbar-msg{margin:2px 0;font-size:15px;line-height:1.35;color:var(--soft)}
+.rbar-track{position:relative;height:44px;margin-top:2px;--now:100%}
+.rbar-range{color:var(--soft);-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;padding:0;background:transparent;cursor:pointer;touch-action:pan-y}
+.rbar-range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,currentColor var(--now),transparent var(--now)),repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px)}
+.rbar-range::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,currentColor var(--now),transparent var(--now)),repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px)}
+.rbar-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:44px;margin-top:-19px;border-radius:50%;border:9px solid transparent;background:var(--accent);background-clip:padding-box;box-shadow:inset 0 0 0 3px var(--panel)}
+.rbar-range::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:9px solid transparent;background:var(--accent);background-clip:padding-box;box-shadow:inset 0 0 0 3px var(--panel)}
+.rbar-range:focus{outline:none}
+.rbar-range:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:10px}
+.rbar-now{position:absolute;top:35px;width:2px;height:9px;margin-left:-1px;background:var(--ink);border-radius:1px;pointer-events:none}
+.rbar-scale{position:relative;height:20px;font-size:14px;line-height:20px;color:var(--soft)}
+.rbar-scale span{position:absolute;top:0;white-space:nowrap}
+.rbar-old{left:0}
+.rbar-nowlbl{transform:translateX(-50%);color:var(--ink);font-weight:600}
+.rbar-fc{right:0}
+/* With forecast pictures: "Now" ends at the tick and "Forecast" starts just after it, so they never touch. */
+.rbar.has-fc .rbar-nowlbl{transform:translateX(calc(-100% - 5px))}
+.rbar.has-fc .rbar-fc{right:auto;margin-left:5px}
+.rbar-scale.is-tight .rbar-old,.rbar-scale.is-tight .rbar-fc{display:none}
+body.mapfull .rbar{margin:0 12px 8px}
+/* The compact bar (Live and the tracking page; RJ, Dec 18): one row about 58 px tall, the time on the
+   left in two short lines ("4:10 PM EST" over "Radar · 18 min ago" or "forecast"), the slider filling
+   the rest. No scale row; the "Now" tick and the dashed forecast track stay. Large text: two rows. */
+.rbar-compact{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;margin-top:6px;padding:5px 10px}
+.rbar-compact .rbar-msg{flex:1 0 100%}
+.rbar-compact .rbar-head:not([hidden]){display:block;flex:0 1 auto;min-width:0;line-height:1.2}
+.rbar-compact .rbar-time{display:block;font-size:16px}
+.rbar-compact .rt-clock{display:block;white-space:nowrap}
+.rbar-compact .rt-sep,.rbar-compact .rt-latest{display:none}
+.rbar-compact .rt-rest{display:block;font-size:14px;font-weight:600;color:var(--soft);white-space:nowrap}
+.rbar-compact:not(.is-fc) .rt-rest::before{content:"Radar \00b7  "}
+.rbar-compact.is-fc .rt-rest{color:var(--accent)}
+.rbar-compact .rbar-src{display:none;font-size:14px}
+.rbar-compact.is-wait .rt-rest,.rbar-compact.is-bad .rt-rest,.rbar-compact.is-off .rt-rest{display:none}
+.rbar-compact.is-wait .rbar-src,.rbar-compact.is-bad .rbar-src,.rbar-compact.is-off .rbar-src{display:block}
+.rbar-compact .rbar-track{flex:1 1 150px;margin-top:0;min-width:150px}
+.rbar-compact .rbar-scale{display:none}
+body.mapfull .rbar-compact{margin:0 12px 8px}

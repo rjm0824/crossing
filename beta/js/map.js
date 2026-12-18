@@ -1,5 +1,5 @@
 // ---------- Map ----------
-let map,routeLine,radarLayer=null,radarOn=true;
+let map,routeLine;
 function initMap(){
   // Touch screens: one finger scrolls the page past the map, two fingers move
   // and pinch it (F13). Full screen gives one-finger moving back. No + and −.
@@ -17,8 +17,9 @@ function initMap(){
   // Gulf Stream (ocean) points dark with a white edge; the others white with a dark edge.
   RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:p.ocean?'#fff':'#0B1D2C',weight:2,fillColor:p.ocean?'#0B1D2C':'#fff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
-  $('radarBtn').onclick=()=>{radarOn=!radarOn;$('radarBtn').textContent=radarOn?'Radar on':'Radar off';if(radarLayer){radarOn?radarLayer.addTo(map):map.removeLayer(radarLayer);}};
-  loadRadar();setInterval(loadRadar,10*60e3);
+  // Radar (Batch 10): off until its button is tapped; a time slider under the map (js/radar.js).
+  // A radar fault never stops the Plan page from starting.
+  if(window.CXRadar){try{CXRadar.attach(map);}catch(e){if(window.console)console.warn('radar',e);}}
 }
 // ---------- Map gestures like Google Maps (RJ, Dec 18) ----------
 // As Google's "cooperative" maps: one finger on the map scrolls the page; while it drags, a dim
@@ -141,19 +142,6 @@ function drawLegs(o){
   lines.forEach((pts,i)=>L.polyline(pts,{className:'leg leg-'+lv[i],interactive:false,weight:5,lineCap:'round'}).addTo(legGroup));
   $('mapCard').classList.add('legs');
 }
-let radarFrames=[],radarIdx=0,radarTimer=null,radarLayers=[];
-async function loadRadar(){
-  try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');
-    const frames=(j.radar&&j.radar.past||[]).slice(-6);if(!frames.length)throw 0;
-    radarLayers.forEach(l=>map.removeLayer(l));
-    radarLayers=frames.map(f=>L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:0,maxNativeZoom:7,maxZoom:15,attribution:'Radar ©\uFE0E RainViewer'}));
-    radarLayers.forEach(l=>l.addTo(map));radarFrames=frames;radarIdx=frames.length-1;
-    clearInterval(radarTimer);
-    const show=()=>{radarLayers.forEach((l,i)=>l.setOpacity(radarOn&&i===radarIdx?0.6:0));radarLayer=radarLayers[radarIdx];$('radarTime').textContent='Radar '+fmtT(new Date(radarFrames[radarIdx].time*1000))+(radarIdx===radarFrames.length-1?' (latest)':'');};
-    show();radarTimer=setInterval(()=>{radarIdx=(radarIdx+1)%radarFrames.length;show();},900);
-  }catch(e){$('radarTime').textContent='Radar unavailable right now';}
-}
-
 // ---------- GPX ----------
 function gpx(){
   const pts=RT.track.map((p,i)=>`  <rtept lat="${p.lat}" lon="${p.lon}"><name>GNO${String(i+1).padStart(3,'0')}</name></rtept>`).join('\n');
