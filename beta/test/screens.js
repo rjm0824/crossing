@@ -2827,7 +2827,7 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures (' + lk + '): one finger scrolls 
   ok(!s2.show && s2.op === 0, 'the cover still shows 1.7 s after lifting: ' + JSON.stringify(s2));
 } });
 });
-PLAN_SCENARIOS.push({ name: 'Plan map gestures: quiet period: two quick flicks on the map within 3 s show the cover once; a held drag over 300 ms brings it back; the cover is hidden from screen readers', size: 'phone', run: async function (h) {
+PLAN_SCENARIOS.push({ name: 'Plan map gestures: quiet period: two quick flicks on the map within 3 s show the cover once; an up/down scroll stays quiet, a sideways drag brings it back; the cover is hidden from screen readers', size: 'phone', run: async function (h) {
   var page = h.page;
   if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
   await mapNearTop(page); await gestWatch(page);
@@ -2842,15 +2842,23 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures: quiet period: two quick flicks o
   var s1 = await gestState(page);
   ok(s1.shown === 1, 'two quick flicks showed the cover ' + s1.shown + ' times (want 1)');
   ok(!s1.show, 'the cover showed again inside the quiet period');
-  // A finger that stays down and keeps moving for over 300 ms still brings it back.
+  // An ordinary up/down page scroll (about 0.7 s) inside the quiet period still shows nothing.
   await mapNearTop(page); mid = await mapMid(page);
   var cdp = await page.context().newCDPSession(page);
-  var pt = function (k) { return [{ x: mid[0], y: mid[1] + 120 - k * 6, id: 0 }]; };
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(0) });
-  for (var k = 1; k <= 14; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(k) }); await page.waitForTimeout(50); }
-  var s2 = await gestState(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
-  ok(s2.show && s2.shown === 2, 'a held drag did not bring the cover back inside the quiet period: ' + JSON.stringify({ show: s2.show, shown: s2.shown }));
+  var drag = async function (dx, dy, steps) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: mid[0], y: mid[1] + 60, id: 0 }] });
+    for (var k = 1; k <= steps; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: mid[0] + k * dx, y: mid[1] + 60 + k * dy, id: 0 }] }); await page.waitForTimeout(50); }
+    var st = await gestState(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    return st;
+  };
+  var s2 = await drag(0, -6, 14);
+  ok(!s2.show && s2.shown === 1, 'a normal up/down scroll brought the cover back inside the quiet period: ' + JSON.stringify({ show: s2.show, shown: s2.shown }));
+  // A mostly sideways drag (trying to move the map) brings it back at once.
+  await page.waitForTimeout(200);
+  var s3 = await drag(8, 2, 6);
+  await cdp.detach();
+  ok(s3.show && s3.shown === 2, 'a sideways drag did not bring the cover back inside the quiet period: ' + JSON.stringify({ show: s3.show, shown: s3.shown }));
 } });
 PLAN_SCENARIOS.push({ name: 'Plan map gestures: two fingers move and zoom the map, with no cover', size: 'phone', run: async function (h) {
   var page = h.page;

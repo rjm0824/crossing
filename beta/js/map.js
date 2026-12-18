@@ -35,12 +35,14 @@ function mapGestures(touch){
   const WHEEL='Use '+(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'\u2318':'ctrl')+' + scroll to zoom the map';
   cover.textContent=TWO;
   cover.setAttribute('aria-hidden','true');   // purely visual: a screen reader has nothing to say here
-  // Quiet period (RJ, Dec 18): after the cover hides it stays away for 3 s, unless the one finger
-  // has stayed down and moved for over 300 ms (a real drag, not another flick of page scrolling).
-  const QUIET=3000,HOLD=300;
+  // Quiet period (RJ, Dec 18): after the cover hides it stays away for 3 s while the page is being
+  // scrolled. It comes back sooner only for what looks like trying to move the map: a mostly sideways
+  // drag, or one finger kept down and moving for over a second. (An ordinary up/down page scroll lasts
+  // 200-600 ms, so a short hold time would let every scroll through.)
+  const QUIET=3000,HOLD=1000;
   let hideT=null,start=null,lastHid=-1e9;
   const show=words=>{clearTimeout(hideT);if(cover.textContent!==words)cover.textContent=words;if(!cover.classList.contains('show'))cover.classList.add('show');};
-  const hideNow=()=>{clearTimeout(hideT);if(cover.classList.contains('show')){cover.classList.remove('show');lastHid=Date.now();}};
+  const hideNow=()=>{clearTimeout(hideT);if(cover.classList.contains('show')){cover.classList.remove('show');if(cover.textContent===TWO)lastHid=Date.now();}};
   const hideSoon=()=>{clearTimeout(hideT);hideT=setTimeout(hideNow,1000);};
   box.addEventListener('touchstart',e=>{
     if(e.touches.length===1){const t=e.touches[0];start={x:t.clientX,y:t.clientY,t0:0};}
@@ -52,7 +54,8 @@ function mapGestures(touch){
     if(Math.hypot(t.clientX-start.x,t.clientY-start.y)<=8)return;   // a tap, not a drag
     const now=Date.now();
     if(!start.t0)start.t0=now;                                        // the drag began
-    if(now-lastHid>=QUIET||now-start.t0>HOLD)show(TWO);
+    const side=Math.abs(t.clientX-start.x)>Math.abs(t.clientY-start.y);
+    if(now-lastHid>=QUIET||side||now-start.t0>HOLD)show(TWO);
   },{passive:true});
   const lifted=e=>{if(!e.touches.length){start=null;if(cover.classList.contains('show'))hideSoon();}};
   box.addEventListener('touchend',lifted,{passive:true});
