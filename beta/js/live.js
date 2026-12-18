@@ -11,6 +11,8 @@
     return;
   }
   var store = Queue.store;
+  // A drawn warning sign in the text colour (a ⚠ symbol can show as a yellow emoji, even in Night).
+  var WARN_ICON = '<svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 2 20.5h20z"/><path d="M12 9.5v5M12 17.6v.01"/></svg>';
   var params = new URLSearchParams(location.search);
 
   // ---- Rules for each direction (live-family.md, D1 and D11) ----
@@ -1388,7 +1390,7 @@
     el.className = 'note' + (mode === 'line' ? ' quiet' : awake ? ' ok' : '');
     if (mode === 'line') el.innerHTML = line;
     else {
-      el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>⚠ The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
+      el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>' + WARN_ICON + ' The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
         + ' ' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
       if (mode === 'full' && !store.get('lockNoteSeen')) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
     }

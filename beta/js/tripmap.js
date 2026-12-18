@@ -32,14 +32,14 @@ function addChartLayers(map) {
   var SAT_ZOOM = 11;
   var esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var ocean = L.layerGroup([
-    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, attribution: 'Tiles © Esri, GEBCO, NOAA, Garmin' }),
+    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, attribution: 'Tiles ©\uFE0E Esri, GEBCO, NOAA, Garmin' }),
     L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13 })
   ]);
   var sat = L.layerGroup([
-    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, attribution: 'Imagery ©\uFE0E Esri, Maxar, Earthstar Geographics' }),
     L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18 })
   ]);
-  var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '© OpenSeaMap' });
+  var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '©\uFE0E OpenSeaMap' });
   function pick() {
     var close = always || map.getZoom() >= SAT_ZOOM;
     var on = close ? sat : ocean, off = close ? ocean : sat;

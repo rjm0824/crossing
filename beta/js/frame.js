@@ -24,11 +24,14 @@
 
   // Tabs appear here only once their screen exists (no dead buttons).
   // My Trips joined in MVP row 14a (beta, Nov 26), in the mockup's order.
+  // Icons that a phone could draw as a colour emoji (the anchor, the heart) are a drawn
+  // icon in the text colour or carry U+FE0E (draw as text), so Night stays all red (fix round, Dec 18).
+  var ANCHOR = '<svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M7.5 11h9M4 14a8 7 0 0 0 16 0"/></svg>';
   var tabs = [
-    { id: 'plan', label: 'Plan', ic: '⚓', href: 'index.html' + q + '#captain' },
+    { id: 'plan', label: 'Plan', svg: ANCHOR, href: 'index.html' + q + '#captain' },
     { id: 'live', label: 'Live', ic: '◉', href: 'live.html' + q, dot: underway },
     { id: 'mytrips', label: 'My Trips', ic: '▤', href: 'mytrips.html' + q },
-    { id: 'family', label: 'Family', ic: '♥', href: 'family-tab.html' + q },
+    { id: 'family', label: 'Family', ic: '\u2665\uFE0E', href: 'family-tab.html' + q },
     { id: 'menu', label: 'Menu', ic: '☰', href: 'menu.html' + q }
   ];
 
@@ -140,7 +143,7 @@
     var a = document.createElement('a');
     a.href = t.href;
     if (t.id === page) { a.className = 'on'; a.setAttribute('aria-current', 'page'); }
-    var ic = document.createElement('span'); ic.className = 'ic'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = t.ic;
+    var ic = document.createElement('span'); ic.className = 'ic'; ic.setAttribute('aria-hidden', 'true'); if (t.svg) ic.innerHTML = t.svg; else ic.textContent = t.ic;
     var lb = document.createElement('span'); lb.textContent = t.label;
     if (t.dot) { var d = document.createElement('span'); d.className = 'live'; d.title = 'Trip underway'; lb.appendChild(d); }
     a.append(ic, lb);

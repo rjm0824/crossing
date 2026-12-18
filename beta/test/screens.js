@@ -96,6 +96,10 @@ function seedScript(opts) {
   // page as before; the tip checks open a fresh phone with freshTips. The family
   // tracking page gets nothing extra (it must save nothing).
   if (!opts.freshTips && !opts.family && !opts.blank) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
+  // The look (Batch 6b): Auto now goes by the time of day, so each check picks one: opts.look, else
+  // the look that matches the phone setting it opens with (as before Night came). opts.look 'auto': nothing saved.
+  var look = lookFor(opts);
+  if (look && !opts.family) data['cx:beta:look'] = look;
   for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
@@ -104,6 +108,11 @@ function seedScript(opts) {
   return wake + 'try{if(!sessionStorage.getItem("cx:test:seeded")){' +
     'var d=' + JSON.stringify(data) + ';for(var k in d)localStorage.setItem(k,d[k]);' +
     'sessionStorage.setItem("cx:test:seeded","1");}}catch(e){}';
+}
+
+function lookFor(opts) {
+  if (opts.look === 'auto') return null;
+  return opts.look || (opts.scheme === 'dark' ? 'dark' : 'light');
 }
 
 async function openLive(browser, base, sizeName, opts) {
@@ -159,6 +168,8 @@ async function openLive(browser, base, sizeName, opts) {
     return route.abort();      // tiles, radar, address search, anything else
   });
   await ctx.addInitScript(seedScript(opts || {}));
+  // The page's clock (Batch 6b, Auto look): opts.clockAt (ms) installs a clock that starts then and runs on.
+  if (opts && opts.clockAt != null) await ctx.clock.install({ time: opts.clockAt });
   // Self-update checks: short timers through the test hook (the app's own are 5 min and 60 s).
   if (opts && opts.su) await ctx.addInitScript('window.__selfUpdateTest={checkMs:500,idleMs:1500,tickMs:200,saveWaitMs:2000};');
   var page = await ctx.newPage();
@@ -578,34 +589,44 @@ async function barsHidden(page) {
   });
 }
 var SCENARIOS = [
-  { name: 'Menu > Light or dark: one tab stop, arrow keys move and choose (radio pattern), redrawn on pageshow', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg' }, run: async function (page) {
+  { name: 'Menu > Look: Auto, Dark, Night, Light in that order; one tab stop, arrow keys move and choose (radio pattern), redrawn on pageshow', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg', look: 'auto', clockAt: etAt(12) }, run: async function (page) {
     var st = function () { return page.evaluate(function () {
       return Array.prototype.map.call(document.querySelectorAll('#lookSeg button'), function (b) {
-        return { look: b.getAttribute('data-look'), checked: b.getAttribute('aria-checked'), tab: b.getAttribute('tabindex') };
-      }).concat([{ focus: document.activeElement && document.activeElement.getAttribute('data-look'), saved: localStorage.getItem('cx:beta:look'), attr: document.documentElement.getAttribute('data-look') }]);
+        return { look: b.getAttribute('data-look'), text: b.textContent.trim(), checked: b.getAttribute('aria-checked'), tab: b.getAttribute('tabindex') };
+      }).concat([{ focus: document.activeElement && document.activeElement.getAttribute('data-look'), saved: localStorage.getItem('cx:beta:look'), attr: document.documentElement.getAttribute('data-look'),
+        now: (document.getElementById('lookNow') || {}).textContent }]);
     }); };
     var s = await st();
-    ok(s[0].tab === '0' && s[1].tab === '-1' && s[2].tab === '-1', 'tab stops: ' + JSON.stringify(s.slice(0, 3)));
+    ok(s.slice(0, 4).map(function (b) { return b.text; }).join(' ') === 'Auto Dark Night Light', 'order: ' + JSON.stringify(s.slice(0, 4)));
+    ok(s.slice(0, 4).map(function (b) { return b.look; }).join(' ') === 'auto dark night light', 'values: ' + JSON.stringify(s.slice(0, 4)));
+    ok(s[0].checked === 'true' && s[0].tab === '0' && s[1].tab === '-1' && s[2].tab === '-1' && s[3].tab === '-1', 'a new phone starts on Auto, one tab stop: ' + JSON.stringify(s));
+    ok(s[4].attr === 'dark' && s[4].now === 'Now: Dark.', 'Auto at noon is Dark: ' + JSON.stringify(s[4]));
     await page.focus('#lookSeg button[data-look=auto]');
     await page.keyboard.press('ArrowRight');
     s = await st();
-    ok(s[3].focus === 'light' && s[1].checked === 'true' && s[1].tab === '0' && s[0].tab === '-1' && s[3].saved === 'light' && s[3].attr === 'light', 'ArrowRight: ' + JSON.stringify(s));
+    ok(s[4].focus === 'dark' && s[1].checked === 'true' && s[1].tab === '0' && s[0].tab === '-1' && s[4].saved === 'dark' && s[4].attr === 'dark' && s[4].now === '', 'ArrowRight: ' + JSON.stringify(s));
     await page.keyboard.press('ArrowDown');
     s = await st();
-    ok(s[3].focus === 'dark' && s[2].checked === 'true' && s[3].attr === 'dark', 'ArrowDown: ' + JSON.stringify(s));
+    ok(s[4].focus === 'night' && s[2].checked === 'true' && s[4].saved === 'night' && s[4].attr === 'night', 'ArrowDown: ' + JSON.stringify(s));
     await page.keyboard.press('ArrowRight');
     s = await st();
-    ok(s[3].focus === 'auto' && s[0].checked === 'true' && s[3].attr === null, 'ArrowRight wraps to Auto: ' + JSON.stringify(s));
+    ok(s[4].focus === 'light' && s[3].checked === 'true' && s[4].attr === 'light', 'ArrowRight to Light: ' + JSON.stringify(s));
+    await page.keyboard.press('ArrowRight');
+    s = await st();
+    ok(s[4].focus === 'auto' && s[0].checked === 'true' && s[4].saved === 'auto' && s[4].attr === 'dark', 'ArrowRight wraps to Auto: ' + JSON.stringify(s));
     await page.keyboard.press('ArrowLeft');
     s = await st();
-    ok(s[3].focus === 'dark' && s[2].checked === 'true', 'ArrowLeft wraps to Dark: ' + JSON.stringify(s));
+    ok(s[4].focus === 'light' && s[3].checked === 'true', 'ArrowLeft wraps to Light: ' + JSON.stringify(s));
     await page.keyboard.press('Home');
     s = await st();
-    ok(s[3].focus === 'auto' && s[0].checked === 'true', 'Home: ' + JSON.stringify(s));
-    // Back from another page (iPhone keeps the page in memory): the switch shows what was saved there.
-    await page.evaluate(function () { localStorage.setItem('cx:beta:look', 'light'); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+    ok(s[4].focus === 'auto' && s[0].checked === 'true', 'Home: ' + JSON.stringify(s));
+    await page.keyboard.press('End');
     s = await st();
-    ok(s[1].checked === 'true' && s[1].tab === '0' && s[0].checked === 'false', 'after pageshow: ' + JSON.stringify(s));
+    ok(s[4].focus === 'light' && s[3].checked === 'true', 'End: ' + JSON.stringify(s));
+    // Back from another page (iPhone keeps the page in memory): the switch shows what was saved there.
+    await page.evaluate(function () { localStorage.setItem('cx:beta:look', 'night'); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+    s = await st();
+    ok(s[2].checked === 'true' && s[2].tab === '0' && s[3].checked === 'false' && s[4].attr === 'night', 'after pageshow: ' + JSON.stringify(s));
   } },
   { name: 'typing on the Start screen hides the tab bar; leaving the field brings it back', size: 'phone', opts: { noTrip: true }, run: async function (page) {
     await page.waitForSelector('#capName', { state: 'visible' });
@@ -1708,6 +1729,8 @@ function planSeed(opts) {
     'cx:beta:setupOffered': String(now)
   };
   if (!opts.freshTips) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
+  var look = lookFor(opts);
+  if (look) data['cx:beta:look'] = look;
   if (opts.trip === 'ended') data['cx:beta:trip'] = JSON.stringify({ tripKey: 'old-trip', familyKey: 'old-family', dir: 'over',
     startedAt: now - 8 * 3600e3, status: 'ended', endedAt: now - 2 * 3600e3, endedHow: 'arrived', boat: 'My boat' });
   return 'try{if(!sessionStorage.getItem("cx:test:seeded")){var d=' + JSON.stringify(data) +
@@ -2130,6 +2153,357 @@ PLAN_SCENARIOS.push({ name: 'Tips: Plan on the plain link (not captain mode): no
   await h.page.waitForTimeout(1500);
   var t = await tipInfo(h.page);
   ok(t.n === 0 && t.saved === null, 'tip on the plain link: ' + JSON.stringify(t));
+} });
+
+// ---- Night look and Auto (Batch 6b) ----
+// Night: every colour that shows (text, borders, backgrounds, drawings, the bits drawn with
+// ::before and ::after) is near-black or a red (hue 335-25 degrees, not washed out to pink or white).
+// The QR square in the hand-over box is the one exception: a pale red panel, only while the box is open.
+function nightScan(page, only) {
+  return page.evaluate(function (only) {
+    function parse(c) {
+      var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null;
+      var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat);
+      return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1];
+    }
+    function red(c) {
+      if (!c || c[3] < 0.05) return true;
+      var r = c[0], g = c[1], b = c[2], M = Math.max(r, g, b), m = Math.min(r, g, b);
+      if (M <= 48) return true;                                   // near-black
+      if (r < M) return false;
+      var h = 60 * ((g - b) / ((M - m) || 1)); if (h < 0) h += 360;
+      return (h <= 25 || h >= 335) && (M - m) / M >= 0.45;
+    }
+    var root = only ? document.querySelector(only) : document.body, out = [], seen = {};
+    if (!root) return [{ what: 'missing ' + only }];
+    var els = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*')));
+    if (!only) els.unshift(document.documentElement);
+    function note(el, prop, val, pseudo) {
+      var key = (el.id || el.tagName) + prop + val;
+      if (seen[key]) return; seen[key] = 1;
+      var cls = typeof el.className === 'string' ? el.className : (el.className && el.className.baseVal) || '';
+      out.push({ what: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (cls ? '.' + cls.trim().split(/\s+/).join('.') : '') + (pseudo || ''), prop: prop, value: val,
+        text: (el.textContent || '').trim().slice(0, 30) });
+    }
+    function look(el, cs, pseudo) {
+      var hasText = !pseudo && Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+      if (pseudo && cs.content && cs.content !== 'none' && cs.content !== '""' && cs.content !== 'normal') hasText = true;
+      if (hasText && !red(parse(cs.color))) note(el, 'color', cs.color, pseudo);
+      if (!red(parse(cs.backgroundColor))) note(el, 'background', cs.backgroundColor, pseudo);
+      ['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
+        if (parseFloat(cs['border' + side + 'Width']) > 0 && cs['border' + side + 'Style'] !== 'none' && !red(parse(cs['border' + side + 'Color']))) note(el, 'border', cs['border' + side + 'Color'], pseudo);
+      });
+      // Typing fields (fix round): the words typed, the caret (iOS draws it blue unless told) and the
+      // grey hint text all count, though a field has no text of its own in the page.
+      if (!pseudo && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(checkbox|radio|range|hidden|button|submit|color)$/.test(el.type)) {
+        if (!red(parse(cs.color))) note(el, 'color', cs.color);
+        if (!/^rgb/.test(cs.caretColor) || !red(parse(cs.caretColor))) note(el, 'caret', cs.caretColor);
+        if (el.placeholder) { var ph = getComputedStyle(el, '::placeholder').color; if (!red(parse(ph))) note(el, 'placeholder', ph); }
+      }
+      if (el instanceof SVGElement && !pseudo) {
+        if (cs.fill && cs.fill !== 'none' && !/url\(/.test(cs.fill) && !red(parse(cs.fill))) note(el, 'fill', cs.fill);
+        if (cs.stroke && cs.stroke !== 'none' && !red(parse(cs.stroke))) note(el, 'stroke', cs.stroke);
+      }
+    }
+    els.forEach(function (el) {
+      if (el.closest('#contQr,script,style,head') || (el.closest('.leaflet-tile-pane'))) return;
+      if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !(el instanceof SVGElement && el.closest('svg') && el.closest('svg').checkVisibility())) return;
+      look(el, getComputedStyle(el));
+      ['::before', '::after'].forEach(function (p) {
+        var ps = getComputedStyle(el, p);
+        if (ps.content && ps.content !== 'none' && ps.display !== 'none') look(el, ps, p);
+      });
+    });
+    return out;
+  }, only || null);
+}
+// Symbols a phone may draw as a colour emoji (an anchor, a warning sign, a heart, an arrow, ©):
+// each must be a drawn icon (SVG in the text colour) or carry U+FE0E (draw as text).
+function emojiScan(page, only) {
+  return page.evaluate(function (only) {
+    var root = only ? document.querySelector(only) : document.body, out = [];
+    if (!root) return out;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+      if (n.parentElement && n.parentElement.closest('script,style,noscript,template')) continue;
+      var t = n.textContent, chars = Array.from(t), i = 0;
+      chars.forEach(function (c, k) {
+        if (/\p{Emoji}/u.test(c) && !/[0-9#*\uFE0E\uFE0F\u200D]/.test(c) && chars[k + 1] !== '\uFE0E') out.push(c + ' U+' + c.codePointAt(0).toString(16).toUpperCase() + ' in "' + t.trim().slice(0, 30) + '"');
+      });
+    }
+    return out;
+  }, only || null);
+}
+async function nightOk(page, where, only) {
+  var bad = await nightScan(page, only);
+  ok(!bad.length, where + ': ' + bad.length + ' colours out of Night: ' + bad.slice(0, 6).map(function (b) { return b.what + ' ' + b.prop + ' ' + b.value + (b.text ? ' "' + b.text + '"' : ''); }).join(' | '));
+  var em = await emojiScan(page, only);
+  ok(!em.length, where + ': ' + em.length + ' symbols that may draw as colour emoji: ' + em.slice(0, 6).join(' | '));
+}
+async function lookNow(page) {
+  return page.evaluate(function () {
+    return { attr: document.documentElement.getAttribute('data-look'), bg: getComputedStyle(document.body).backgroundColor,
+      theme: document.querySelector('meta[name=theme-color]').content, scheme: getComputedStyle(document.documentElement).colorScheme };
+  });
+}
+async function nshot(page, name) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); }
+
+SCENARIOS.push({ name: 'Auto look: Dark at 12:00 and Night at 22:00 (Eastern, West Palm); switches by itself while the page is open', size: 'phone',
+  opts: { noTrip: true, look: 'auto', clockAt: etAt(12) }, run: async function (page) {
+  var l = await lookNow(page);
+  ok(l.attr === 'dark' && l.theme === '#0B1A26' && l.scheme === 'dark', 'at noon: ' + JSON.stringify(l));
+  await page.clock.setSystemTime(etAt(22));
+  await page.clock.runFor(5 * 60e3 + 1000);        // the 5-minute check
+  l = await lookNow(page);
+  ok(l.attr === 'night' && l.theme === '#000000' && l.bg === 'rgb(0, 0, 0)' && l.scheme === 'dark', 'at 22:00, without a reload: ' + JSON.stringify(l));
+  // Back to the front in the morning: it checks at once.
+  await page.clock.setSystemTime(etAt(12) + 86400e3);
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  l = await lookNow(page);
+  ok(l.attr === 'dark', 'next noon, page back at the front: ' + JSON.stringify(l));
+} });
+SCENARIOS.push({ name: 'Auto look: a page opened at 22:00 is Night from the start; Menu says "Now: Night."', size: 'phone',
+  opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg', look: 'auto', clockAt: etAt(22) }, run: async function (page) {
+  var l = await lookNow(page);
+  ok(l.attr === 'night' && l.theme === '#000000', 'Menu at 22:00: ' + JSON.stringify(l));
+  var now = await page.$eval('#lookNow', function (e) { return e.textContent; });
+  ok(now === 'Now: Night.', 'note: ' + now);
+} });
+SCENARIOS.push({ name: 'Auto look: an old saved "auto" means the new Auto (Night at 22:00, not the phone\'s light setting)', size: 'phone',
+  opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg', look: 'auto', seed: { 'cx:beta:look': 'auto' }, clockAt: etAt(22), scheme: 'light' }, run: async function (page) {
+  var l = await lookNow(page);
+  ok(l.attr === 'night', JSON.stringify(l));
+} });
+SCENARIOS.push({ name: 'Night: Menu (the switch) shows only reds on black', size: 'phone',
+  opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg', look: 'night' }, run: async function (page) {
+  var l = await lookNow(page);
+  ok(l.attr === 'night' && l.bg === 'rgb(0, 0, 0)' && l.theme === '#000000', JSON.stringify(l));
+  await nightOk(page, 'Menu');
+  await page.$eval('#lookBox', function (e) { e.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(200);
+  await nshot(page, 'night-menu');
+} });
+['dark', 'light'].forEach(function (lk) {
+  SCENARIOS.push({ name: 'Menu in ' + lk + ' (screenshot of the switch)', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg', look: lk, scheme: lk }, run: async function (page) {
+    var l = await lookNow(page);
+    ok(l.attr === lk, JSON.stringify(l));
+    await page.$eval('#lookBox', function (e) { e.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(200);
+    await nshot(page, lk + '-menu');
+  } });
+});
+SCENARIOS.push({ name: 'Night: Live Start shows only reds on black (Adjust this trip open)', size: 'phone',
+  opts: { noTrip: true, look: 'night' }, run: async function (page) {
+  await nshot(page, 'night-live-start');
+  await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
+  await nightOk(page, 'Live Start');
+} });
+SCENARIOS.push({ name: 'Night: Live trip, Trip tools sheet, stop dialog and hand-over box show only reds (QR on its pale panel only while open)', size: 'phone',
+  opts: { look: 'night' }, run: async function (page) {
+  await page.waitForTimeout(400);
+  await nshot(page, 'night-live-trip');
+  await nightOk(page, 'Live trip');
+  await page.click('#toolsBtn'); await page.waitForTimeout(300);
+  await nshot(page, 'night-trip-tools');
+  await nightOk(page, 'Trip tools sheet', '#toolsSheet');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await page.click('#stopBtn'); await page.waitForTimeout(250);
+  await nshot(page, 'night-stop-dialog');
+  await nightOk(page, 'stop dialog', '#stopDialog');
+  await page.evaluate(function () { document.getElementById('stopDialog').hidden = true; });
+  await page.click('#toolsBtn'); await page.waitForTimeout(200);
+  await page.click('#contBtn');
+  await page.waitForFunction(function () { return /\d{3} \d{3}/.test(document.getElementById('contCode').textContent); }, null, { timeout: 5000 });
+  await page.waitForTimeout(500);
+  var q = await page.evaluate(function () {
+    var box = document.getElementById('contQr'), br = document.getElementById('contQrBright');
+    return { bg: getComputedStyle(box).backgroundColor, shown: !box.hidden, bright: br && br.checkVisibility() ? br.textContent.trim() : null };
+  });
+  ok(q.shown && q.bg !== 'rgb(255, 255, 255)', 'QR panel: ' + JSON.stringify(q));
+  ok(q.bright === 'Raise your screen brightness if the other camera can\'t read it.', 'brightness line: ' + q.bright);
+  await page.$eval('#contBox', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(300);
+  await nshot(page, 'night-handover-qr');
+  await nightOk(page, 'hand-over box', '#contBox');
+} });
+SCENARIOS.push({ name: 'Night: the overdue notice is still plainly an alert (bold, edged, in words) in reds', size: 'phone',
+  opts: { look: 'night', overdueInMs: -60e3 }, run: async function (page) {
+  await page.waitForFunction(function () { return !document.getElementById('odAlert').hidden; }, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+  var a = await page.evaluate(function () {
+    var e = document.getElementById('odAlert'), cs = getComputedStyle(e), b = e.querySelector('#odAlertText');
+    return { border: parseFloat(cs.borderTopWidth), bold: b ? +getComputedStyle(b).fontWeight : 0, text: e.textContent.replace(/\s+/g, ' ').trim().slice(0, 80) };
+  });
+  ok(a.border >= 2 && a.bold >= 700 && /overdue|not in|hasn't/i.test(a.text), 'overdue notice: ' + JSON.stringify(a));
+  await nshot(page, 'night-overdue');
+  await nightOk(page, 'overdue');
+} });
+SCENARIOS.push({ name: 'Night: a tip shows only reds', size: 'phone',
+  opts: { look: 'night', freshTips: true }, run: async function (page) {
+  await waitTip(page, 6000); await page.waitForTimeout(300);
+  await nshot(page, 'night-tip');
+  await nightOk(page, 'tip', '.cxtip');
+  await nightOk(page, 'Live trip with a tip');
+} });
+SCENARIOS.push({ name: 'Night: the tour shows only reds on every card', size: 'phone',
+  opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1', look: 'night' }, run: async function (page) {
+  for (var i = 0; i < 5; i++) {
+    if (i === 1) await nshot(page, 'night-tour');
+    await nightOk(page, 'tour card ' + (i + 1));
+    if (i < 4) { await page.click('#tourNext'); await page.waitForTimeout(350); }
+  }
+} });
+SCENARIOS.push({ name: 'Night: Setup welcome shows only reds', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '.ob', look: 'night', seed: { 'cx:beta:setup': { done: false } } }, run: async function (page) {
+  await nshot(page, 'night-setup');
+  await nightOk(page, 'Setup welcome');
+} });
+SCENARIOS.push({ name: 'Night: My Trips, Family tab, Boat, Log and Share show only reds', size: 'phone',
+  opts: { noTrip: true, file: 'mytrips.html', look: 'night' }, run: async function (page) {
+  for (var f of ['mytrips.html', 'family-tab.html', 'boat.html', 'log.html', 'share.html', 'safety.html', 'customs.html', 'float-plan.html#captain']) {
+    await page.goto(page.url().replace(/[^\/]*$/, f), { waitUntil: 'load' }); await page.waitForTimeout(500);
+    await nightOk(page, f);
+  }
+} });
+SCENARIOS.push({ name: 'Night: the tracking page (family) is not changed: it follows the follower\'s phone', size: 'phone',
+  opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, scheme: 'dark', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  var l = await page.evaluate(function () { return { attr: document.documentElement.getAttribute('data-look'), bg: getComputedStyle(document.body).backgroundColor, looksJs: !!window.CXLook }; });
+  ok(l.attr === null && l.bg === 'rgb(11, 26, 38)' && !l.looksJs, JSON.stringify(l));
+} });
+PLAN_SCENARIOS.push({ name: 'Night: Plan shows only reds on black (map included)', size: 'phone', opts: { look: 'night' }, run: async function (h) {
+  await nshot(h.page, 'night-plan');
+  await nightOk(h.page, 'Plan');
+} });
+
+// ---- Night fix round (Batch 6b review) ----
+// The anchor in the page heading and on the Plan tab: a drawn icon (SVG) or a text-style symbol (U+FE0E).
+function anchorOk(page, sel) {
+  return page.evaluate(function (sel) {
+    var e = document.querySelector(sel); if (!e) return 'missing ' + sel;
+    var svg = e.querySelector('svg');
+    if (svg) { var st = getComputedStyle(svg).stroke, f = getComputedStyle(svg).fill; return /currentcolor/i.test(svg.getAttribute('stroke') || svg.getAttribute('fill') || '') ? '' : 'svg not in the text colour: ' + st + ' ' + f; }
+    var t = e.textContent;
+    return t.indexOf('\u2693') < 0 ? 'no anchor in ' + JSON.stringify(t) : t.indexOf('\u2693\uFE0E') >= 0 ? '' : 'anchor without U+FE0E: ' + JSON.stringify(t);
+  }, sel);
+}
+SCENARIOS.push({ name: 'Night fixes: the anchor in the Live heading and on the Plan tab is a drawn icon or text-style, never a colour emoji', size: 'phone',
+  opts: { noTrip: true, look: 'night' }, run: async function (page) {
+  var a = await anchorOk(page, 'header h1'); ok(!a, 'Live heading: ' + a);
+  a = await anchorOk(page, 'nav.tabbar a[href*="index.html"] .ic'); ok(!a, 'Plan tab: ' + a);
+  var em = await emojiScan(page, 'nav.tabbar'); ok(!em.length, 'tab bar: ' + em.join(' | '));
+} });
+SCENARIOS.push({ name: 'Night fixes: the tracking page heading anchor is a drawn icon or text-style too', size: 'phone',
+  opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
+  await page.waitForTimeout(500);
+  var a = await anchorOk(page, 'h1#title'); ok(!a, 'tracking page heading: ' + a);
+  ok(/Practice run/.test(await page.$eval('h1#title', function (e) { return e.textContent; })), 'the boat name is not in the heading');
+  var em = await emojiScan(page); ok(!em.length, 'tracking page: ' + em.join(' | '));
+} });
+SCENARIOS.push({ name: 'Night fixes: Menu says to turn the screen brightness down, in Night only', size: 'phone',
+  opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg', look: 'night' }, run: async function (page) {
+  var r = await page.evaluate(function () { var e = document.getElementById('lookDim'); return e && e.checkVisibility() ? e.textContent.trim() : null; });
+  ok(r === 'At night, also turn your screen brightness down: the app can\'t do that for you.', 'Night: ' + r);
+  await page.click('#lookSeg button[data-look="dark"]'); await page.waitForTimeout(100);
+  r = await page.evaluate(function () { var e = document.getElementById('lookDim'); return e && e.checkVisibility(); });
+  ok(r === false, 'still shown in Dark');
+  await page.click('#lookSeg button[data-look="night"]'); await page.waitForTimeout(100);
+  await page.$eval('#lookBox', function (e) { e.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(200);
+  await nshot(page, 'night-menu');
+  await nightOk(page, 'Menu with the brightness note');
+} });
+async function panelFrame(page, tab) {
+  await page.click('nav.tabbar a[href*="' + tab + '"]');
+  await page.waitForSelector('.lp.lp-on iframe', { timeout: 5000 });
+  var f = await (await page.$('.lp iframe')).contentFrame();
+  await f.waitForLoadState('load'); await page.waitForTimeout(300);
+  return f;
+}
+function attrOf(p) { return p.evaluate(function () { return document.documentElement.getAttribute('data-look'); }); }
+SCENARIOS.push({ name: 'Night fixes: Live and a panel over it never disagree (opening the panel, either one re-checking, a choice in the panel)', size: 'phone',
+  opts: { look: 'auto', clockAt: etAt(12) }, run: async function (page) {
+  ok(await attrOf(page) === 'dark', 'Live at noon: ' + await attrOf(page));
+  // The sun sets while nothing has re-checked yet; then the captain opens Menu over the trip.
+  await page.clock.setSystemTime(etAt(22));
+  var f = await panelFrame(page, 'menu.html');
+  var l = [await attrOf(page), await attrOf(f)];
+  ok(l[0] === 'night' && l[1] === 'night', 'after opening the panel at 22:00 (Live, panel): ' + l);
+  // Morning: only the panel re-checks (its own timer came first).
+  await page.clock.setSystemTime(etAt(12) + 86400e3);
+  await f.evaluate(function () { window.CXLook.refresh(); });
+  l = [await attrOf(page), await attrOf(f)];
+  ok(l[0] === 'dark' && l[1] === 'dark', 'panel re-checked next noon (Live, panel): ' + l);
+  // Night again: only Live re-checks.
+  await page.clock.setSystemTime(etAt(22) + 86400e3);
+  await page.evaluate(function () { window.CXLook.refresh(); });
+  l = [await attrOf(page), await attrOf(f)];
+  ok(l[0] === 'night' && l[1] === 'night', 'Live re-checked next 22:00 (Live, panel): ' + l);
+  // A choice in the Menu panel: Live follows at once.
+  await f.click('#lookSeg button[data-look="light"]'); await page.waitForTimeout(200);
+  l = [await attrOf(page), await attrOf(f)];
+  ok(l[0] === 'light' && l[1] === 'light', 'Light chosen in the panel (Live, panel): ' + l);
+} });
+SCENARIOS.push({ name: 'Night coverage: the Menu panel over Live shows only reds', size: 'phone',
+  opts: { look: 'night' }, run: async function (page) {
+  var f = await panelFrame(page, 'menu.html');
+  await nightOk(f, 'Menu panel (inside)');
+  await nightOk(page, 'Live with the Menu panel open');
+} });
+SCENARIOS.push({ name: 'Night coverage: the Live home-port picker shows only reds (map, fields)', size: 'phone',
+  opts: { noTrip: true, look: 'night' }, run: async function (page) {
+  await page.click('#adjBtn'); await page.waitForTimeout(200);
+  await page.locator('#hpBtn').scrollIntoViewIfNeeded();
+  await page.click('#hpBtn'); await page.waitForSelector('#hpMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
+  await nightOk(page, 'home-port picker');
+} });
+SCENARIOS.push({ name: 'Night coverage: My Trips past-trip map shows only reds', size: 'phone',
+  opts: { noTrip: true, file: 'mytrips.html', seed: PAST, waitFor: '.pasttrip', look: 'night' }, run: async function (page) {
+  await page.click('.pasttrip button:text-is("View track")');
+  await page.waitForSelector('.pmap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
+  await nightOk(page, 'My Trips with a past-trip map');
+} });
+SCENARIOS.push({ name: 'Night coverage: every Setup question step shows only reds (fields, chips, route map)', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', seed: MYROUTE, waitFor: '#obStart', look: 'night' }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForTimeout(250);
+  var steps = 0;
+  for (var i = 0; i < 16; i++) {
+    await nightOk(page, 'Setup step ' + (i + 1));
+    steps++;
+    if (await page.$('#rtMine')) {
+      await page.click('#rtMine');
+      await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
+      await nightOk(page, 'Setup route step with the map');
+    }
+    var nx = await page.$('#obNext');
+    if (!nx || !(await nx.isVisible())) break;
+    await nx.click(); await page.waitForTimeout(250);
+  }
+  ok(steps >= 5, 'only ' + steps + ' Setup steps seen');
+} });
+SCENARIOS.push({ name: 'Night coverage: Live trip at iPad size shows only reds', size: 'ipad',
+  opts: { look: 'night' }, run: async function (page) {
+  await page.waitForTimeout(400);
+  await nightOk(page, 'Live trip (iPad)');
+} });
+PLAN_SCENARIOS.push({ name: 'Night coverage: Plan at iPad size shows only reds', size: 'ipad', opts: { look: 'night' }, run: async function (h) {
+  await nightOk(h.page, 'Plan (iPad)');
+  var a = await anchorOk(h.page, 'header h1'); ok(!a, 'Plan heading: ' + a);
+} });
+PLAN_SCENARIOS.push({ name: 'Night coverage: Plan with a marine warning in force shows only reds (no colour warning sign)', size: 'phone',
+  opts: { look: 'night', alerts: [{ properties: { event: 'Small Craft Advisory', onset: new Date(Date.now() - 3600e3).toISOString(), ends: new Date(Date.now() + 4 * 86400e3).toISOString(), areaDesc: 'Jupiter Inlet to Deerfield Beach' } }] }, run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { return document.querySelector('#warnings li.warn'); }, null, { timeout: 8000 });
+  await page.$eval('#warnings', function (e) { e.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(200);
+  await nightOk(page, 'Plan with a warning');
+  var w = await page.$eval('#warnings li.warn', function (e) { return { svg: !!e.querySelector('svg'), text: e.textContent }; });
+  ok(w.svg || /\u26a0\ufe0e/.test(w.text), 'warning sign: ' + JSON.stringify(w));
+  ok(/Small Craft Advisory/.test(w.text), 'warning words: ' + w.text);
+} });
+PLAN_SCENARIOS.push({ name: 'Night fixes: a map pop-up (close button included) shows only reds', size: 'phone', opts: { look: 'night' }, run: async function (h) {
+  var page = h.page;
+  var made = await page.evaluate(function () {
+    if (typeof L === 'undefined' || typeof map === 'undefined') return false;
+    L.popup().setLatLng(map.getCenter()).setContent('Test pop-up').openOn(map); return true;
+  });
+  if (!made) { console.log('(no Leaflet: map pop-up check skipped)'); return; }
+  await page.waitForSelector('.leaflet-popup', { timeout: 3000 });
+  await nightOk(page, 'map pop-up', '.leaflet-popup');
 } });
 
 async function runPlan(browser, base, report, shot) {

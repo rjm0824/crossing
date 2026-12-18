@@ -283,8 +283,9 @@ body.tp.framed.tripOn{padding-bottom:calc(var(--tabbar-h,calc(59px + env(safe-ar
   border:0;border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:var(--panel);color:var(--ink);box-shadow:0 -6px 24px var(--shadow)}
 .tp dialog.toolsSheet:not([open]){display:none}
 .tp dialog.toolsSheet::backdrop{background:rgba(14,36,51,.45)}
-@media (prefers-color-scheme:dark){:root:not([data-look=light]) .tp dialog.toolsSheet::backdrop{background:rgba(0,0,0,.6)}}
+@media (prefers-color-scheme:dark){:root:not([data-look]) .tp dialog.toolsSheet::backdrop{background:rgba(0,0,0,.6)}}
 :root[data-look=dark] .tp dialog.toolsSheet::backdrop{background:rgba(0,0,0,.6)}
+:root[data-look=night] .tp dialog.toolsSheet::backdrop{background:rgba(0,0,0,.72)}
 .tp .toolsSheet .tsHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .tp .toolsSheet h2{font-size:20px;margin:0}
 .tp .toolsSheet .tsClose{min-height:44px;min-width:44px;padding:0 16px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);font:inherit;font-size:16px;font-weight:700;color:var(--ink);cursor:pointer}
@@ -352,3 +353,5 @@ body.mapfull #scroller{overflow:hidden}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip{background:var(--panel);color:var(--ink)}
 .leaflet-popup-content{font-size:15px}
 .leaflet-tooltip{border-color:var(--line);font-size:14px}
+/* Small drawn icons (the anchor, the warning sign) sit on the text line in the text colour (Night fix round, Dec 18). */
+.ico{display:inline-block;vertical-align:-.125em;flex:none}

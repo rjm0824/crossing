@@ -1,4 +1,4 @@
-// Contrast and text-size check for the light and dark looks (Task 5.1, F11, F16).
+// Contrast and text-size check for the light, dark and night looks (Task 5.1, F11, F16; Night: Batch 6b).
 // Local only, like screens.js (GitHub Actions does not run it).
 //
 // Run once to fetch axe-core outside the repo (never commit node_modules):
@@ -7,7 +7,8 @@
 //   AXE=/some/scratch/axe/node_modules/axe-core/axe.min.js \
 //   LEAFLET_DIR=/path/to/leaflet/dist SHOTS=/some/folder node beta/test/contrast.js
 //
-// What it does, for every page below, once with the phone set to light and once to dark:
+// What it does, for every page below, once in each look (Light, Dark and Night, chosen in Menu;
+// the phone set to light for Light and to dark for the others):
 //  * opens the page the way screens.js does (made-up forecast, practice trip, stand-in tracker;
 //    nothing leaves this computer);
 //  * opens every <details> and every "Show all" list, and the sheet or dialog the page is about;
@@ -38,8 +39,8 @@ var MIN_PX = 14;
 var ALERT = [{ properties: { event: 'Small Craft Advisory', onset: new Date(Date.now() - 3600e3).toISOString(),
   ends: new Date(Date.now() + 5 * 86400e3).toISOString(), areaDesc: 'Waters from Jupiter Inlet to Deerfield Beach FL out 20 NM' } }];
 
-function live(opts) { return function (browser, base, scheme) { opts.scheme = scheme; return S.openLive(browser, base, 'phone', opts); }; }
-function plan(opts) { return function (browser, base, scheme) { opts.scheme = scheme; return S.openPlan(browser, base, 'phone', opts); }; }
+function live(opts) { return function (browser, base, look) { opts.look = look; opts.scheme = look === 'light' ? 'light' : 'dark'; return S.openLive(browser, base, 'phone', opts); }; }
+function plan(opts) { return function (browser, base, look) { opts.look = look; opts.scheme = look === 'light' ? 'light' : 'dark'; return S.openPlan(browser, base, 'phone', opts); }; }
 function other(file, waitFor, extra) {
   return live(Object.assign({ noTrip: true, file: file, waitFor: waitFor || 'body' }, extra || {}));
 }
@@ -290,7 +291,9 @@ async function main() {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   for (var p of PAGES) {
     if (process.env.ONLY && p.name.indexOf(process.env.ONLY) < 0) continue;
-    for (var scheme of ['light', 'dark']) {
+    for (var scheme of ['light', 'dark', 'night']) {
+      // The tracking page has no Night: it follows the follower's phone (light or dark).
+      if (scheme === 'night' && /\(family\)/.test(p.name)) continue;
       var label = p.name + ' [' + scheme + ']', h = null;
       try {
         h = await p.open(browser, base, scheme);
@@ -316,8 +319,9 @@ async function main() {
       if (h) await h.ctx.close();
     }
   }
-  // The Menu switch: Dark on a phone set to light, and Light on a phone set to dark.
-  for (var c of [{ look: 'dark', scheme: 'light', bg: 'rgb(11, 26, 38)' }, { look: 'light', scheme: 'dark', bg: 'rgb(244, 247, 248)' }]) {
+  // The Menu switch: Dark on a phone set to light, Light on a phone set to dark, Night on either.
+  for (var c of [{ look: 'dark', scheme: 'light', bg: 'rgb(11, 26, 38)' }, { look: 'light', scheme: 'dark', bg: 'rgb(244, 247, 248)' },
+    { look: 'night', scheme: 'light', bg: 'rgb(0, 0, 0)' }, { look: 'night', scheme: 'dark', bg: 'rgb(0, 0, 0)' }]) {
     if (process.env.ONLY && 'Menu switch'.indexOf(process.env.ONLY) < 0) continue;
     var hh = await S.openLive(browser, base, 'phone', { noTrip: true, file: 'menu.html', waitFor: 'nav.tabbar', scheme: c.scheme, seed: { 'cx:beta:look': c.look } });
     var st = await hh.page.evaluate(function () {
@@ -330,10 +334,9 @@ async function main() {
     await hh.ctx.close();
   }
   // Fix wave b5 item 1: the float plan always prints dark ink on white, whatever the look.
-  for (var pc of [{ name: 'Light', scheme: 'light', look: 'light' }, { name: 'Dark (Menu)', scheme: 'light', look: 'dark' }, { name: 'Auto on a dark phone', scheme: 'dark', look: null }]) {
+  for (var pc of [{ name: 'Light', scheme: 'light', look: 'light' }, { name: 'Dark (Menu)', scheme: 'light', look: 'dark' }, { name: 'Night (Menu)', scheme: 'dark', look: 'night' }, { name: 'Auto on a dark phone', scheme: 'dark', look: 'auto' }]) {
     if (process.env.ONLY && 'Float plan print'.indexOf(process.env.ONLY) < 0) continue;
-    var seed = pc.look ? { 'cx:beta:look': pc.look } : {};
-    var hp = await S.openLive(browser, base, 'phone', { noTrip: true, file: 'float-plan.html', query: '#captain', waitFor: 'nav.tabbar', scheme: pc.scheme, seed: seed });
+    var hp = await S.openLive(browser, base, 'phone', { noTrip: true, file: 'float-plan.html', query: '#captain', waitFor: 'nav.tabbar', scheme: pc.scheme, look: pc.look });
     await hp.page.emulateMedia({ media: 'print' });
     await hp.page.waitForTimeout(200);
     var pr = await hp.page.evaluate(function () {
