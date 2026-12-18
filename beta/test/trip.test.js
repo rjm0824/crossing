@@ -1086,6 +1086,60 @@
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
   });
 
+  // ---- The route coloured by leg (Batch 7) ----
+  // pointLevel: one route point at the hour the boat passes it, against the captain's limits
+  // (the same rules as the GO call). legLevels: each leg takes the worse of its two ends.
+  var LIM = { seasFt: 4, windKt: 15, noNorth: true, windRule: true };
+  function pv(o) { return Object.assign({ wave: 2, wind: 8, dir: 100, gust: 12, rain: 10, code: 1 }, o || {}); }
+  check('pointLevel: seas at the edges of the limit (4 ft: 2.9 go, 3.0 crossable, 4.0 crossable, 4.1 no)', function () {
+    eq(TM.pointLevel(pv({ wave: 2.9 }), LIM, false).level, 0, '2.9 ft');
+    eq(TM.pointLevel(pv({ wave: 3.0 }), LIM, false).level, 1, '3.0 ft (within a foot)');
+    eq(TM.pointLevel(pv({ wave: 4.0 }), LIM, false).level, 1, '4.0 ft (at the limit, not over)');
+    eq(TM.pointLevel(pv({ wave: 4.1 }), LIM, false).level, 2, '4.1 ft (over)');
+    ok(TM.pointLevel(pv({ wave: 4.1 }), LIM, false).why.indexOf('seas') >= 0, 'over the seas limit says why');
+  });
+  check('pointLevel: north wind in the Stream (15 kt: 9 go, 10 crossable, 15 no); away from the Stream it is only the wind rule', function () {
+    eq(TM.pointLevel(pv({ wind: 9 }), LIM, true).level, 0, '9 kt north in the Stream');
+    eq(TM.pointLevel(pv({ wind: 10 }), LIM, true).level, 1, '10 kt north in the Stream');
+    eq(TM.pointLevel(pv({ wind: 15 }), LIM, true).level, 2, '15 kt north in the Stream');
+    eq(TM.pointLevel(pv({ wind: 15 }), LIM, false).level, 0, '15 kt elsewhere (at the max, not over)');
+    eq(TM.pointLevel(pv({ wind: 16 }), LIM, false).level, 1, '16 kt elsewhere: crossable, never no');
+    eq(TM.pointLevel(pv({ wind: 16 }), Object.assign({}, LIM, { windRule: false }), false).level, 0, 'no saved limits: no wind rule');
+    eq(TM.pointLevel(pv({ wind: 15 }), Object.assign({}, LIM, { noNorth: false }), true).level, 0, 'north rule switched off');
+  });
+  check('pointLevel: thunderstorms and gusts of 25 kt make it crossable; rain alone does not', function () {
+    eq(TM.pointLevel(pv({ code: 95 }), LIM, false).level, 1, 'storm');
+    eq(TM.pointLevel(pv({ gust: 25 }), LIM, false).level, 1, 'gust 25');
+    eq(TM.pointLevel(pv({ gust: 24 }), LIM, false).level, 0, 'gust 24');
+    var r = TM.pointLevel(pv({ rain: 60 }), LIM, false);
+    eq(r.level, 0, 'rain 60%'); ok(r.why.indexOf('rain') >= 0, 'rain is still noted');
+  });
+  check('pointLevel: no seas and no wind data is -1 (no data)', function () {
+    eq(TM.pointLevel(pv({ wave: null, wind: null }), LIM, false).level, -1);
+    eq(TM.pointLevel(pv({ wave: null }), LIM, false).level, 0, 'wind alone is enough');
+  });
+  check('legLevels: one level per leg, the worse of its two ends; missing data is none', function () {
+    var rows = [0, 0, 2, 1, 1, -1, 0].map(function (l) { return { level: l }; });
+    eq(TM.legLevels(rows).join(','), 'go,no,no,maybe,none,none');
+    eq(TM.legLevels([{ level: 1 }, { level: 0 }]).join(), 'maybe', 'worse end first');
+    eq(TM.legLevels([{ level: 0 }, {}]).join(), 'none', 'a point with no level');
+    eq(TM.legLevels([{ level: 0 }]).length, 0, 'one point: no legs');
+    eq(TM.legLevels(null).length, 0, 'nothing: no legs');
+  });
+  check('legLevels follows the call: built on pointLevel rows', function () {
+    var vs = [pv({ wave: 2 }), pv({ wave: 3.2 }), pv({ wave: 4.6 }), pv({ wave: 1 })];
+    var rows = vs.map(function (v) { return { v: v, level: TM.pointLevel(v, LIM, false).level }; });
+    eq(TM.legLevels(rows).join(','), 'maybe,no,no');
+  });
+  if (inNode) check('the GO call (forecast.js scoreRun) uses pointLevel and keeps no thresholds of its own', function () {
+    var fs = require('fs'), path = require('path');
+    var src = fs.readFileSync(path.join(__dirname, '..', 'js', 'forecast.js'), 'utf8');
+    var body = src.slice(src.indexOf('function scoreRun'), src.indexOf('const LV='));
+    ok(/TripMath\.pointLevel\(/.test(body), 'scoreRun does not call TripMath.pointLevel');
+    ok(!/seasFt\s*-\s*1|windKt\s*-\s*5|>=\s*95|>=\s*25/.test(body), 'scoreRun still has its own thresholds');
+    ok(/level:/.test(body.slice(body.indexOf('rows.push'))), 'each row keeps its level');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

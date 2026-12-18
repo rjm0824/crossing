@@ -58,6 +58,10 @@ var PAGES = [
   } },
   { name: 'Plan, forecast failed', open: plan({ failForecast: true }) },
   { name: 'Plan, after a trip (ended)', open: plan({ trip: 'ended' }) },
+  // The route coloured by leg (Batch 7): the key under the map, in words, in each look's colours.
+  { name: 'Plan, route legend (mixed legs)', open: plan({ pointWave: function (pt) { return pt === 3 ? 3.4 : pt === 5 ? 2.1 : 0; } }), only: '#legLegend', prep: async function (page) {
+    await page.waitForFunction(function () { var e = document.getElementById('legLegend'); return e && e.checkVisibility() && e.getBoundingClientRect().height > 0; }, null, { timeout: 5000 });
+  } },
   { name: 'Live Start', open: live({ noTrip: true }), prep: async function (page) {
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
   } },

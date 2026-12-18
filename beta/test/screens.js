@@ -263,9 +263,12 @@ async function checkWholeRoute(page, mapSel) {
   await page.click(mapBtn(mapSel, 'Whole route')); await page.waitForTimeout(400);
   var r = await page.evaluate(function (mapSel) {
     var m = document.querySelector(mapSel), mr = m.getBoundingClientRect();
-    var line = m.querySelector('path[stroke-dasharray="6 6"]');
-    if (!line) return null;
-    var b = line.getBoundingClientRect();
+    // The plain dashed route line, or (Plan, Batch 7) the route coloured by leg.
+    var lines = m.querySelectorAll('path[stroke-dasharray="6 6"], path.leg');
+    if (!lines.length) return null;
+    var b = { top: 1e9, left: 1e9, bottom: -1e9, right: -1e9 };
+    Array.prototype.forEach.call(lines, function (l) { var r = l.getBoundingClientRect(); if (!r.width && !r.height) return;
+      b.top = Math.min(b.top, r.top); b.left = Math.min(b.left, r.left); b.bottom = Math.max(b.bottom, r.bottom); b.right = Math.max(b.right, r.right); });
     return { out: Math.max(mr.top - b.top, b.bottom - mr.bottom, mr.left - b.left, b.right - mr.right) };
   }, mapSel);
   ok(r, 'no route line');
@@ -1681,9 +1684,9 @@ function fakeHours() {
   for (var i = 0; i < 120; i++) out.push(new Date(base + i * 3600e3).toISOString().slice(0, 16));
   return out;
 }
-function fakeOne(kind, models, add) {
+function fakeOne(kind, models, add, extra) {
   var T = fakeHours(), w = function (i) { return Math.sin(i / 7); };
-  var wave = T.map(function (_, i) { return +(1.4 + (add || 0) + 0.4 * w(i)).toFixed(1); });
+  var wave = T.map(function (_, i) { return +(1.4 + (add || 0) + (extra ? extra(i) : 0) + 0.4 * w(i)).toFixed(1); });
   if (models) {   // the three wave models: the US one runs 1.5 ft higher, so they differ by more than 1 ft
     return { utc_offset_seconds: -18000, hourly: { time: T, wave_height_ecmwf_wam025: wave,
       wave_height_ncep_gfswave016: wave.map(function (v) { return +(v + 1.5).toFixed(1); }),
@@ -1700,10 +1703,12 @@ function fakeOne(kind, models, add) {
     precipitation_probability: T.map(function () { return 10; }), weather_code: T.map(function () { return 1; }), temperature_2m: T.map(function () { return 76; }) },
     daily: { time: days, sunrise: days.map(function (d) { return d + 'T07:05'; }), sunset: days.map(function (d) { return d + 'T17:32'; }) } };
 }
-function fakeForecast(url, add) {
+// pointWave(point, hour) (Batch 7): extra feet of seas at one forecast point and hour, for a route
+// whose legs differ.
+function fakeForecast(url, add, pointWave) {
   var u = new URL(url), kind = u.hostname.indexOf('marine') === 0 ? 'marine' : 'wind';
   var n = (u.searchParams.get('latitude') || '').split(',').length, models = !!u.searchParams.get('models');
-  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add));
+  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add, pointWave ? pointWave.bind(null, i) : null));
   return n > 1 ? arr : arr[0];
 }
 // NOAA high and low tides every ~6 h 12 min from the day asked for, for 3 days.
@@ -1748,7 +1753,7 @@ async function openPlan(browser, base, sizeName, opts) {
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
-    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd));
+    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd, opts.pointWave));
     if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: opts.alerts || [] });
     if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(opts.noTides ? { predictions: [] } : fakeTides(url));
     return route.abort();      // tiles, radar, anything else
@@ -2370,6 +2375,102 @@ SCENARIOS.push({ name: 'Night: the tracking page (family) is not changed: it fol
 PLAN_SCENARIOS.push({ name: 'Night: Plan shows only reds on black (map included)', size: 'phone', opts: { look: 'night' }, run: async function (h) {
   await nshot(h.page, 'night-plan');
   await nightOk(h.page, 'Plan');
+} });
+
+// ---- The route coloured by leg (Batch 7) ----
+// A stand-in forecast with mixed legs: seas always over the 4 ft limit at the fourth route point
+// (Mangrove Cay), and at Crab Cay 3 ft or more (within a foot) on even hours only, so departures
+// an hour apart colour the last legs differently.
+var MIXED = function (pt, hr) { return pt === 3 ? 3.4 : pt === 5 ? (hr % 2 ? 0 : 2.1) : 0; };
+// What the map shows, and what the picked departure's scored rows say it should show.
+function legState(page) {
+  return page.evaluate(function () {
+    var sel = document.querySelector('#deps .dep.sel');
+    var o = sel && sel._o;
+    var want = o ? TripMath.legLevels(o.rows) : null;
+    var got = Array.prototype.map.call(document.querySelectorAll('#map path.leg'), function (p) {
+      var cs = getComputedStyle(p), lv = /leg-(\w+)/.exec(p.getAttribute('class'))[1];
+      return { lv: lv, stroke: cs.stroke, dash: cs.strokeDasharray, width: parseFloat(cs.strokeWidth), cap: cs.strokeLinecap };
+    });
+    var lg = document.getElementById('legLegend'), r = lg.getBoundingClientRect();
+    var probe = function (v) { var d = document.createElement('div'); d.style.color = 'var(' + v + ')'; document.body.appendChild(d); var c = getComputedStyle(d).color; d.remove(); return c; };
+    return { want: want, got: got, dep: o ? o.dep.getTime() : null, plain: !!document.querySelector('#map path[stroke-dasharray="6 6"]'),
+      legend: { shown: lg.checkVisibility() && r.height > 0, text: lg.innerText.replace(/\s+/g, ' ').trim(),
+        sizes: Array.prototype.map.call(lg.querySelectorAll('li span, p'), function (e) { return e.checkVisibility() ? parseFloat(getComputedStyle(e).fontSize) : 99; }) },
+      colours: { go: probe('--go'), maybe: probe('--maybefill'), no: probe('--no') } };
+  });
+}
+function legsMatch(st, where) {
+  ok(st.want && st.want.length, where + ': no departure picked');
+  var got = st.got.map(function (g) { return g.lv; }).join(',');
+  ok(got === st.want.join(','), where + ': map legs ' + got + ', the departure says ' + st.want.join(','));
+  ok(!st.plain, where + ': the plain dashed route still shows under the legs');
+}
+async function toMap(page) { await page.$eval('#mapCard', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(300); }
+// Tap other departure times (Show all) until the legs change; the map follows each tap.
+async function tapUntilLegsChange(page, first) {
+  if (await page.$('#depsAll:not([hidden])')) { var t = await page.$eval('#depsAll', function (b) { return b.textContent; }); if (/Show all/.test(t)) await page.click('#depsAll'); }
+  var n = await page.$$eval('#deps .dep', function (l) { return l.length; });
+  for (var i = 0; i < n; i++) {
+    var cards = await page.$$('#deps .dep');
+    var pressed = await cards[i].getAttribute('aria-pressed'); if (pressed === 'true') continue;
+    await cards[i].click(); await page.waitForTimeout(80);
+    var st = await legState(page);
+    legsMatch(st, 'after tapping departure ' + (i + 1));
+    if (st.want.join() !== first.want.join()) return st;
+  }
+  throw new Error('no departure time changed the legs (' + n + ' tried)');
+}
+['light', 'dark'].forEach(function (lk) {
+  PLAN_SCENARIOS.push({ name: 'Route by leg (' + lk + '): legs in green, amber and red (red dashed), the legend in words, recoloured with the departure and the day', size: 'phone',
+    opts: { look: lk, scheme: lk, pointWave: MIXED }, run: async function (h) {
+    var page = h.page;
+    if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: route-by-leg check skipped)'); return; }
+    var st = await legState(page);
+    legsMatch(st, 'first view');
+    var lvs = st.got.map(function (g) { return g.lv; });
+    ok(lvs.indexOf('no') >= 0 && lvs.indexOf('go') >= 0, 'want a mix of legs, got ' + lvs.join(','));
+    st.got.forEach(function (g) {
+      if (g.lv !== 'none') ok(g.stroke === st.colours[g.lv], g.lv + ' leg is ' + g.stroke + ', want ' + st.colours[g.lv]);
+      if (g.lv === 'no') ok(g.dash !== 'none' && g.cap === 'butt', 'a red leg is not dashed: ' + g.dash + ' ' + g.cap);
+      if (g.lv === 'go' || g.lv === 'maybe') ok(g.dash === 'none', g.lv + ' leg is dashed');
+    });
+    ok(st.legend.shown, 'no legend under the map');
+    ['Green: within your limits', 'Amber: crossable, not comfortable', 'Red: over your limits', 'For the departure you picked.'].forEach(function (w) {
+      ok(st.legend.text.indexOf(w) >= 0, 'legend lacks "' + w + '": ' + st.legend.text);
+    });
+    ok(st.legend.sizes.every(function (z) { return z >= 14; }), 'legend text under 14 px: ' + st.legend.sizes.join(','));
+    var shotNow = async function () { await toMap(page); await nshot(page, 'b7-legs-' + lk); };
+    if (lvs.indexOf('maybe') >= 0) await shotNow();
+    var after = await tapUntilLegsChange(page, st);
+    ok(after.dep !== st.dep, 'the picked departure did not change');
+    if (lvs.indexOf('maybe') < 0) await shotNow();     // the screenshot shows all three kinds of leg
+    // Another day: the legs follow its departure.
+    await page.click('#days button:nth-child(3)');
+    await page.waitForFunction(function () { return document.querySelector('#call .badge:not(.na)'); }, null, { timeout: 5000 });
+    await page.waitForTimeout(200);
+    legsMatch(await legState(page), 'another day');
+  } });
+});
+PLAN_SCENARIOS.push({ name: 'Route by leg (night): all red, told apart by line (solid, dotted, dashed thicker); legend says so; Night scan passes', size: 'phone',
+  opts: { look: 'night', pointWave: MIXED }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: route-by-leg check skipped)'); return; }
+  var st = await legState(page);
+  legsMatch(st, 'Night');
+  var by = {}; st.got.forEach(function (g) { by[g.lv] = g; });
+  ok(by.go && by.no, 'want go and no legs in Night: ' + Object.keys(by).join(','));
+  ok(by.go.dash === 'none', 'Night go leg is not solid: ' + by.go.dash);
+  ok(by.no.dash !== 'none' && by.no.width > by.go.width, 'Night no leg is not dashed and thicker: ' + by.no.dash + ' ' + by.no.width);
+  var after = by.maybe ? st : await tapUntilLegsChange(page, st);
+  after.got.forEach(function (g) { by[g.lv] = by[g.lv] || g; });
+  ok(by.maybe && /^0\.1/.test(by.maybe.dash) && by.maybe.cap === 'round', 'Night crossable leg is not dotted: ' + JSON.stringify(by.maybe));
+  ['Solid: within your limits', 'Dotted: crossable, not comfortable', 'Dashed: over your limits', 'For the departure you picked.'].forEach(function (w) {
+    ok(st.legend.text.indexOf(w) >= 0, 'Night legend lacks "' + w + '": ' + st.legend.text);
+  });
+  ok(!/Green|Amber|Red/.test(st.legend.text), 'Night legend names colours: ' + st.legend.text);
+  await toMap(page); await nshot(page, 'b7-legs-night');     // the departure with a dotted leg
+  await nightOk(page, 'Plan with coloured legs');
 } });
 
 // ---- Night fix round (Batch 6b review) ----

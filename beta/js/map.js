@@ -19,6 +19,8 @@ function initMap(){
   }
   routeLine=L.polyline(RT.track.map(p=>[p.lat,p.lon]),   // RT: active-route.js (row 9)
    {color:'#5cc8ff',weight:3,dashArray:'6 6'}).addTo(map);
+  legGroup=L.layerGroup().addTo(map);
+  if(LEG_PICK)drawLegs(LEG_PICK);
   RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:'#fff',weight:1,fillColor:p.ocean?'#f2b33d':'#5cc8ff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   $('fullBtn').onclick=()=>{const on=document.body.classList.toggle('mapfull');$('fullBtn').textContent=on?'✕ Close':'⛶ Full screen';
@@ -26,6 +28,41 @@ function initMap(){
     setTimeout(()=>{map.invalidateSize();if(on)whole();},150);};
   $('radarBtn').onclick=()=>{radarOn=!radarOn;$('radarBtn').textContent=radarOn?'Radar on':'Radar off';if(radarLayer){radarOn?radarLayer.addTo(map):map.removeLayer(radarLayer);}};
   loadRadar();setInterval(loadRadar,10*60e3);
+}
+// ---------- The route coloured by leg (Batch 7) ----------
+// Each leg between two route points takes the colour of the picked departure's forecast at the
+// hours the boat passes its ends, against the captain's limits (TripMath.legLevels: the GO call's
+// own rules). Light and Dark: green within the limits, amber crossable not comfortable, red (also
+// dashed) over a limit. Night: all red, told apart by the line (solid, dotted, dashed); see the
+// .leg rules in css/app.css and css/look.css. With no departure or no forecast: the plain route.
+// The colours describe the forecast against the captain's limits, nothing more. The captain decides.
+let legGroup=null,LEG_PICK=null;
+function legTrackIdx(){   // where each route point sits on the drawn line
+  const T=RT.track,n=RT.wp.length;
+  let from=0;
+  return RT.wp.map((p,i)=>{
+    if(i===0)return 0;
+    if(i===n-1)return T.length-1;
+    let b=from,bd=1e9;
+    for(let j=from;j<T.length;j++){const d=nm(p,T[j]);if(d<bd){bd=d;b=j;}}
+    return from=b;
+  });
+}
+function drawLegs(o){
+  LEG_PICK=o||null;
+  if(!legGroup)return;   // the map is not up yet: drawn when it is
+  legGroup.clearLayers();
+  const lv=o&&o.rows?TripMath.legLevels(o.rows):[];
+  const show=lv.some(l=>l!=='none');
+  if(show&&map.hasLayer(routeLine))map.removeLayer(routeLine);
+  if(!show){if(!map.hasLayer(routeLine))routeLine.addTo(map);$('mapCard').classList.remove('legs');return;}
+  const idx=legTrackIdx(),T=RT.track;
+  lv.forEach((l,i)=>{
+    const pts=T.slice(idx[i],idx[i+1]+1).map(p=>[p.lat,p.lon]);
+    if(pts.length<2)pts.push([RT.wp[i+1].lat,RT.wp[i+1].lon]);
+    L.polyline(pts,{className:'leg leg-'+l,interactive:false,weight:5,lineCap:'round'}).addTo(legGroup);
+  });
+  $('mapCard').classList.add('legs');
 }
 let radarFrames=[],radarIdx=0,radarTimer=null,radarLayers=[];
 async function loadRadar(){

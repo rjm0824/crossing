@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Crossing</title>
-<link rel="stylesheet" href="css/look.css?v=n6c">
+<link rel="stylesheet" href="css/look.css?v=r7">
 <script src="js/sun.js?v=n6b"></script>
 <script src="js/look.js?v=n6c"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=n6c">
+<link rel="stylesheet" href="css/app.css?v=r7">
 <link rel="stylesheet" href="css/tips.css?v=w6d">
 <link rel="stylesheet" href="css/frame.css?v=ux5">
 </head>
@@ -72,6 +72,15 @@
       <button id="radarBtn">Radar on</button>
       <button id="fullBtn">⛶ Full screen</button>
     </span>
+  </div>
+  <!-- The route coloured by leg (Batch 7): the key, in words. Shown once a departure is picked. -->
+  <div id="legLegend" class="leglegend">
+    <ul>
+      <li><svg class="legsw" width="36" height="10" viewBox="0 0 36 10" aria-hidden="true" focusable="false"><line class="leg leg-go" x1="3" y1="5" x2="33" y2="5"/></svg><span class="lday"><b class="lgo">Green</b>: within your limits</span><span class="lnight"><b>Solid</b>: within your limits</span></li>
+      <li><svg class="legsw" width="36" height="10" viewBox="0 0 36 10" aria-hidden="true" focusable="false"><line class="leg leg-maybe" x1="3" y1="5" x2="33" y2="5"/></svg><span class="lday"><b class="lmaybe">Amber</b>: crossable, not comfortable</span><span class="lnight"><b>Dotted</b>: crossable, not comfortable</span></li>
+      <li><svg class="legsw" width="36" height="10" viewBox="0 0 36 10" aria-hidden="true" focusable="false"><line class="leg leg-no" x1="3" y1="5" x2="33" y2="5"/></svg><span class="lday"><b class="lno">Red</b>: over your limits</span><span class="lnight"><b>Dashed</b>: over your limits</span></li>
+    </ul>
+    <p>For the departure you picked.</p>
   </div>
   </div>
 </section>
@@ -153,13 +162,13 @@
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/mysetup.js?v=p55"></script>
 <script src="js/active-route.js?v=20261127b"></script>
-<script src="js/forecast.js?v=20261126r17"></script>
+<script src="js/forecast.js?v=r7"></script>
 <script src="js/warnings.js?v=n6c"></script>
-<script src="js/trip-math.js?v=ux3b"></script>
-<script src="js/plan.js?v=ux5b"></script>
+<script src="js/trip-math.js?v=r7"></script>
+<script src="js/plan.js?v=r7"></script>
 <script src="js/tides.js?v=ux5c"></script>
 <script src="js/tripmap.js?v=n6c"></script>
-<script src="js/map.js?v=n6c"></script>
+<script src="js/map.js?v=r7"></script>
 <script src="js/boot.js?v=ux3"></script>
 <script src="js/frame.js?v=n6c"></script>
 <script src="js/tips.js?v=w6d"></script>

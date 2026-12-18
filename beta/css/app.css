@@ -34,6 +34,23 @@ body.mapfull #mapwrap{position:fixed;inset:0;z-index:2000;background:var(--bg);p
 body.mapfull #map{flex:1;height:auto;border-radius:0;border:0}
 body.mapfull .maprow{padding:8px 12px}
 .maprow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:14px;color:var(--soft);flex-wrap:wrap}
+/* The route coloured by leg (Batch 7, js/map.js): strokes from the look's names; red is also dashed,
+   so colour is never the only sign. Night's own lines (solid, dotted, dashed) are in css/look.css. */
+.leg{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:5px}
+.leg-go{stroke:var(--go)}
+.leg-maybe{stroke:var(--maybefill)}
+.leg-no{stroke:var(--no);stroke-width:6px;stroke-dasharray:10 7;stroke-linecap:butt}
+.leg-none{stroke:#5cc8ff;stroke-width:3px;stroke-dasharray:6 6}
+.leglegend{margin-top:8px;font-size:14px;line-height:1.35;color:var(--soft)}
+#mapCard:not(.legs) .leglegend{display:none}
+.leglegend ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.leglegend li{display:flex;align-items:center;gap:6px}
+.leglegend b{color:var(--ink)}
+.leglegend b.lgo{color:var(--go)}.leglegend b.lmaybe{color:var(--maybe)}.leglegend b.lno{color:var(--no)}
+.leglegend p{margin:4px 0 0}
+.legsw{flex:none}
+.leglegend .lnight{display:none}
+body.mapfull .leglegend{padding:0 12px 8px}
 .maprow button,.btn{background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:8px 12px;font-size:14px;text-decoration:none;display:inline-block}
 .btn.primary{background:var(--accent);color:var(--onaccent);border-color:var(--accent);font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:14px}

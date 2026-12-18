@@ -103,6 +103,14 @@
 :root[data-look=night] .boat-ico{filter:none}
 :root[data-look=night] .leaflet-container a{color:var(--accent)}
 :root[data-look=night] .leaflet-attribution-flag{display:none!important}   /* the small blue and yellow flag in the map credit */
+/* The route coloured by leg (Batch 7): all red, told apart by the line, never by colour: within the
+   limits a dim solid line, crossable dotted, over the limits dashed and thicker, no forecast faint. */
+:root[data-look=night] .leg.leg-go{stroke:#A8402C;stroke-width:4px;stroke-dasharray:none}
+:root[data-look=night] .leg.leg-maybe{stroke:var(--ink);stroke-width:5px;stroke-dasharray:0.1 9;stroke-linecap:round}
+:root[data-look=night] .leg.leg-no{stroke:var(--ink);stroke-width:7px;stroke-dasharray:12 8;stroke-linecap:butt}
+:root[data-look=night] .leg.leg-none{stroke:var(--edge);stroke-width:3px;stroke-dasharray:6 6}
+:root[data-look=night] .leglegend .lday{display:none}
+:root[data-look=night] .leglegend .lnight{display:inline}
 /* Onboarding (css/onboard.css): the navy welcome and step headers. */
 :root[data-look=night] .welcome,:root[data-look=night] .ob-head,:root[data-look=night] .ob-back{color:var(--ink)}
 :root[data-look=night] .welcome .lede,:root[data-look=night] .welcome .small,:root[data-look=night] .welcome .nfn{color:var(--soft)}
