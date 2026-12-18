@@ -39,7 +39,7 @@ body.mapfull .tabbar{display:none}
 /* My Boat form */
 .ffield{display:block;margin:0 0 12px}
 .ffield span{display:block;font-size:14px;color:var(--soft);margin-bottom:4px}
-.ffield input{width:100%;min-height:48px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:10px;padding:10px 12px}
+.ffield input{width:100%;min-height:48px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--inedge);border-radius:10px;padding:10px 12px}
 .ffield input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 .btn:disabled{opacity:.55}
 

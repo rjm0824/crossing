@@ -97,7 +97,7 @@ td.g{color:var(--go)}td.m{color:var(--maybe)}td.n{color:var(--no);font-weight:70
 .capstatus{margin-top:10px;border-radius:10px;padding:9px 11px;font-size:14px;border:1px solid var(--line);background:var(--field)}
 .capstatus.ok{border-color:var(--go)}.capstatus.warn{border-color:var(--maybe)}
 .capstatus.ok b:first-child{color:var(--go)}.capstatus.warn b:first-child{color:var(--maybe)}
-input[type=password]{background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:8px;font-size:15px;width:160px}
+input[type=password]{background:var(--field);color:var(--ink);border:1px solid var(--inedge);border-radius:10px;padding:8px;font-size:15px;width:160px}
 /* ---------- Trip map (Live and family pages) ---------- */
 /* Map buttons (F8, F13): words in one row, top right; they wrap on a narrow map. */
 .tm-hasbtns .leaflet-top.leaflet-right{left:0}
@@ -166,7 +166,7 @@ body.tp{
 .tp .stepper b{min-width:84px;text-align:center;font-size:18px}
 .tp label.switch{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:600}
 .tp label.switch input{width:26px;height:26px;accent-color:var(--go);flex:none}
-.tp input[type=password],.tp input[type=text]{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--edge);background:var(--field);color:var(--ink)}
+.tp input[type=password],.tp input[type=text]{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--inedge);background:var(--field);color:var(--ink)}
 .tp .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tp .stats span{display:block;font-size:14px;color:var(--soft)}
 .tp .stats b{font-size:20px;font-weight:650}
@@ -200,7 +200,7 @@ html.tp-html{background:var(--bg)}
 .tp .arrived #arrWhere{font-size:18px;font-weight:600}
 .tp .arr-tip{background:var(--gofill);color:var(--ongo);border:0;font-weight:700;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .tp .arr-tip:before{border-top-color:var(--gofill)}
-.tp textarea{width:100%;font:inherit;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--edge);background:var(--field);color:var(--ink)}
+.tp textarea{width:100%;font:inherit;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--inedge);background:var(--field);color:var(--ink)}
 .tp #hpMap{height:300px;border-radius:12px;border:1px solid var(--mapline);background:var(--mapbg);margin:8px 0}
 .tp .hpWrap{position:relative;margin:8px 0}
 .tp .hpWrap #hpMap{margin:0}
@@ -404,7 +404,7 @@ body.mapfull #scroller{overflow:hidden}
    The credit line stays 12 px (the one exception to 14 px besides the BETA line): at 14 px it
    takes two lines and covers a fifth of the Live map. It is a licence credit, not something to read. */
 .leaflet-container{font-family:inherit;background:var(--mapbg)}
-.leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
+.leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;border-radius:8px 0 0 0;padding:1px 6px}
 .leaflet-container .leaflet-control-attribution a{color:var(--accent)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip{background:var(--panel);color:var(--ink)}
 .leaflet-popup-content{font-size:15px}

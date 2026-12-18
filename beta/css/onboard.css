@@ -73,7 +73,7 @@ button,input{font:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;border:1px solid var(--ob-chipline);border-radius:999px;background:var(--ob-panel);color:var(--ob-chip);font-size:15px;font-weight:600;padding:0 16px;cursor:pointer}
 .typed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.typed input{min-height:48px;border:1px solid var(--edge);border-radius:14px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;padding:0 12px;width:100%}
+.typed input{min-height:48px;border:1px solid var(--inedge);border-radius:14px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;padding:0 12px;width:100%}
 .typed input:focus{outline:2px solid var(--ob-accent);outline-offset:1px}
 .typed button{min-height:48px;min-width:72px;border:0;border-radius:14px;background:var(--ob-accent);color:var(--onaccent);font-weight:700;cursor:pointer}
 .typed button:disabled{opacity:.55}
@@ -94,7 +94,7 @@ button,input{font:inherit}
 .obfield{display:flex;flex-direction:column;gap:6px}
 .obfield+.obfield{padding-top:12px;border-top:1px solid var(--ob-line)}
 .obfield>span{font-size:14px;color:var(--ob-soft)}
-.obfield input{min-height:48px;border:1px solid var(--edge);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);font-size:17px;font-weight:600;padding:0 12px;width:100%}
+.obfield input{min-height:48px;border:1px solid var(--inedge);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);font-size:17px;font-weight:600;padding:0 12px;width:100%}
 .obfield input:focus,.follower input:focus{outline:2px solid var(--ob-accent);outline-offset:1px}
 .obfield.est input{border-color:var(--ob-warnline);background:var(--ob-warnbg);color:var(--ob-warn)}
 .obfield.est>span,.obfield small{color:var(--ob-warn);font-size:14px}
@@ -132,7 +132,7 @@ button,input{font:inherit}
 .follower{background:var(--ob-panel);border:1px solid var(--ob-line);border-radius:14px;padding:10px 8px 10px 12px;display:flex;align-items:center;gap:10px}
 .follower .ini{flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:var(--tint);color:var(--ob-chip);font-weight:700;display:flex;align-items:center;justify-content:center}
 .fins{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.follower input{min-height:44px;border:1px solid var(--edge);border-radius:10px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;padding:0 10px;width:100%}
+.follower input{min-height:44px;border:1px solid var(--inedge);border-radius:10px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;padding:0 10px;width:100%}
 .follower input[type=text]{font-weight:600}
 .follower .rm{flex:0 0 auto;width:44px;height:44px;border:0;background:transparent;color:var(--ob-soft);font-size:26px;cursor:pointer}
 .addrow{min-height:52px;border:1px dashed var(--edge);border-radius:14px;background:transparent;color:var(--ob-accent);font-size:16px;font-weight:600;cursor:pointer}
@@ -193,12 +193,12 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 .pnum{flex:0 0 auto;width:32px;height:32px;border-radius:50%;background:var(--sel);color:var(--onsel);font-weight:700;display:flex;align-items:center;justify-content:center}
 .pnum.stream{background:var(--ob-accent)}
 .pmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.pmain input[type=text]{min-height:44px;border:1px solid var(--edge);border-radius:10px;font-size:16px;font-weight:600;padding:0 10px;width:100%;color:var(--ob-ink);background:var(--ob-panel)}
+.pmain input[type=text]{min-height:44px;border:1px solid var(--inedge);border-radius:10px;font-size:16px;font-weight:600;padding:0 10px;width:100%;color:var(--ob-ink);background:var(--ob-panel)}
 .ptick{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
 .ptick input{width:24px;height:24px;accent-color:var(--ob-accent);flex:none}
 .mypts .rm{flex:0 0 auto;width:44px;height:44px;border:0;background:transparent;color:var(--ob-soft);font-size:26px;cursor:pointer}
 /* Map credits follow the look; the map tiles do not (Batch 10). */
-:root .leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
+:root .leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;border-radius:8px 0 0 0;padding:1px 6px}
 :root .leaflet-container .leaflet-control-attribution a{color:var(--accent)}
 
 /* Setup as one page (Batch 7b): sections, hints, problems beside their box, a short sticky Save. */
