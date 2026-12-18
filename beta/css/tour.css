@@ -1,0 +1,38 @@
+/* Show me around (Batch 6, Menu only): tour.html, js/tour.js. Colours from css/look.css.
+   The card scrolls on its own when text is large, so Skip, Back and Next always show. */
+html,body.tourpg{height:100%}
+body.tourpg{padding:0;overflow:hidden}
+.tour{height:100%;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;
+  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tour .preview{flex:none}
+.ttop{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 0 16px}
+.tcount{color:var(--soft);font-size:14px;font-weight:600}
+.tskip{min-height:44px;min-width:64px;padding:0 12px;border:0;background:transparent;color:var(--accent);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.tcard{flex:0 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:6px 12px 0;padding:18px 18px 14px;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;outline:none}
+.tcard h1{font-size:24px;line-height:1.2;margin:8px 0 10px;outline:none}
+.tcard p{font-size:17px;line-height:1.45;margin:0 0 10px;color:var(--ink)}
+.tcard .taid{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
+.tcard .taid b{color:var(--ink)}
+.tart{display:flex;justify-content:flex-start}
+.tour .tcard{margin-bottom:12px}
+.tart svg{display:block;max-width:40%;height:auto}
+.tdots{flex:none;margin-top:auto;display:flex;justify-content:center;gap:8px;padding:10px 0 4px}
+.tdot{width:9px;height:9px;border-radius:50%;background:var(--edge)}
+.tdot.on{background:var(--accent);transform:scale(1.25)}
+.tnav{flex:none;display:flex;gap:10px;padding:6px 12px 4px}
+.tnav button{flex:1;min-height:52px;border-radius:14px;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.tback{background:var(--field);color:var(--ink);border:1px solid var(--edge)}
+.tback[hidden]{display:none}
+.tnext{background:var(--accent);color:var(--onaccent);border:1px solid var(--accent)}
+.tnfn{flex:none;padding:6px 16px 10px}
+.tour :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){
+  .tcard.in-r{animation:tin-r .22s ease-out}
+  .tcard.in-l{animation:tin-l .22s ease-out}
+}
+@keyframes tin-r{from{opacity:.3;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes tin-l{from{opacity:.3;transform:translateX(-24px)}to{opacity:1;transform:none}}
+/* Short or zoomed screens: smaller drawing and gaps so the words get the room. */
+@media (max-height:700px){.tart svg{width:84px;height:59px}.tcard h1{font-size:22px;margin-top:4px}.tcard{padding-top:12px}}
+@media (max-height:480px){.tart{display:none}.tnav button{min-height:46px}.tdots{padding:6px 0 2px}}

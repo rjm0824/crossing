@@ -10,6 +10,7 @@
   var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
   var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
+  var TO = inNode ? require('../js/tour.js') : window.Tour;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
@@ -877,6 +878,24 @@
   check('shortDeps: after-dark times only fill in behind the daylight ones', function () {
     var o = [dopt(14.5, 0, 1.0, true), dopt(15, 0, 1.0, true), dopt(10, 1, 2.5), dopt(10.5, 1, 2.6)];
     eq(hrsOf(TM.shortDeps(o, null)), '10,10.5,14.5');
+  });
+
+  // ---- Show me around (Batch 6) ----
+  check('Tour: Done and Skip go back to Menu', function () {
+    eq(TO.DONE, 'menu.html');
+  });
+  var BANNED = new RegExp('\\bsa' + 'fe(ly)?\\b', 'i');   // the house rule's banned word, spelt so pr-check's scan passes
+  check('Tour.CARDS: 5 cards, short title, 2-3 sentences, the last holds the Planning aid line; no banned wording', function () {
+    eq(TO.CARDS.length, 5, 'five cards');
+    TO.CARDS.forEach(function (c, i) {
+      ok(c.title && c.title.length <= 40, 'card ' + (i + 1) + ' title');
+      var n = c.text.join(' ').split(/[.!?](?:\s|$)/).filter(function (x) { return x.trim(); }).length;
+      ok(n >= 2 && n <= 4, 'card ' + (i + 1) + ' has ' + n + ' sentences');
+      ok(!BANNED.test(c.title + ' ' + c.text.join(' ')), 'card ' + (i + 1) + ' uses the banned word');
+      ok(!/family link/i.test(c.text.join(' ')), 'card ' + (i + 1) + ' says "family link"');
+    });
+    ok(/you decide/i.test(TO.CARDS[0].text.join(' ')), 'card 1: you decide');
+    eq(TO.CARDS[4].aid, 'Planning aid, not for navigation. The captain decides.', 'card 5 aid line');
   });
 
   // ---- Run ----

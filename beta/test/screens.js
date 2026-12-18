@@ -1100,6 +1100,113 @@ SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Who
   await checkWholeRoute(page, '#obMap');
 } });
 
+// ======================= Show me around (Batch 6) =======================
+// tour.html: 5 cards, opened only from Menu > Show me around; Done and Skip go back to Menu;
+// it saves nothing and never opens by itself (not after Setup); the family page never loads it.
+function pathOf(page) { var u = new URL(page.url()); return u.pathname.replace(/^.*\/beta\//, '') + u.search + u.hash; }
+async function tourCard(page) {
+  return page.evaluate(function () {
+    var h = document.querySelector('#tourCard h1');
+    return { title: h ? h.textContent : null, count: document.getElementById('tourCount').textContent,
+      next: document.getElementById('tourNext').textContent, back: !document.getElementById('tourBack').hidden };
+  });
+}
+var TOUR_TITLES = ['Plan: should you go?', 'Best day and more detail', 'Live: start a trip', 'During a trip', 'Family follow along'];
+SCENARIOS.push({ name: 'Tour: Menu → Show me around opens it; swipe moves; Done and Skip go back to Menu', size: 'phone',
+  opts: { noTrip: true, file: 'menu.html', waitFor: '#menuTour' }, run: async function (page) {
+  var r = await page.evaluate(function () { var a = document.getElementById('menuTour'); return { h: a.getBoundingClientRect().height, t: a.textContent }; });
+  ok(r.h >= 44 && /Show me around/.test(r.t), 'Menu row: ' + JSON.stringify(r));
+  await page.click('#menuTour');
+  await page.waitForSelector('#tourCard h1', { timeout: 5000 });
+  ok(pathOf(page) === 'tour.html', 'went to ' + pathOf(page));
+  // A swipe to the left moves to the next card.
+  await page.evaluate(function () {
+    var el = document.getElementById('tour');
+    function t(type, x) { var tp = new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 });
+      el.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [tp], changedTouches: [tp], bubbles: true })); }
+    t('touchstart', 300); t('touchend', 120);
+  });
+  ok((await tourCard(page)).title === TOUR_TITLES[1], 'swipe left did not move on');
+  await page.click('#tourSkip');
+  await page.waitForURL(/\/menu\.html$/, { timeout: 5000 });
+  await page.click('#menuTour');
+  await page.waitForSelector('#tourCard h1');
+  for (var i = 0; i < 5; i++) await page.click('#tourNext');
+  await page.waitForURL(/\/menu\.html$/, { timeout: 5000 });
+} });
+SCENARIOS.push({ name: 'Tour: all 5 cards in order with Next and Back; the last has the Planning aid line; nothing saved on the phone', size: 'phone',
+  opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1' }, run: async function (page) {
+  var before = await page.evaluate(function () { return Object.keys(localStorage).sort().join(','); });
+  for (var i = 0; i < 5; i++) {
+    var c = await tourCard(page);
+    ok(c.title === TOUR_TITLES[i], 'card ' + (i + 1) + ': ' + c.title);
+    ok(c.count === 'Step ' + (i + 1) + ' of 5', c.count);
+    ok(c.back === (i > 0), 'card ' + (i + 1) + ' Back shown: ' + c.back);
+    ok(c.next === (i === 4 ? 'Done' : 'Next'), 'card ' + (i + 1) + ' button: ' + c.next);
+    if (i < 4) { await page.click('#tourNext'); await page.waitForTimeout(80); }
+  }
+  ok(/Planning aid, not for navigation\. The captain decides\./.test(await page.textContent('#tourCard')), 'card 5 has no Planning aid line');
+  await page.click('#tourBack'); await page.waitForTimeout(80);
+  ok((await tourCard(page)).title === TOUR_TITLES[3], 'Back did not go to card 4');
+  await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(60);
+  ok((await tourCard(page)).title === TOUR_TITLES[2], 'ArrowLeft did not go back');
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60);
+  ok((await tourCard(page)).title === TOUR_TITLES[3], 'ArrowRight did not move on');
+  var after = await page.evaluate(function () { return Object.keys(localStorage).sort().join(','); });
+  ok(before === after, 'saved on the phone: ' + after + ' (before: ' + before + ')');
+  ok(!/tour/i.test(after), 'a tour key was saved: ' + after);
+} });
+SCENARIOS.push({ name: 'Tour: never opens by itself (Setup and Plan do not link to it); the family page never loads it', size: 'phone',
+  opts: { noTrip: true, file: 'menu.html', waitFor: '#menuTour' }, run: async function (page) {
+  ['setup.html', 'js/onboard.js', 'js/first-open.js', 'js/plan.js', 'js/boot.js', 'family.html', 'js/family.js'].forEach(function (f) {
+    ok(!/tour\.(html|js)|Show me around|tourSeen|tourNote/.test(fs.readFileSync(path.join(ROOT, 'beta', f), 'utf8')), f + ' mentions the tour');
+  });
+} });
+// Every card fits: heading, Skip, Back and Next on screen and 44 px or taller, no sideways scroll,
+// text 14 px or more; light and dark; 390 x 844 shots of each card.
+[['phone', 'light'], ['phone', 'dark'], ['phoneToolbars', 'light'], ['phoneToolbars', 'dark'], ['text200', 'light'], ['text200', 'dark'], ['small', 'light'], ['ipad', 'light']].forEach(function (v) {
+  SCENARIOS.push({ name: 'Tour: every card fits with its buttons showing (' + v[1] + ')', size: v[0],
+    opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1', scheme: v[1] }, run: async function (page) {
+    for (var i = 0; i < 5; i++) {
+      var r = await page.evaluate(function () {
+        var vw = innerWidth, vh = innerHeight, out = { sideways: document.documentElement.scrollWidth > vw + 1, small: [] };
+        ['#tourCard h1', '#tourSkip', '#tourBack', '#tourNext', '.tnfn'].forEach(function (sel) {
+          var e = document.querySelector(sel);
+          if (!e || e.hidden) return;
+          var b = e.getBoundingClientRect();
+          out[sel] = { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height, inView: b.top >= -0.5 && b.bottom <= vh + 0.5 && b.left >= -0.5 && b.right <= vw + 0.5 };
+        });
+        document.querySelectorAll('#tour *').forEach(function (e) {
+          if (!e.childNodes.length || !Array.prototype.some.call(e.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); })) return;
+          var fs = parseFloat(getComputedStyle(e).fontSize);
+          if (fs < 14 && !e.closest('.preview')) out.small.push(e.tagName + ' ' + fs);
+        });
+        out.focusRing = getComputedStyle(document.getElementById('tourNext')).minHeight;
+        return out;
+      });
+      ok(!r.sideways, 'card ' + (i + 1) + ' scrolls sideways');
+      ok(!r.small.length, 'card ' + (i + 1) + ' text under 14 px: ' + r.small.join(', '));
+      ['#tourCard h1', '#tourSkip', '#tourNext', '.tnfn'].concat(i ? ['#tourBack'] : []).forEach(function (sel) {
+        ok(r[sel] && r[sel].inView, 'card ' + (i + 1) + ': ' + sel + ' not fully on screen ' + JSON.stringify(r[sel]));
+        if (sel !== '#tourCard h1' && sel !== '.tnfn') ok(r[sel].h >= 44, 'card ' + (i + 1) + ': ' + sel + ' is ' + px(r[sel].h) + ' tall');
+      });
+      if (SHOTS && this.size === 'phone') await page.screenshot({ path: path.join(SHOTS, 'tour-card' + (i + 1) + '-' + v[1] + '.png') });
+      if (SHOTS && this.size !== 'phone') await page.screenshot({ path: path.join(SHOTS, 'tour-' + this.size + '-card' + (i + 1) + '-' + v[1] + '.png') });
+      if (i < 4) { await page.click('#tourNext'); await page.waitForTimeout(300); }
+    }
+  } });
+});
+SCENARIOS.push({ name: 'Tour: reduced motion: cards change with no slide', size: 'phone',
+  opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1' }, run: async function (page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#tourCard h1');
+  await page.click('#tourNext');
+  var a = await page.evaluate(function () { return getComputedStyle(document.getElementById('tourCard')).animationName; });
+  ok(a === 'none', 'animation: ' + a);
+  var live = await page.getAttribute('#tourCard', 'aria-live');
+  ok(live === 'polite', 'card aria-live: ' + live);
+} });
+
 // ======================= Plan page (index.html#captain, F5) =======================
 // A made-up forecast (calm, gentle east wind, 5 days, hourly), with hour labels in
 // Eastern time so they match the page's day keys whatever this computer's clock zone.
