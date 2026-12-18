@@ -885,6 +885,19 @@
   check('Tour: Done and Skip go back to Menu', function () {
     eq(TO.DONE, 'menu.html');
   });
+  check('Tour.leaveBy: back when it came from Menu (no Menu → Menu history), else replace with Menu', function () {
+    var o = 'https://rjm0824.github.io';
+    eq(TO.leaveBy(o + '/crossing/beta/menu.html', o), 'back');
+    eq(TO.leaveBy(o + '/crossing/beta/menu.html?panel=1', o), 'back');
+    eq(TO.leaveBy('', o), 'replace', 'opened straight from a link');
+    eq(TO.leaveBy(o + '/crossing/beta/live.html', o), 'replace');
+    eq(TO.leaveBy('https://example.com/menu.html', o), 'replace', 'another site');
+    eq(TO.leaveBy('not a url', o), 'replace');
+  });
+  check('Tour card 3 says "when you left", as the Start tip and the panel label (Left at) do', function () {
+    ok(/when you left/.test(TO.CARDS[2].text.join(' ')), 'card 3: ' + TO.CARDS[2].text.join(' '));
+    ok(/when you left/.test(TI.LIST[1].text), 'Start tip: ' + TI.LIST[1].text);
+  });
   var BANNED = new RegExp('\\bsa' + 'fe(ly)?\\b', 'i');   // the house rule's banned word, spelt so pr-check's scan passes
   check('Tour.CARDS: 5 cards, short title, 2-3 sentences, the last holds the Planning aid line; no banned wording', function () {
     eq(TO.CARDS.length, 5, 'five cards');
@@ -914,8 +927,9 @@
     var by = {}; TI.LIST.forEach(function (t) { by[t.place] = t.text; });
     eq(by.plan, 'This is the call for the selected day and time. It\'s a planning aid: you decide.');
     eq(by['live-ready'], 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.');
-    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools has the rest.');
-    eq(by.family, 'Send this link to the people who follow you. They need no app.');
+    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.');
+    eq(by.family, 'Tap Share again to send the tracking link to the people who follow you. They need no app.');
+    eq(TI.LIST[3].target, '#famShare', 'the Family tip points at Share again');
     TI.LIST.forEach(function (t) {
       ok(t.text.length <= 120, t.id + ' is ' + t.text.length + ' characters');
       ok(!BANNED.test(t.text), t.id + ' uses the banned word');
@@ -936,7 +950,7 @@
     eq(TI.nextFor('plan', [], {}).id, 'plan-call');
     eq(TI.nextFor('live-ready', [], {}).id, 'live-start');
     eq(TI.nextFor('live-trip', [], {}).id, 'live-bar');
-    eq(TI.nextFor('family', [], {}).id, 'family-link');
+    eq(TI.nextFor('family', [], { underway: true }).id, 'family-link');
     eq(TI.nextFor('plan', ['plan-call'], {}), null);
     eq(TI.nextFor('nowhere', [], {}), null);
   });
@@ -944,13 +958,21 @@
     eq(TI.nextFor('live-trip', ['live-start'], { shownThisVisit: true }), null);
     eq(TI.nextFor('live-trip', ['live-start'], { shownThisVisit: false }).id, 'live-bar');
   });
-  check('Tips.nextFor: none in a panel over Live, on the tracking page, or while something is open', function () {
+  check('Tips.nextFor: in a panel over Live only the Family tip; none on the tracking page, or while something is open', function () {
     eq(TI.nextFor('plan', [], { inPanel: true }), null);
-    eq(TI.nextFor('family', [], { trackingPage: true }), null);
+    eq(TI.nextFor('family', [], { inPanel: true, underway: true }).id, 'family-link', 'Family panel during a trip');
+    eq(TI.nextFor('family', [], { trackingPage: true, underway: true }), null);
     eq(TI.nextFor('live-ready', [], { busy: true }), null);
+    eq(TI.nextFor('family', [], { underway: true, busy: true }), null);
   });
-  check('Tips.nextFor: the trip-bar tip never while an overdue notice shows', function () {
+  check('Tips.nextFor: the Family tip only while a trip is underway (not after it ends, not with no trip)', function () {
+    eq(TI.nextFor('family', [], {}), null);
+    eq(TI.nextFor('family', [], { underway: false }), null);
+    eq(TI.nextFor('family', [], { underway: true }).id, 'family-link');
+  });
+  check('Tips.nextFor: no tip at all while an overdue notice shows', function () {
     eq(TI.nextFor('live-trip', [], { overdue: true }), null);
+    eq(TI.nextFor('family', [], { overdue: true, underway: true, inPanel: true }), null);
     eq(TI.nextFor('live-trip', [], { overdue: false }).id, 'live-bar');
   });
   check('Tips.place: which place a page is', function () {

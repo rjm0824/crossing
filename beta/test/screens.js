@@ -91,10 +91,11 @@ function seedScript(opts) {
     'cx:beta:trip': JSON.stringify(trip)
   };
   if (opts.noTrip) delete data['cx:beta:trip'];
+  if (opts.blank) data = {};     // a fresh phone: nothing saved at all (the whole-first-session check)
   // One-time tips (Batch 6): every tip counts as seen, so the older checks see the
   // page as before; the tip checks open a fresh phone with freshTips. The family
   // tracking page gets nothing extra (it must save nothing).
-  if (!opts.freshTips && !opts.family) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
+  if (!opts.freshTips && !opts.family && !opts.blank) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
   for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
@@ -109,7 +110,8 @@ async function openLive(browser, base, sizeName, opts) {
   var s = SIZES[sizeName];
   var ctx = await browser.newContext({
     viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale, isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true,
-    serviceWorkers: 'block', colorScheme: (opts && opts.scheme) || 'light'
+    serviceWorkers: 'block', colorScheme: (opts && opts.scheme) || 'light',
+    timezoneId: opts && opts.forecast ? 'America/New_York' : undefined
   });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   var codeGiven = false;
@@ -120,6 +122,13 @@ async function openLive(browser, base, sizeName, opts) {
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ version: opts.su.v }) });
     }
     if (url.indexOf(base) === 0) return route.continue();
+    // The whole-first-session check also opens Plan: the same stand-in forecast as openPlan.
+    if (opts && opts.forecast) {
+      var fj = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
+      if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return fj(fakeForecast(url));
+      if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return fj({ features: [] });
+      if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return fj(fakeTides(url));
+    }
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) {
       var file = path.join(LEAFLET_DIR, m[1].replace('.min', ''));
@@ -1135,10 +1144,20 @@ SCENARIOS.push({ name: 'Tour: Menu → Show me around opens it; swipe moves; Don
   ok((await tourCard(page)).title === TOUR_TITLES[1], 'swipe left did not move on');
   await page.click('#tourSkip');
   await page.waitForURL(/\/menu\.html$/, { timeout: 5000 });
+  // Back, not a second Menu: the Back arrow then leaves the app's Menu, not Menu → Menu.
+  var idx = function () { return page.evaluate(function () { return navigation.currentEntry.index; }); };
+  ok(await idx() === 0, 'Skip left a Menu → Menu history (entry ' + await idx() + ')');
   await page.click('#menuTour');
   await page.waitForSelector('#tourCard h1');
   for (var i = 0; i < 5; i++) await page.click('#tourNext');
   await page.waitForURL(/\/menu\.html$/, { timeout: 5000 });
+  ok(await idx() === 0, 'Done left a Menu → Menu history (entry ' + await idx() + ')');
+} });
+SCENARIOS.push({ name: 'Tour: opened straight from a link (not from Menu), Done goes to Menu in place', size: 'phone',
+  opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1' }, run: async function (page) {
+  await page.click('#tourSkip');
+  await page.waitForURL(/\/menu\.html$/, { timeout: 5000 });
+  ok(await page.evaluate(function () { return navigation.currentEntry.index; }) === 0, 'tour left in the history');
 } });
 SCENARIOS.push({ name: 'Tour: all 5 cards in order with Next and Back; the last has the Planning aid line; nothing saved on the phone', size: 'phone',
   opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1' }, run: async function (page) {
@@ -1211,11 +1230,20 @@ SCENARIOS.push({ name: 'Tour: 200 % text: "More below" cue shows while the card 
       var c = document.getElementById('tourCard'), m = document.getElementById('tourMore');
       var vis = function () { return !!m && !m.hidden && getComputedStyle(m).display !== 'none' && m.getClientRects().length > 0; };
       var out = { scrolls: c.scrollHeight > c.clientHeight + 1, top: vis(), h: m ? m.getBoundingClientRect().height : 0, txt: m ? m.textContent : '' };
+      var cs = getComputedStyle(c), cr = c.getBoundingClientRect(), mr = m.getBoundingClientRect(), art = c.querySelector('.tart');
+      out.pill = { textBottom: cr.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom), cardRight: cr.right, top: mr.top, right: mr.right, h: mr.height,
+        art: !!art && getComputedStyle(art).display !== 'none' };
       c.scrollTop = c.scrollHeight; c.dispatchEvent(new Event('scroll'));
       out.end = vis();
       return out;
     });
     await page.waitForTimeout(60);
+    var pill = r.pill;
+    ok(!pill.art, 'card ' + (i + 1) + ': the drawing shows at 200 % text');
+    if (r.top) {
+      ok(pill.top >= pill.textBottom - 0.5, 'card ' + (i + 1) + ': "More below" sits on the words ' + JSON.stringify(pill));
+      ok(pill.h <= 26 && pill.right >= pill.cardRight - 24, 'card ' + (i + 1) + ': "More below" too big or not at the edge ' + JSON.stringify(pill));
+    }
     if (r.scrolls) {
       sawScroll = true;
       ok(r.top, 'card ' + (i + 1) + ': scrolls but no "More below" cue');
@@ -1289,6 +1317,12 @@ function tipPlaced(t, id, opts) {
   else ok(t.tip.top >= t.target.bottom - 0.5 && t.arrowY <= t.tip.top + 8, 'tip below but overlaps its target ' + JSON.stringify([t.tip, t.target]));
   if (opts.above) ok(t.up, 'tip is not above its target');
 }
+// The bar tip leaves Trip tools in sight when there is room above it (fix round 2).
+async function barTipClearOfTools(page, t) {
+  var tb = await page.evaluate(function () { var r = document.getElementById('toolsBtn').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+  var room = tb.top - 12 - (t.tip.bottom - t.tip.top) >= 8 && t.thumb && tb.bottom <= t.thumb.top;   // Trip tools shows above the bar, with room over it
+  if (room) ok(!(t.tip.bottom > tb.top + 0.5 && t.tip.top < tb.bottom - 0.5), 'the bar tip covers Trip tools ' + JSON.stringify([t.tip, tb]));
+}
 async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); }
 
 ['light', 'dark'].forEach(function (scheme) {
@@ -1313,12 +1347,13 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
     var t = await tipInfo(page, '#thumbBar .tbIn');
     tipPlaced(t, 'live-bar', { above: true });
     ok(t.thumb && t.tip.bottom <= t.thumb.top + 0.5, 'tip covers the thumb bar ' + JSON.stringify([t.tip, t.thumb]));
+    await barTipClearOfTools(page, t);
     await tipShot(page, 'tip-live-bar-' + scheme);
   } });
-  SCENARIOS.push({ name: 'Tips: Family tab, fresh phone: one tip at the tracking link (' + scheme + ')', size: 'phone',
+  SCENARIOS.push({ name: 'Tips: Family tab during a trip, fresh phone: one tip at Share again (' + scheme + ')', size: 'phone',
     opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar', scheme: scheme }, run: async function (page) {
     await waitTip(page);
-    tipPlaced(await tipInfo(page, '#famLink'), 'family-link');
+    tipPlaced(await tipInfo(page, '#famShare'), 'family-link');
     await tipShot(page, 'tip-family-' + scheme);
   } });
 });
@@ -1328,17 +1363,22 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
     await waitTip(page);
     tipPlaced(await tipInfo(page, '#startBtn'), 'live-start');
     if (SHOTS) await tipShot(page, 'tip-' + size + '-live-start');
+    // It never covers "Adjust this trip" (big text: it goes above Start trip).
+    var adj = await page.evaluate(function () { var r = document.getElementById('adjBtn').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+    var t = await tipInfo(page);
+    ok(!(t.tip.bottom > adj.top + 0.5 && t.tip.top < adj.bottom - 0.5), 'the Start tip covers Adjust this trip ' + JSON.stringify([t.tip, adj]));
   } });
   SCENARIOS.push({ name: 'Tips: Live bar tip placed right at ' + size, size: size, opts: { freshTips: true }, run: async function (page) {
     await waitTip(page);
     var t = await tipInfo(page, '#thumbBar .tbIn');
     tipPlaced(t, 'live-bar', { above: true });
     ok(t.thumb && t.tip.bottom <= t.thumb.top + 0.5, 'tip covers the thumb bar');
+    await barTipClearOfTools(page, t);
     if (SHOTS) await tipShot(page, 'tip-' + size + '-live-bar');
   } });
   SCENARIOS.push({ name: 'Tips: Family tab tip placed right at ' + size, size: size, opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
     await waitTip(page);
-    tipPlaced(await tipInfo(page, '#famLink'), 'family-link');
+    tipPlaced(await tipInfo(page, '#famShare'), 'family-link');
     if (SHOTS) await tipShot(page, 'tip-' + size + '-family');
   } });
 });
@@ -1389,9 +1429,10 @@ SCENARIOS.push({ name: 'Tips: Escape pressed with focus outside the tip is not s
     return { got: got, open: !!document.querySelector('.cxtip') };
   });
   ok(r.got, 'the page never saw Escape while focus was outside the tip');
-  ok(!r.open, 'Escape did not close the tip');
+  ok(r.open, 'Escape closed the tip though focus was outside it (it belongs to the page)');
+  ok(!/live-start/.test((await tipInfo(page)).saved || ''), 'Escape outside the tip marked it seen');
 } });
-SCENARIOS.push({ name: 'Tips: never two in one visit: Start tip, then a trip started on the same page shows no bar tip; the next visit does', size: 'phone',
+SCENARIOS.push({ name: 'Tips: Start tip, Got it, then the captain\'s own Start: the trip screen is a new place and shows the bar tip (one at a time)', size: 'phone',
   opts: { noTrip: true, freshTips: true, query: '?practice=1' }, run: async function (page) {
   await waitTip(page);
   ok((await tipInfo(page)).id === 'live-start', 'first tip is not Start trip');
@@ -1402,12 +1443,45 @@ SCENARIOS.push({ name: 'Tips: never two in one visit: Start tip, then a trip sta
   });
   await page.click('#startBtn');
   await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
-  await page.waitForTimeout(1500);
-  ok((await tipInfo(page)).n === 0, 'a second tip showed in the same visit');
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  await waitTip(page, 6000);
+  var t = await tipInfo(page);
+  ok(t.n === 1 && t.id === 'live-bar', 'no bar tip after Start: ' + JSON.stringify({ n: t.n, id: t.id }));
+} });
+SCENARIOS.push({ name: 'Tips: a trip already under way when Live opens is one visit: no bar tip in the same visit as another tip', size: 'phone',
+  opts: { freshTips: true }, run: async function (page) {
   await waitTip(page);
-  ok((await tipInfo(page)).id === 'live-bar', 'the next visit did not show the bar tip');
+  ok((await tipInfo(page)).id === 'live-bar', 'bar tip did not show');
+  await page.click('.cxtip .cxgot');
+  await page.waitForTimeout(1200);
+  ok((await tipInfo(page)).n === 0, 'another tip showed');
+} });
+SCENARIOS.push({ name: 'Tips: no tip while a text field has focus', size: 'phone',
+  opts: { noTrip: true, freshTips: true }, run: async function (page) {
+  await page.evaluate(function () { localStorage.removeItem('cx:beta:tipsSeen'); });
+  await page.context().addInitScript('document.addEventListener("DOMContentLoaded",function(){var n=document.getElementById("capName");if(n){n.closest("[hidden]")&&(n.closest("[hidden]").hidden=false);n.focus();}});');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(1800);
+  var r = await page.evaluate(function () { return { focus: document.activeElement && document.activeElement.id, n: document.querySelectorAll('.cxtip').length }; });
+  ok(r.focus === 'capName', 'the field lost focus: ' + r.focus);
+  ok(r.n === 0, 'a tip showed while typing');
+} });
+SCENARIOS.push({ name: 'Tips: a sheet that opens over a tip closes it, not counted as seen', size: 'phone',
+  opts: { freshTips: true }, run: async function (page) {
+  await waitTip(page);
+  await page.evaluate(function () { document.getElementById('toolsSheet').showModal(); });
+  await page.waitForTimeout(300);
+  var t = await tipInfo(page);
+  ok(t.n === 0, 'the tip stayed open over Trip tools');
+  ok(!/live-bar/.test(t.saved || ''), 'saved as seen though the sheet closed it: ' + t.saved);
+} });
+SCENARIOS.push({ name: 'Tips: a text field that takes focus over a tip closes it, not counted as seen', size: 'phone',
+  opts: { noTrip: true, freshTips: true }, run: async function (page) {
+  await waitTip(page);
+  await page.evaluate(function () { var n = document.getElementById('capName'); var h = n.closest('[hidden]'); if (h) h.hidden = false; n.focus(); });
+  await page.waitForTimeout(300);
+  var t = await tipInfo(page);
+  ok(t.n === 0, 'the tip stayed open while typing');
+  ok(!/live-start/.test(t.saved || ''), 'saved as seen: ' + t.saved);
 } });
 SCENARIOS.push({ name: 'Tips: no bar tip while an overdue notice shows', size: 'phone',
   opts: { freshTips: true, overdueInMs: -60e3 }, run: async function (page) {
@@ -1426,19 +1500,39 @@ SCENARIOS.push({ name: 'Tips: an overdue notice that comes while the bar tip is 
   ok(od.n === 0, 'tip still open over the overdue notice');
   ok(!/live-bar/.test(od.saved || ''), 'the bar tip was saved as seen though the notice closed it: ' + od.saved);
 } });
-SCENARIOS.push({ name: 'Tips: none in a panel over Live (Family tab opened from the trip)', size: 'phone',
+SCENARIOS.push({ name: 'Tips: in a panel over Live only the Family tip shows (Plan panel: none; Family panel: Share again)', size: 'phone',
   opts: { freshTips: true, seed: { 'cx:beta:tipsSeen': ['live-bar'] } }, run: async function (page) {
   await page.waitForTimeout(1200);
   ok((await tipInfo(page)).n === 0, 'a tip showed on Live though seen');
-  await page.click('nav.tabbar a[href*="family-tab"]');
+  await page.click('nav.tabbar a[href*="index.html"]');
   await page.waitForSelector('.lp iframe', { timeout: 5000 });
+  await page.waitForTimeout(2500);
+  ok(await page.frameLocator('.lp iframe').locator('.cxtip').count() === 0, 'a tip showed in the Plan panel');
+  await page.click('nav.tabbar a[href*="family-tab"]');
+  await page.waitForFunction(function () { var f = document.querySelector('.lp iframe'); return f && /family-tab/.test(f.src); }, null, { timeout: 5000 });
   var f = page.frameLocator('.lp iframe');
-  await f.locator('#famLink').waitFor({ timeout: 5000 });
-  await page.waitForTimeout(1500);
-  var n = await f.locator('.cxtip').count();
-  ok(n === 0, 'a tip showed inside the panel');
+  await f.locator('.cxtip').waitFor({ timeout: 5000 });
+  var t = await page.frames().find(function (x) { return /family-tab/.test(x.url()); }).evaluate(function () {
+    var tip = document.querySelector('.cxtip'), r = tip.getBoundingClientRect(), s = document.getElementById('famShare').getBoundingClientRect();
+    return { n: document.querySelectorAll('.cxtip').length, id: tip.getAttribute('data-tip'), text: tip.querySelector('p').textContent, below: r.top >= s.bottom - 0.5 || r.bottom <= s.top + 0.5 };
+  });
+  ok(t.n === 1 && t.id === 'family-link', 'no Family tip in the panel: ' + JSON.stringify(t));
+  ok(t.text === TIP_TEXT['family-link'], 'text: ' + t.text);
+  ok(t.below, 'the tip covers Share again');
+  ok((await tipInfo(page)).n === 0, 'a tip showed on Live under the panel');
+  await f.locator('.cxtip .cxgot').click();
   var saved = await page.evaluate(function () { return localStorage.getItem('cx:beta:tipsSeen'); });
-  ok(!/family-link/.test(saved), 'the panel marked the Family tip as seen: ' + saved);
+  ok(/family-link/.test(saved), 'Got it in the panel did not save the Family tip as seen: ' + saved);
+} });
+SCENARIOS.push({ name: 'Tips: Family tab after the trip ended (link still open) or with no trip: no tip', size: 'phone',
+  opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar', seed: { 'cx:beta:trip': { tripKey: 'old-trip', familyKey: 'old-family-key', dir: 'over', startedAt: Date.now() - 5 * 3600e3, plannedArrival: Date.now() - 3600e3, overdueAt: Date.now(), status: 'ended', endedAt: Date.now() - 30 * 60e3, endedHow: 'arrived', boat: 'My boat' } } }, run: async function (page) {
+  await page.waitForTimeout(1500);
+  ok(await page.evaluate(function () { return !document.getElementById('famTrip').hidden && document.getElementById('famShare').hidden; }), 'not the ended-trip view');
+  var t = await tipInfo(page);
+  ok(t.n === 0 && !/family-link/.test(t.saved || ''), 'a tip after the trip ended: ' + JSON.stringify({ n: t.n, saved: t.saved }));
+  await page.evaluate(function () { localStorage.removeItem('cx:beta:trip'); });
+  await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
+  ok((await tipInfo(page)).n === 0, 'a tip with no trip');
 } });
 SCENARIOS.push({ name: 'Tips: the tracking page never loads tips and saves nothing', size: 'phone',
   opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, freshTips: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
@@ -1451,10 +1545,13 @@ SCENARIOS.push({ name: 'Tips: Menu → Show tips again clears the list; the Live
   opts: { noTrip: true, file: 'menu.html', waitFor: '#menuTipsAgain' }, run: async function (page) {
   var h = await page.evaluate(function () { return document.getElementById('menuTipsAgain').getBoundingClientRect().height; });
   ok(h >= 44, 'row is ' + px(h) + ' tall');
+  var sub = await page.textContent('#tipsAgainSay');
+  ok(sub === 'One tip on Plan, Live, a first trip and Family', 'Menu subtitle: ' + sub);
   ok((await tipInfo(page)).saved, 'nothing seeded');
   await page.click('#menuTipsAgain');
   ok((await tipInfo(page)).saved === null, 'list not cleared');
   ok(/Done/.test(await page.textContent('#tipsAgainSay')), 'no confirmation');
+  ok(/a first trip/.test(await page.textContent('#tipsAgainSay')), 'confirmation does not name all four: ' + await page.textContent('#tipsAgainSay'));
   await page.goto(page.url().replace('menu.html', 'live.html'), { waitUntil: 'load' });
   await waitTip(page);
   ok((await tipInfo(page)).id === 'live-start', 'Start trip tip did not come back');
@@ -1469,6 +1566,87 @@ SCENARIOS.push({ name: 'new version: no reload while a tip is open; it reloads a
   await Promise.all([page.waitForEvent('load', { timeout: 10000 }), page.click('.cxtip .cxgot')]);
   ok(await reloaded(page), 'did not reload after Got it');
 } });
+
+// ---- The whole first session on a fresh phone (fix round 2) ----
+// Nothing saved: Setup (skip) → Plan tip → Live Start tip → a practice trip →
+// bar tip → Family panel during the trip → Family tip → Menu → Show me around → Done.
+// Practice runs open with ?practice=1 (there is no practice button in the app yet),
+// so the Live step opens live.html?practice=1 after the Live tab showed the Start tip.
+[['phoneToolbars', 'light'], ['phoneToolbars', 'dark'], ['text200', 'light'], ['text200', 'dark']].forEach(function (v) {
+  SCENARIOS.push({ name: 'Tips: whole first session on a fresh phone, one tip at a time (' + v[0] + ', ' + v[1] + ')', size: v[0],
+    opts: { blank: true, forecast: true, scheme: v[1], file: 'index.html', query: '#captain', waitFor: 'a.linkbtn' }, run: async function (page) {
+    var tag = 'session-' + v[0] + '-' + v[1] + '-', step = 0;
+    var snap = async function (name, p) { step++; if (SHOTS) await (p || page).screenshot({ path: path.join(SHOTS, tag + step + '-' + name + '.png') }); };
+    var oneTip = async function (id, sel) {
+      await waitTip(page, 10000);
+      var t = await tipInfo(page, sel);
+      tipPlaced(t, id);
+      return t;
+    };
+    // 1. Setup, skipped.
+    ok(/^setup\.html/.test(pathOf(page)), 'a fresh phone did not open Setup first: ' + pathOf(page));
+    ok(await page.locator('.cxtip').count() === 0, 'a tip on Setup');
+    await snap('setup');
+    await page.click('a.linkbtn');
+    // 2. Plan: the call tip.
+    await page.waitForFunction(function () { return document.querySelectorAll('#days button').length > 1; }, null, { timeout: 10000 });
+    await page.waitForTimeout(800);
+    if (await page.evaluate(function () { return !document.querySelector('#call .badge:not(.na)'); })) {
+      await page.evaluate(function () { document.querySelector('#days button:nth-child(2)').click(); });
+    }
+    await oneTip('plan-call', '#call .badge');
+    await snap('plan-tip');
+    await page.click('.cxtip .cxgot');
+    // 3. Live (the tab): the Start tip.
+    await page.click('nav.tabbar a[href*="live.html"]');
+    await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+    await oneTip('live-start', '#startBtn');
+    await snap('live-start-tip');
+    // A practice trip (?practice=1). The Start tip was not dismissed yet, so it shows again there.
+    await page.goto(page.url().replace(/live\.html.*$/, 'live.html?practice=1'), { waitUntil: 'load' });
+    await oneTip('live-start', '#startBtn');
+    await page.click('.cxtip .cxgot');
+    await page.evaluate(function () {
+      var n = document.getElementById('capName'); if (n && !n.value) n.value = 'Test';
+      var i = document.getElementById('invite'); if (i) i.value = 'test-invite';
+    });
+    await page.click('#startBtn');
+    await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+    // 4. The trip screen: the bar tip.
+    var bar = await oneTip('live-bar', '#thumbBar .tbIn');
+    ok(bar.up, 'bar tip is not above the bar');
+    await snap('live-bar-tip');
+    await page.click('.cxtip .cxgot');
+    // 5. Family panel during the trip: the Family tip at Share again.
+    await page.click('nav.tabbar a[href*="family-tab"]');
+    await page.waitForSelector('.lp iframe', { timeout: 5000 });
+    var f = page.frameLocator('.lp iframe');
+    await f.locator('.cxtip').waitFor({ timeout: 8000 });
+    var ft = await f.locator('.cxtip').getAttribute('data-tip');
+    ok(ft === 'family-link', 'Family panel tip: ' + ft);
+    var fb = await f.locator('.cxtip').boundingBox(), sb = await f.locator('#famShare').boundingBox();
+    ok(fb.y >= sb.y + sb.height - 0.5 || fb.y + fb.height <= sb.y + 0.5, 'the Family tip covers Share again ' + JSON.stringify([fb, sb]));
+    ok(await f.locator('.cxtip').count() === 1 && (await tipInfo(page)).n === 0, 'more than one tip');
+    await page.waitForTimeout(250);
+    await snap('family-panel-tip');
+    await f.locator('.cxtip .cxgot').click();
+    var saved = JSON.parse(await page.evaluate(function () { return localStorage.getItem('cx:beta:tipsSeen'); }) || '[]');
+    ok(saved.sort().join(',') === ALL_TIPS.slice().sort().join(','), 'not all four tips seen: ' + saved.join(','));
+    // 6. Menu → Show me around → Done, back to Menu.
+    await page.click('nav.tabbar a[href*="menu.html"]');
+    await page.waitForFunction(function () { var x = document.querySelector('.lp iframe'); return x && /menu\.html/.test(x.src); }, null, { timeout: 5000 });
+    await f.locator('#menuTour').click();
+    await f.locator('#tourCard h1').waitFor({ timeout: 5000 });
+    await snap('tour');
+    for (var i = 0; i < 5; i++) { await f.locator('#tourNext').click(); await page.waitForTimeout(120); }
+    await f.locator('#menuTour').waitFor({ timeout: 5000 });
+    ok(await f.locator('.cxtip').count() === 0 && (await tipInfo(page)).n === 0, 'a tip after the tour');
+    await snap('menu-after-tour');
+    var after = await page.evaluate(function () { return localStorage.getItem('cx:beta:tipsSeen'); });
+    ok(!/tour/i.test(await page.evaluate(function () { return Object.keys(localStorage).join(','); })), 'the tour saved something');
+    ok(after && JSON.parse(after).length === 4, 'seen list changed: ' + after);
+  } });
+});
 
 // ======================= Plan page (index.html#captain, F5) =======================
 // A made-up forecast (calm, gentle east wind, 5 days, hourly), with hour labels in
@@ -1925,6 +2103,29 @@ async function planTipFresh(page) {
     if (SHOTS) await tipShot(h.page, 'tip-' + size + '-plan');
   } });
 });
+PLAN_SCENARIOS.push({ name: 'Tips: Plan, captain scrolled away from the call: no tip this visit and the page is not scrolled back', size: 'phone', opts: { freshTips: true }, run: async function (h) {
+  var page = h.page;
+  await page.evaluate(function () { localStorage.removeItem('cx:beta:tipsSeen'); });
+  await page.reload({ waitUntil: 'load' });
+  // Scroll away as soon as the page has its days (before the tip's half-second wait), and note any tip that ever shows.
+  await page.waitForFunction(function () {
+    if (document.querySelectorAll('#days button').length < 2) return false;
+    var sc = document.getElementById('scroller'); sc.scrollTop = 900;
+    new MutationObserver(function () { if (document.querySelector('.cxtip')) window.__sawTip = true; }).observe(document.body, { childList: true });
+    return true;
+  }, null, { timeout: 10000, polling: 'raf' });
+  var y = await page.evaluate(function () { return document.getElementById('scroller').scrollTop; });
+  ok(y > 300, 'the page did not scroll (' + y + ')');
+  await page.evaluate(function () { document.querySelector('#days button:nth-child(2)').click(); });
+  await page.waitForFunction(function () { return document.querySelector('#call .badge:not(.na)'); }, null, { timeout: 10000 });
+  await page.waitForTimeout(1500);
+  var r = await page.evaluate(function () { return { n: document.querySelectorAll('.cxtip').length, y: document.getElementById('scroller').scrollTop }; });
+  ok(r.n === 0 && !(await page.evaluate(function () { return window.__sawTip; })), 'a tip showed though the captain had scrolled away');
+  ok(Math.abs(r.y - y) < 2, 'the page was scrolled back: ' + y + ' -> ' + r.y);
+  await page.evaluate(function () { document.getElementById('scroller').scrollTop = 0; document.querySelector('#days button:nth-child(3)').click(); });
+  await page.waitForTimeout(1500);
+  ok(await page.evaluate(function () { return document.querySelectorAll('.cxtip').length; }) === 0, 'the tip came later in the same visit');
+} });
 PLAN_SCENARIOS.push({ name: 'Tips: Plan on the plain link (not captain mode): no tip', size: 'phone', opts: { freshTips: true, hash: '' }, run: async function (h) {
   await h.page.waitForTimeout(1500);
   var t = await tipInfo(h.page);

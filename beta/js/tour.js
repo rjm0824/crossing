@@ -4,7 +4,8 @@
 // with large text.
 // Opened only from Menu → Show me around (RJ, Dec 18: not shown by itself after
 // Setup; pop-up tips on the real screens come in a later step). Done or Skip
-// goes back to Menu. Saves nothing on the phone.
+// goes back to Menu: a step back when it was opened from Menu (so the history
+// is not Menu → Menu), else Menu in its place. Saves nothing on the phone.
 // Undo: delete this file, tour.html and css/tour.css, and the Menu row.
 var Tour = (function () {
   'use strict';
@@ -20,7 +21,7 @@ var Tour = (function () {
       'More detail, at the bottom of Plan, holds Get ready, Inside water, Fuel and arrival, and Check the sources.'] },
     { title: 'Live: start a trip', icon: 'start', text: [
       'When you leave, open the Live tab, check Where to and tap Start trip.',
-      'Adjust this trip, under the button, changes the overdue time, when you leave and your home port.'] },
+      'Adjust this trip, under the button, changes the overdue time, when you left and your home port.'] },
     { title: 'During a trip', icon: 'bar', text: [
       'Two buttons stay at the bottom: Stop sharing, and Copy tracking link.',
       'Everything else, like "All good" to family or adding an hour, is in Trip tools.'] },
@@ -30,7 +31,14 @@ var Tour = (function () {
       aid: 'Planning aid, not for navigation. The captain decides.' }
   ];
 
-  return { CARDS: CARDS, DONE: DONE };
+  // How Done and Skip leave: 'back' when the page before was this app's Menu, else 'replace'.
+  function leaveBy(referrer, origin) {
+    var u;
+    try { u = new URL(referrer); } catch (e) { return 'replace'; }
+    return u.origin === origin && /(^|\/)menu\.html$/.test(u.pathname) ? 'back' : 'replace';
+  }
+
+  return { CARDS: CARDS, DONE: DONE, leaveBy: leaveBy };
 })();
 if (typeof module !== 'undefined') module.exports = Tour;
 
@@ -102,7 +110,10 @@ if (typeof document !== 'undefined') (function () {
     if (k >= n) { finish(); return; }
     i = k; draw(dir);
   }
-  function finish() { location.replace(Tour.DONE); }
+  function finish() {
+    if (Tour.leaveBy(document.referrer, location.origin) === 'back' && history.length > 1) history.back();
+    else location.replace(Tour.DONE);
+  }
 
   back.addEventListener('click', function () { go(-1); });
   fwd.addEventListener('click', function () { go(1); });
