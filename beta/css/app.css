@@ -430,3 +430,12 @@ body.mapfull #scroller{overflow:hidden}
 .rbar.has-fc .rbar-fc{right:auto;margin-left:5px}
 .rbar-scale.is-tight .rbar-old,.rbar-scale.is-tight .rbar-fc{display:none}
 body.mapfull .rbar{margin:0 12px 8px}
+/* Rain ahead (Batch 11, js/rainahead.js): forecast hours after the radar pictures. The legend shows only
+   on a forecast hour: a swatch in the map's shading colours (set by the script for Light, Dark and
+   Night), "Light to heavy rain" and, in bold, "Forecast, not radar". */
+.rbar-legend{display:none;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px;margin:4px 0 2px;font-size:14px;line-height:20px;color:var(--soft)}
+.rbar.is-model .rbar-legend{display:flex}
+.rbar-sw{flex:none;width:44px;height:12px;border-radius:6px;border:1px solid var(--line)}
+.rbar-lgn{font-weight:700;color:var(--ink)}
+.rbar.is-model .rbar-src{color:var(--ink);font-weight:600}
+.leaflet-cxRain-pane canvas{position:absolute;top:0;left:0;pointer-events:none}

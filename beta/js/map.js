@@ -19,7 +19,16 @@ function initMap(){
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   // Radar (Batch 10): off until its button is tapped; a time slider under the map (js/radar.js).
   // A radar fault never stops the Plan page from starting.
-  if(window.CXRadar){try{CXRadar.attach(map);}catch(e){if(window.console)console.warn('radar',e);}}
+  // Rain ahead (Batch 11, js/rainahead.js): the slider goes on past now with forecast rain around the
+  // route; the route points' rain comes from the forecast this page already loaded (rainKnown).
+  if(window.CXRadar){try{CXRadar.attach(map,{rain:{line:RT.track,save:true,known:rainKnown}});}catch(e){if(window.console)console.warn('radar',e);}}
+}
+// The route points' forecast rain (mm) and rain chance (%) at hour t (seconds), from FC; null without it.
+function rainKnown(t){
+  if(typeof FC==='undefined'||!FC||!FC.route)return null;
+  const k=hourKey(new Date(t*1000));
+  const out=FC.route.filter(pt=>pt.wi[k]!=null).map(pt=>{const v=at(pt,k);return{lat:pt.p.lat,lon:pt.p.lon,mm:v.mm,pp:v.rain};}).filter(v=>v.mm!=null||v.pp!=null);
+  return out.length?out:null;
 }
 // ---------- Map gestures like Google Maps (RJ, Dec 18) ----------
 // As Google's "cooperative" maps: one finger on the map scrolls the page; while it drags, a dim

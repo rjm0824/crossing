@@ -150,7 +150,10 @@ function makeTripMap(element, opts) {
     // the weather ahead of the boat; nothing is saved on their phone).
     // Times are the phone's own, with the zone name, as on the rest of Live and the tracking page.
     // A radar fault never stops the map (or Live's start) from working.
-    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local' }); } catch (e) { if (window.console) console.warn('radar', e); } }
+    // Rain ahead (Batch 11): forecast rain around the route after the radar pictures. The tracking
+    // page keeps the forecast in memory only (nothing saved on the follower's phone).
+    var rainOpts = lineSrc.length ? { line: lineSrc, save: !/family\.html$/.test(location.pathname) } : null;
+    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local', rain: rainOpts }); } catch (e) { if (window.console) console.warn('radar', e); } }
   }
   function showFollow() {
     if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept
