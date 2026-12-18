@@ -25,7 +25,8 @@
   function hideOthers() {
     panes.forEach(function (p, i) { p.classList.toggle('off', !wide() && i !== idx); });
   }
-  function choose(i, focus) {
+  // fromUser: a tap, key or swipe (not the page setting itself up), so the forecast may be fetched now.
+  function choose(i, focus, fromUser) {
     i = Math.max(0, Math.min(tabs.length - 1, i));
     idx = i;
     tabs.forEach(function (t, k) {
@@ -41,15 +42,17 @@
     offTimer = setTimeout(hideOthers, calmMq.matches ? 0 : 280);
     fitHeight();
     if (focus) tabs[i].focus();
-    if (weatherShows()) { getForecast(false); draw(); }
+    if (weatherShows()) { if (fromUser) getForecast(false); draw(); }
+    // live.js fits the map to the room left (the tab row's place does not change).
+    try { window.dispatchEvent(new Event('cx:views')); } catch (e) {}
   }
   tabs.forEach(function (t, i) {
-    t.addEventListener('click', function () { choose(i); });
+    t.addEventListener('click', function () { choose(i, false, true); });
     t.addEventListener('keydown', function (e) {
       var k = e.key, to = k === 'ArrowRight' ? idx + 1 : k === 'ArrowLeft' ? idx - 1 : k === 'Home' ? 0 : k === 'End' ? tabs.length - 1 : null;
       if (to === null) return;
       e.preventDefault();
-      choose(to, true);
+      choose(to, true, true);
     });
   });
 
@@ -67,10 +70,16 @@
   window.addEventListener('resize', fitHeight);
 
   // ---- Swipe: one finger, mostly sideways, in this area only (the map is outside it) ----
+  // A touch that starts within 24 px of either screen edge is left to the phone's own
+  // Back and Forward gestures (the tabs still work there).
+  var EDGE_PX = 24;
   var x0 = null, y0 = 0, dx = 0, side = null;
   win.addEventListener('touchstart', function (e) {
-    if (wide() || e.touches.length !== 1) { x0 = null; return; }
-    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; side = null;
+    x0 = null;
+    if (wide() || e.touches.length !== 1) return;
+    var x = e.touches[0].clientX, w = window.innerWidth || document.documentElement.clientWidth;
+    if (x < EDGE_PX || x > w - EDGE_PX) return;
+    x0 = x; y0 = e.touches[0].clientY; dx = 0; side = null;
   }, { passive: true });
   win.addEventListener('touchmove', function (e) {
     if (x0 === null || e.touches.length !== 1) return;
@@ -86,34 +95,84 @@
   }, { passive: true });
   function swipeEnd() {
     if (x0 === null) return;
-    var go = side && Math.abs(dx) > 50 ? (dx < 0 ? idx + 1 : idx - 1) : idx;
+    var sideways = side;
     x0 = null; side = null;
-    choose(go);
+    if (!sideways) return;                      // a tap or an up-and-down scroll: nothing to do
+    choose(Math.abs(dx) > 50 ? (dx < 0 ? idx + 1 : idx - 1) : idx, false, true);
+    // Focus left inside the view that is now hidden goes to the chosen tab.
+    var a = document.activeElement;
+    if (a && a !== document.body && !panes[idx].contains(a) && panes.some(function (p) { return p.contains(a); })) tabs[idx].focus();
   }
   win.addEventListener('touchend', swipeEnd);
   win.addEventListener('touchcancel', swipeEnd);
 
   // ---- Route weather ----
-  var state = { pos: null, sog: null, cruise: typeof CRUISE_KT !== 'undefined' ? CRUISE_KT : 26, trip: null };
-  var fcInfo = null, loading = false, triedAt = 0, lastHtml = null;
+  var CRUISE = typeof CRUISE_KT !== 'undefined' ? CRUISE_KT : 26;
+  var state = { pos: null, sog: null, cruise: CRUISE, trip: null };
+  var fcInfo = null, loading = false, triedAt = 0, lastHtml = null, failWhy = null;
   var REFRESH_MS = 60 * 60e3;
+  // The longest wait for the forecast service (the checks shorten it through window.__viewsTest).
+  function waitMs() { return (window.__viewsTest && window.__viewsTest.waitMs) || 20e3; }
   function weatherShows() { return wide() || idx === 1; }
-  function time(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+  // Times in the app's own time zone (settings.js TZ), as Live's other lines; the "from" line says ET.
+  var ZONE = typeof TZ !== 'undefined' ? TZ : 'America/New_York';
+  function time(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: ZONE }); }
+  function timeEt(ms) { return time(ms) + ' ET'; }
+  function readSetup() { try { return JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) { return null; } }
+  function crossing() { var tr = state.trip; return !!(tr && tr.status === 'underway' && tr.type !== 'track'); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function setText(id, s) { if (el(id).textContent !== s) el(id).textContent = s; }
 
+  // The forecast saved on this phone for the Live route (forecast.js's own key and shape),
+  // for when the forecast service hangs: forecast.js only falls back to it on an error.
+  function useSaved() {
+    if (typeof savedForecast !== 'function') return false;
+    var pts = RT.wp.concat(RT.abaco ? [INSIDE, WHALE] : []);
+    var lat = pts.map(function (p) { return p.lat; }).join(','), lon = pts.map(function (p) { return p.lon; }).join(',');
+    var sv = savedForecast((RT.id || 'abaco') + (HOME ? ':home:' : ':over:') + lat + '/' + lon);
+    if (!sv) return false;
+    var mA = Array.isArray(sv.m) ? sv.m : [sv.m], wA = Array.isArray(sv.w) ? sv.w : [sv.w];
+    var idxOf = function (a) { var o = {}; a.hourly.time.forEach(function (t, i) { o[t] = i; }); return o; };
+    var all = pts.map(function (p, i) { return { p: p, m: mA[i], w: wA[i], mi: idxOf(mA[i]), wi: idxOf(wA[i]) }; });
+    var n = RT.wp.length;
+    FC = { route: all.slice(0, n), inside: RT.abaco ? all[n] : null, whale: RT.abaco ? all[n + 1] : null, daily: wA[0].daily };
+    fcInfo = { at: sv.at, saved: true };
+    return true;
+  }
+  // Only during a crossing on a route (not Just tracking, not before or after a trip).
+  // Waits at most waitMs() (20 s): then the saved copy (or what is already here) shows, with the button to try again.
   function getForecast(force) {
-    if (loading || typeof loadForecast !== 'function') return;
+    if (loading || typeof loadForecast !== 'function' || !crossing()) return;
     if (!force && triedAt && Date.now() - triedAt < (fcInfo ? REFRESH_MS : 5 * 60e3)) return;
     // The Live route (settings.js), in forecast.js's shape: the same saved copy as the Plan page.
     if (typeof RT === 'undefined') window.RT = { id: 'abaco', abaco: true, wp: WP };
     FC_USE_SAVED = true;
     loading = true; draw();
+    var done = false;
+    function end() { loading = false; triedAt = Date.now(); draw(); }
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true; failWhy = 'server';
+      try {
+        if (fcInfo) { if (!fcInfo.saved) fcInfo = { at: fcInfo.at, saved: true }; }
+        else useSaved();
+      } catch (e) {}
+      end();
+    }, waitMs());
     loadForecast().then(function () {
-      fcInfo = { at: FC_SAVED_AT || Date.now(), saved: !!FC_SAVED_AT };
-    }, function () {
+      clearTimeout(timer);
+      fcInfo = { at: FC_SAVED_AT || Date.now(), saved: !!FC_SAVED_AT };   // a late answer still counts
+      failWhy = null;
+      if (!done) { done = true; end(); } else draw();
+    }, function (e) {
+      clearTimeout(timer);
+      if (done) return;
+      done = true;
+      // An answer with an error code (busy, too many asks) is not a lack of signal.
+      failWhy = e && /^\d{3} /.test(e.message || '') && navigator.onLine !== false ? 'server' : 'signal';
       if (fcInfo && !fcInfo.saved) fcInfo = { at: fcInfo.at, saved: true };   // the one already here is now the newest
-    }).then(function () { loading = false; triedAt = Date.now(); draw(); });
+      end();
+    });
   }
   el('rwAgain').addEventListener('click', function () { getForecast(true); });
 
@@ -130,7 +189,9 @@
       var wind = v.wind == null ? 'Wind –' : 'Wind ' + Math.round(v.wind) + ' kt ' + dirName(v.dir) + (v.gust == null ? '' : ', gusts ' + Math.round(v.gust));
       wx = '<div><span class="' + lv.seas + '">' + seas + '</span> · <span class="' + lv.wind + '">' + wind + '</span></div>';
     }
-    return '<li data-t="' + r.t + '" data-nm="' + Math.round(r.nm * 100) / 100 + '">' + top + when + wx + '</li>';
+    // Rounded (to the minute and 0.1 nm) so the list is only rebuilt when something shown changes:
+    // a screen reader keeps its place.
+    return '<li data-t="' + Math.round(r.t / 60e3) * 60e3 + '" data-nm="' + Math.round(r.nm * 10) / 10 + '">' + top + when + wx + '</li>';
   }
 
   function draw() {
@@ -140,21 +201,20 @@
     if (tr.type === 'track') {
       head = 'Route weather is for a crossing on a route. This trip is Just tracking, so there are no route points.';
     } else {
-      var sp = RouteWeather.speedFor(state.sog, state.cruise);
-      head = sp.atCruise ? 'For the rest of the route, at your cruise speed (' + Math.round(sp.kt) + ' kt): you are stopped or slow right now.'
-        : 'For the rest of the route, at your current speed (' + Math.round(sp.kt) + ' kt).';
+      var sp = RouteWeather.speedFor(state.sog, state.cruise), kt = Math.round(sp.kt) + ' kt';
+      head = !sp.atCruise ? 'For the rest of the route, at your current speed (' + kt + ').'
+        : state.sog == null ? 'No speed yet, so times use your cruise speed (' + kt + ').'
+        : 'You\'re stopped right now (under ' + RouteWeather.MOVING_KT + ' kt), so times use your cruise speed (' + kt + ').';
       var pts = WP.map(function (p) { return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, ocean: !!p.ocean }; });
       rows = tr.passedLast ? [] : RouteWeather.withTimes(RouteWeather.ahead(state.pos, pts), Date.now(), sp.kt);
       if (!rows.length) head = 'You are past the last point of the route: nothing left to show.';
       else if (tr.newDest) head += ' These are the planned route\'s points (you changed the destination).';
     }
     setText('rwHead', head);
-    setText('rwFrom', tr.type === 'track' ? '' : loading && !fcInfo ? 'Getting the forecast…' : RouteWeather.fromLine(fcInfo, time));
+    setText('rwFrom', tr.type === 'track' ? '' : (loading || !triedAt) && !fcInfo ? 'Getting the forecast…' : RouteWeather.fromLine(fcInfo, timeEt, failWhy));
     el('rwFrom').hidden = tr.type === 'track';
     el('rwAgain').hidden = tr.type === 'track' || loading;
-    var setup = null;
-    try { setup = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) {}
-    var L = RouteWeather.limits(setup);
+    var L = RouteWeather.limits(readSetup());
     var html = rows.map(function (r) { return rowHtml(r, L); }).join('');
     if (html !== lastHtml) { el('rwList').innerHTML = html; lastHtml = html; }
   }
@@ -162,8 +222,10 @@
   window.CXViews = {
     // A new trip on this page opens on Live (the view is not remembered).
     reset: function () { choose(0); },
+    // Called by live.js on every render; the only place the forecast is fetched without a tap.
     update: function (o) {
-      state = { pos: o.pos || null, sog: o.sog, cruise: o.cruise || state.cruise, trip: o.trip || null };
+      // Times at the captain's saved cruise speed (My Boat), as the Plan page; else live.js's.
+      state = { pos: o.pos || null, sog: o.sog, cruise: RouteWeather.cruiseKt(readSetup(), o.cruise || CRUISE), trip: o.trip || null };
       if (weatherShows()) { getForecast(false); draw(); }
     }
   };

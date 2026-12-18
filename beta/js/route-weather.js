@@ -13,7 +13,10 @@ var RouteWeather = (function () {
 
   var PASSED_NM = 0.1;     // a point the boat is this close to (or past) counts as passed
   var MOVING_KT = 3;       // under this the boat is stopped (TripMath's STOPPED_KT)
-  var LV = ['go', 'maybe', 'no'], WORD = ['GO', 'CROSSABLE', 'NO-GO'];
+  // Live screen words (owner decision pending; this is the default): mid-crossing, a plain
+  // statement against the captain's own limits, never GO / NO-GO (that can read as an
+  // instruction). Same colours and shapes as the Plan page. The Plan page keeps its words.
+  var LV = ['go', 'maybe', 'no'], WORD = ['Within your limits', 'Near your limits', 'Over your limits'];
   var isNum = function (v) { return typeof v === 'number' && isFinite(v); };
 
   // The route points still ahead of pos, in route order, each with nm: the
@@ -60,6 +63,12 @@ var RouteWeather = (function () {
     };
   }
 
+  // The captain's saved cruise speed (cx:beta:setup boat.cruiseKt, 5 to 60 kt, as mysetup.js), else the fallback.
+  function cruiseKt(setup, fallback) {
+    var v = setup && setup.boat && setup.boat.cruiseKt;
+    return isNum(v) && v >= 5 && v <= 60 ? v : fallback;
+  }
+
   function cls(v, lo, hi) { return v == null ? '' : v > hi ? 'n' : v >= lo ? 'm' : 'g'; }
   function northish(d) { return d != null && (d >= 300 || d <= 60); }
 
@@ -86,12 +95,16 @@ var RouteWeather = (function () {
   }
 
   // The line under the heading: when the forecast is from, or that there is none.
-  function fromLine(info, fmt) {
-    if (!info || !info.at) return 'No forecast on this phone yet, and no signal to get one. It shows here once there is signal.';
-    return 'Forecast from ' + fmt(info.at) + (info.saved ? ', saved on this phone (no signal for a newer one).' : '.');
+  // why: 'server' when the forecast service answered with an error or took too long
+  // (not a lack of signal); anything else when there was no signal.
+  function fromLine(info, fmt, why) {
+    if (!info || !info.at) return why === 'server' ? 'Couldn\'t get the forecast right now.'
+      : 'No forecast on this phone yet, and no signal to get one. It shows here once there is signal.';
+    return 'Forecast from ' + fmt(info.at) + (!info.saved ? '.' : why === 'server' ? ', saved on this phone (couldn\'t get a newer one).'
+      : ', saved on this phone (no signal for a newer one).');
   }
 
-  return { ahead: ahead, speedFor: speedFor, withTimes: withTimes, limits: limits, levelOf: levelOf, fromLine: fromLine,
+  return { ahead: ahead, speedFor: speedFor, withTimes: withTimes, limits: limits, cruiseKt: cruiseKt, levelOf: levelOf, fromLine: fromLine,
     LV: LV, WORD: WORD, MOVING_KT: MOVING_KT };
 })();
 if (typeof module !== 'undefined') module.exports = RouteWeather;

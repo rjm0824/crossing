@@ -12,7 +12,7 @@
 .tp #live .vDots{display:inline-flex;gap:6px;padding:0 2px}
 .tp #live .vDots i{display:block;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--soft);box-sizing:border-box}
 .tp #live .vDots i.on{background:var(--ink);border-color:var(--ink)}
-.tp #live .viewWin{overflow:hidden;touch-action:pan-y;transition:height .25s ease}
+.tp #live .viewWin{overflow:hidden;touch-action:pan-y pinch-zoom;transition:height .25s ease}
 .tp #live .viewTrack{display:flex;align-items:flex-start;transition:transform .25s ease;will-change:transform}
 .tp #live .pane{flex:0 0 100%;min-width:0;display:flex;flex-direction:column;gap:5px}
 .tp #live .pane.off{visibility:hidden}
@@ -34,13 +34,13 @@
 .tp #live .rwList{list-style:none;margin:0;padding:0}
 .tp #live .rwList:empty{display:none}
 .tp #live .rwList li{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.3}
-.tp #live .rwTop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tp #live .rwTop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 8px}
 .tp #live .rwName{font-weight:700}
 .tp #live .rwSmall{font-size:14px;color:var(--soft)}
 .tp #live .rw .g{color:var(--go)}.tp #live .rw .m{color:var(--maybe)}.tp #live .rw .n{color:var(--no);font-weight:700}
-.tp #live .rw .lv{flex:none;font-size:14px;font-weight:800;letter-spacing:.4px;border-radius:999px;padding:1px 8px}
+.tp #live .rw .lv{flex:none;font-size:14px;font-weight:800;letter-spacing:.2px;border-radius:999px;padding:1px 8px}
 .tp #live .rw .lv.go{background:var(--gofill);color:var(--ongo)}.tp #live .rw .lv.maybe{background:var(--maybefill);color:var(--onmaybe)}.tp #live .rw .lv.no{background:var(--nofill);color:var(--onno)}
-/* Night: GO, Crossable and No-go by shape as well as words (as the Plan page). */
+/* Night: within, near and over your limits by shape as well as words (as the Plan page). */
 :root[data-look=night] .tp #live .rw .lv.maybe{border:2px solid var(--ink)}
 :root[data-look=night] .tp #live .rw .lv.no{border:2px dashed var(--ink)}
 .tp #live #rwAgain{min-height:44px;font-size:16px}

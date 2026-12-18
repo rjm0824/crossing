@@ -1130,11 +1130,11 @@
   check('RouteWeather.levelOf: the same colours and words as the Plan page\'s route points', function () {
     var L = RW.limits(null), sea = { name: 'Bank', ocean: false }, stream = { name: 'Gulf Stream', ocean: true };
     var r = RW.levelOf({ wave: 2.1, wind: 9, dir: 100 }, sea, L);
-    eq(r.seas, 'g'); eq(r.wind, 'g'); eq(r.lv, 0); eq(RW.WORD[r.lv], 'GO'); eq(RW.LV[r.lv], 'go');
+    eq(r.seas, 'g'); eq(r.wind, 'g'); eq(r.lv, 0); eq(RW.WORD[r.lv], 'Within your limits'); eq(RW.LV[r.lv], 'go');
     r = RW.levelOf({ wave: 3.2, wind: 9, dir: 100 }, sea, L);
-    eq(r.seas, 'm'); eq(r.lv, 1); eq(RW.WORD[r.lv], 'CROSSABLE');
+    eq(r.seas, 'm'); eq(r.lv, 1); eq(RW.WORD[r.lv], 'Near your limits');
     r = RW.levelOf({ wave: 4.5, wind: 9, dir: 100 }, sea, L);
-    eq(r.seas, 'n'); eq(r.lv, 2); eq(RW.WORD[r.lv], 'NO-GO');
+    eq(r.seas, 'n'); eq(r.lv, 2); eq(RW.WORD[r.lv], 'Over your limits');
     r = RW.levelOf({ wave: 2, wind: 11, dir: 10 }, stream, L);
     eq(r.wind, 'm', 'north 11 kt in the Stream'); eq(r.lv, 1);
     r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, stream, L);
@@ -1142,7 +1142,7 @@
     r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, sea, L);
     eq(r.lv, 0, 'over 15 kt off the Stream is not rated until limits are saved');
     r = RW.levelOf({ wave: 2, wind: 16, dir: 200 }, sea, RW.limits({ limits: { seasFt: 4, windKt: 15 } }));
-    eq(r.lv, 1, 'with saved limits, wind over the max is CROSSABLE');
+    eq(r.lv, 1, 'with saved limits, wind over the max is near the limits (Plan: CROSSABLE)');
     r = RW.levelOf({ wave: 2, wind: 9, dir: 100, gust: 26 }, sea, L); eq(r.lv, 1, 'gusts 25 kt and up');
     r = RW.levelOf({ wave: 2, wind: 9, dir: 100, code: 95 }, sea, L); eq(r.lv, 1, 'thunderstorms');
     r = RW.levelOf({ wave: null, wind: null }, sea, L); eq(r.lv, -1, 'no forecast for that hour');
@@ -1152,6 +1152,58 @@
     eq(RW.fromLine({ at: 5, saved: false }, fmt), 'Forecast from T5.');
     eq(RW.fromLine({ at: 5, saved: true }, fmt), 'Forecast from T5, saved on this phone (no signal for a newer one).');
     ok(/^No forecast on this phone yet/.test(RW.fromLine(null, fmt)), RW.fromLine(null, fmt));
+    // The service answered with an error (busy, too many asks) or took too long: not "no signal".
+    eq(RW.fromLine(null, fmt, 'server'), 'Couldn\'t get the forecast right now.');
+    eq(RW.fromLine({ at: 5, saved: true }, fmt, 'server'), 'Forecast from T5, saved on this phone (couldn\'t get a newer one).');
+  });
+  check('RouteWeather.WORD: Live says where each point is against the captain\'s limits, never GO or NO-GO', function () {
+    eq(RW.WORD.join(' | '), 'Within your limits | Near your limits | Over your limits');
+    RW.WORD.forEach(function (w) { ok(!/\bGO\b|NO-GO|CROSSABLE/i.test(w), w); });
+  });
+  check('RouteWeather.cruiseKt: the captain\'s saved cruise speed (5 to 60 kt), else the fallback', function () {
+    eq(RW.cruiseKt({ boat: { cruiseKt: 22 } }, 26), 22);
+    eq(RW.cruiseKt({ boat: { cruiseKt: 4 } }, 26), 26, 'too slow');
+    eq(RW.cruiseKt({ boat: { cruiseKt: 61 } }, 26), 26, 'too fast');
+    eq(RW.cruiseKt({ boat: { cruiseKt: '22' } }, 26), 26, 'not a number');
+    eq(RW.cruiseKt({ done: true }, 26), 26); eq(RW.cruiseKt(null, 26), 26);
+  });
+  // The Live view's per-point level must match the Plan page's own scoring (forecast.js scoreRun)
+  // for the same hour, so the two can't drift apart. Node only: it loads the Plan page's scripts.
+  if (inNode) check('RouteWeather.levelOf matches the Plan page\'s scoreRun level, point by point, for the same hours', function () {
+    var vm = require('vm'), fs = require('fs'), path = require('path');
+    var ctx = vm.createContext({ location: { search: '', hash: '' }, URLSearchParams: URLSearchParams, Intl: Intl, Date: Date, Math: Math,
+      JSON: JSON, console: console, localStorage: { getItem: function () { return null; }, setItem: function () {} } });
+    ['settings.js', 'helpers.js', 'forecast.js'].forEach(function (f) {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+    });
+    var dep = new Date(Date.UTC(2026, 11, 18, 15, 0));
+    var waves = [null, 1.5, 2.6, 3.0, 3.4, 4.0, 4.2, 6], winds = [null, 8, 10, 12, 14.9, 15, 16, 21], dirs = [10, 120, 200, 330];
+    var extras = [{}, { gust: 26 }, { code: 95 }, { gust: 24, code: 80 }];
+    var setups = [null, { limits: { seasFt: 4, windKt: 15 } }, { limits: { seasFt: 3, windKt: 12, noNorthInStream: false } }, { limits: { seasFt: 2, windKt: 10, noNorthInStream: true } }];
+    var wps = [{ id: 'inlet', name: 'Palm Beach Inlet', lat: 26.77, lon: -80.03 }, { id: 'stream', name: 'Gulf Stream', lat: 26.86, lon: -79.56, ocean: true },
+      { id: 'bank', name: 'Bank', lat: 27.05, lon: -78.21 }];
+    var n = 0;
+    setups.forEach(function (setup) {
+      var L = RW.limits(setup);
+      ctx.MY = { cruiseKt: 26, seasFt: L.seasFt, windKt: L.windKt, noNorth: L.noNorth, windRule: L.windRule };
+      wps.forEach(function (wp) {
+        ctx.RT = { wp: [wp], cum: [0] };
+        waves.forEach(function (wave) { winds.forEach(function (wind) { dirs.forEach(function (dir) { extras.forEach(function (x) {
+          var key = vm.runInContext('hourKey', ctx)(dep);
+          var hourly = { time: [key], wave_height: [wave] }, wh = { time: [key], wind_speed_10m: [wind], wind_direction_10m: [dir],
+            wind_gusts_10m: [x.gust == null ? null : x.gust], weather_code: [x.code == null ? null : x.code] };
+          var pt = { p: wp, m: { hourly: hourly }, w: { hourly: wh }, mi: {}, wi: {} };
+          pt.mi[key] = 0; pt.wi[key] = 0;
+          vm.runInContext('FC = { route: [__pt] }', Object.assign(ctx, { __pt: pt }));
+          var plan = vm.runInContext('scoreRun', ctx)(dep).level;
+          var v = vm.runInContext('at', ctx)(pt, key);
+          var live = RW.levelOf(v, wp, L).lv;
+          eq(live, plan, 'level for ' + JSON.stringify({ wp: wp.id, wave: wave, wind: wind, dir: dir, x: x, setup: setup }));
+          n++;
+        }); }); }); });
+      });
+    });
+    ok(n > 1000, 'cases: ' + n);
   });
 
   // ---- Run ----

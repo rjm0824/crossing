@@ -62,7 +62,7 @@ var PAGES = [
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
   } },
   { name: 'Live trip', open: live({}) },
-  // Batch 9: the Route weather view (GO rows; then Crossable and No-go rows with tighter limits; then no forecast).
+  // Batch 9: the Route weather view ("Within your limits" rows; then near and over with tighter limits; then no forecast).
   { name: 'Live trip, Route weather', open: live({ forecast: true }), prep: wxView },
   { name: 'Live trip, Route weather, Crossable and No-go', open: live({ forecast: true, seed: { 'cx:beta:setup': { done: true, limits: { seasFt: 2, windKt: 10, noNorthInStream: true } } } }), prep: wxView },
   { name: 'Live trip, Route weather, no forecast', open: live({}), prep: async function (page) {
