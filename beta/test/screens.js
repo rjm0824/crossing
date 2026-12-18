@@ -789,11 +789,11 @@ var SCENARIOS = [
     ok(!d.drag, 'one-finger drag moves the map (the page cannot scroll past it)');
     ok(d.pinch, 'two-finger pinch is off');
     ok(d.ta !== 'none', 'touch-action is none: the page cannot scroll over the map');
-    var hint = await page.evaluate(function () { var e = document.querySelector('#map .tm-hint'); return e && e.textContent.trim(); });
-    ok(hint === 'Use two fingers to move the map', 'hint "' + hint + '"');
-    await page.click('#fullBtn'); await page.waitForTimeout(300);
+    var hint = await page.evaluate(function () { var e = document.querySelector('#map .mapgest'); return e && e.textContent.trim(); });
+    ok(hint === 'Use two fingers to move the map', 'cover words "' + hint + '"');
+    await page.click('#map button[aria-label="View full screen"]'); await page.waitForTimeout(300);
     ok(await page.evaluate(function () { return map.dragging.enabled(); }), 'full screen: one finger does not move the map');
-    await page.click('#fullBtn'); await page.waitForTimeout(300);
+    await page.click('#map button[aria-label="Exit full screen"]'); await page.waitForTimeout(300);
     ok(!(await page.evaluate(function () { return map.dragging.enabled(); })), 'after full screen: one finger moves the map again');
   } }
 ];
@@ -880,8 +880,8 @@ F9_PAGES.forEach(function (p) {
 });
 SCENARIOS.push({ name: 'Plan full-screen map covers the screen; the page does not scroll behind it (F9)', size: 'phone', shot: 'f9-plan-mapfull',
   opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
-  await page.locator('#fullBtn').scrollIntoViewIfNeeded();
-  await page.click('#fullBtn'); await page.waitForTimeout(400);
+  await page.locator('#map').scrollIntoViewIfNeeded();
+  await page.click('#map button[aria-label="View full screen"]'); await page.waitForTimeout(400);
   var r = await rect(page, '#mapwrap'), m = await rect(page, '#map');
   var vp = await page.evaluate(function () { return { w: innerWidth, h: innerHeight, se: document.scrollingElement.scrollHeight }; });
   ok(Math.abs(r.top) < 1 && Math.abs(r.bottom - vp.h) < 1 && Math.abs(r.left) < 1 && Math.abs(r.right - vp.w) < 1, 'full-screen map box is ' + JSON.stringify(r));
@@ -1898,12 +1898,11 @@ var PLAN_CHECKS = [
     ok(b.length >= 2, 'chips: ' + b.length);
     ok(b.every(function (x) { return x.h >= 44; }), 'a chip is ' + px(Math.min.apply(null, b.map(function (x) { return x.h; }))));
   } },
-  { name: 'Radar and Full screen sit under the map; Whole route is on the map (Task 4.1)', run: async function (page) {
+  { name: 'Radar sits under the map; Whole route and full screen are on the map (Task 4.1; Dec 18)', run: async function (page) {
     var m = await rect(page, '#map');
-    for (var id of ['#radarBtn', '#fullBtn']) {
-      var r = await rect(page, id);
-      ok(r && r.shown && r.top >= m.bottom - 1, id + ' not under the map');
-    }
+    var r = await rect(page, '#radarBtn');
+    ok(r && r.shown && r.top >= m.bottom - 1, '#radarBtn not under the map');
+    ok(!(await page.$('#fullBtn')), 'the old Full screen button under the map is still there');
     ok(!(await page.$('#fitBtn')), 'the old Fit route button is still there');
     if (LEAFLET_DIR) {
       var w = await page.locator(mapBtn('#map', 'Whole route')).boundingBox();
@@ -2719,6 +2718,185 @@ PLAN_SCENARIOS.push({ name: 'Night fixes: a map pop-up (close button included) s
   if (!made) { console.log('(no Leaflet: map pop-up check skipped)'); return; }
   await page.waitForSelector('.leaflet-popup', { timeout: 3000 });
   await nightOk(page, 'map pop-up', '.leaflet-popup');
+} });
+
+// ---- Plan map gestures like Google Maps (RJ, Dec 18) ----
+// One finger on the map scrolls the page; while it drags, a dim cover over the map says "Use two
+// fingers to move the map" and goes about 1 s after the finger lifts. Two fingers move and zoom the
+// map with no cover. Nothing shows otherwise. A square full-screen button in the map's top-right
+// corner; in full screen one finger moves the map. A mouse wheel over the map scrolls the page and
+// says "Use ctrl + scroll to zoom the map"; ctrl + wheel zooms.
+var GEST = '#map .mapgest';
+async function gestWatch(page) {   // counts every time the cover is shown (class "show" added)
+  await page.evaluate(function () {
+    var g = document.querySelector('#map .mapgest'); window.__gestShown = 0;
+    if (!g) return;
+    new MutationObserver(function () { if (g.classList.contains('show')) window.__gestShown++; }).observe(g, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+function gestState(page) {
+  return page.evaluate(function () {
+    var g = document.querySelector('#map .mapgest'), sc = document.getElementById('scroller') || document.scrollingElement;
+    return { here: !!g, show: !!(g && g.classList.contains('show')), op: g ? +getComputedStyle(g).opacity : 0, text: g ? g.textContent.trim() : '',
+      shown: window.__gestShown, st: sc.scrollTop, c: map.getCenter(), z: map.getZoom(), full: document.body.classList.contains('mapfull') };
+  });
+}
+// Raw touches (as fingers on glass): pts is a list of [x, y] per finger; each moves by (dx, dy), and
+// spread (px) pushes two fingers apart. lift=false leaves the fingers down (the caller lifts them).
+async function fingers(page, pts, dx, dy, spread, lift) {
+  var cdp = await page.context().newCDPSession(page), n = 12;
+  var at = function (k) { return pts.map(function (p, i) { var s = pts.length > 1 ? (i ? 1 : -1) * (spread || 0) * k / n / 2 : 0; return { x: p[0] + dx * k / n + s, y: p[1] + dy * k / n, id: i }; }); };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (var k = 1; k <= n; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(k) }); await page.waitForTimeout(16); }
+  var end = async function () { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach(); };
+  if (lift === false) return end;
+  await end(); return null;
+}
+async function mapMid(page) {
+  var m = await rect(page, '#map'), vh = await page.evaluate(function () { return innerHeight; });
+  return [Math.round((m.left + m.right) / 2), Math.round(Math.max(m.top, 0) + (Math.min(m.bottom, vh) - Math.max(m.top, 0)) / 2)];
+}
+async function mapNearTop(page) {
+  await page.evaluate(function () { var m = document.getElementById('map'), sc = document.getElementById('scroller') || document.scrollingElement; sc.scrollTop += m.getBoundingClientRect().top - 120; });
+  await page.waitForTimeout(200);
+}
+function moved(a, b) { return Math.abs(a.c.lat - b.c.lat) > 1e-6 || Math.abs(a.c.lng - b.c.lng) > 1e-6 || a.z !== b.z; }
+async function gshot(page, name) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'gest-' + name + '.png') }); }
+
+PLAN_SCENARIOS.push({ name: 'Plan map gestures: nothing on load; a page scroll from outside the map shows nothing; the old hint and Full screen button are gone', size: 'phone', run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
+  await gestWatch(page);
+  var s0 = await gestState(page);
+  ok(s0.here, 'no gesture cover on the Plan map');
+  ok(!s0.show && s0.op === 0, 'the cover shows on load: ' + JSON.stringify(s0));
+  ok(s0.text === 'Use two fingers to move the map', 'cover words: "' + s0.text + '"');
+  var old = await page.evaluate(function () {
+    var vis = Array.prototype.filter.call(document.querySelectorAll('body *'), function (e) {
+      return !e.closest('.mapgest') && e.children.length === 0 && /two fingers/i.test(e.textContent) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    }).map(function (e) { return e.tagName + '.' + e.className; });
+    return { hint: !!document.querySelector('.tm-hint'), full: !!document.getElementById('fullBtn'), words: vis,
+      fullWords: Array.prototype.some.call(document.querySelectorAll('#mapwrap .maprow button'), function (b) { return /Full screen/.test(b.textContent); }) };
+  });
+  ok(!old.hint && !old.full && !old.fullWords, 'old hint or Full screen button still there: ' + JSON.stringify(old));
+  ok(!old.words.length, 'two-finger words show outside the cover: ' + JSON.stringify(old.words));
+  var r = await rect(page, '#radarBtn'), m = await rect(page, '#map');
+  ok(r && r.shown && r.top >= m.bottom - 1, 'Radar on is not under the map');
+  // A page scroll that starts above the map (the finger never starts on the map).
+  await mapNearTop(page);
+  var b0 = await gestState(page);
+  await fingers(page, [[195, 60]], 0, -300);
+  await page.waitForTimeout(300);
+  var b1 = await gestState(page);
+  ok(b1.st > b0.st + 40, 'the page did not scroll (' + px(b1.st - b0.st) + ')');
+  ok(b1.shown === 0, 'the cover showed for a page scroll that started outside the map');
+  // A tap on the map (no drag) shows nothing either.
+  var mid = await mapMid(page);
+  await page.touchscreen.tap(mid[0], mid[1]); await page.waitForTimeout(300);
+  ok((await gestState(page)).shown === 0, 'the cover showed for a tap');
+} });
+['light', 'dark', 'night'].forEach(function (lk) {
+PLAN_SCENARIOS.push({ name: 'Plan map gestures (' + lk + '): one finger scrolls the page and shows the cover until about 1 s after lifting', size: 'phone',
+  opts: { look: lk, scheme: lk === 'light' ? 'light' : 'dark' }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
+  await mapNearTop(page); await gestWatch(page);
+  var s0 = await gestState(page), mid = await mapMid(page);
+  var lift = await fingers(page, [[mid[0], mid[1] + 120]], 0, -150, 0, false);
+  await page.waitForTimeout(350);
+  var s1 = await gestState(page);
+  ok(s1.show && s1.op > 0.9, 'the cover did not show during a one-finger drag: ' + JSON.stringify(s1));
+  ok(s1.st > s0.st + 40, 'one finger did not scroll the page (' + px(s1.st - s0.st) + ')');
+  ok(!moved(s0, s1), 'one finger moved the map');
+  var look = await page.$eval(GEST, function (g) { var cs = getComputedStyle(g); return { bg: cs.backgroundColor, color: cs.color, fs: parseFloat(cs.fontSize), ta: cs.textAlign, ai: cs.alignItems, jc: cs.justifyContent }; });
+  ok(look.fs >= 16 && look.fs <= 20 && look.ai === 'center' && look.jc === 'center', 'cover words not centred, 16-20 px: ' + JSON.stringify(look));
+  if (lk === 'night') await nightOk(page, 'Plan map with the cover showing');
+  else ok(look.color === 'rgb(255, 255, 255)', lk + ': cover words not white: ' + look.color);
+  await gshot(page, 'overlay-' + lk);
+  await lift();
+  await page.waitForTimeout(400);
+  ok((await gestState(page)).show, 'the cover went at once when the finger lifted (Google keeps it about 1 s)');
+  await page.waitForTimeout(1300);
+  var s2 = await gestState(page);
+  ok(!s2.show && s2.op === 0, 'the cover still shows 1.7 s after lifting: ' + JSON.stringify(s2));
+} });
+});
+PLAN_SCENARIOS.push({ name: 'Plan map gestures: two fingers move and zoom the map, with no cover', size: 'phone', run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
+  await mapNearTop(page); await gestWatch(page);
+  var mid = await mapMid(page), s0 = await gestState(page);
+  await fingers(page, [[mid[0] - 40, mid[1]], [mid[0] + 40, mid[1]]], 60, 40, 0);   // pan
+  await page.waitForTimeout(500);
+  var s1 = await gestState(page);
+  ok(moved(s0, s1), 'two fingers did not move the map');
+  await fingers(page, [[mid[0] - 30, mid[1]], [mid[0] + 30, mid[1]]], 0, 0, 160);   // pinch out
+  await page.waitForTimeout(600);
+  var s2 = await gestState(page);
+  ok(s2.z > s1.z, 'two fingers spreading did not zoom in: ' + s1.z + ' to ' + s2.z);
+  ok(Math.abs(s2.st - s0.st) < 2, 'two fingers scrolled the page');
+  ok(s2.shown === 0, 'the cover showed for a two-finger gesture');
+} });
+PLAN_SCENARIOS.push({ name: 'Plan map gestures: full-screen button in the top-right corner; full screen lets one finger move the map; Exit full screen', size: 'phone', run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
+  await mapNearTop(page); await gestWatch(page);
+  var b = await page.evaluate(function () {
+    var m = document.getElementById('map').getBoundingClientRect(), f = document.querySelector('#map button[aria-label="View full screen"]');
+    if (!f) return null;
+    var r = f.getBoundingClientRect();
+    var others = Array.prototype.map.call(document.querySelectorAll('#map .tm-btns button'), function (x) { var q = x.getBoundingClientRect(); return { t: x.textContent.trim(), l: q.left, r: q.right, tp: q.top, b: q.bottom }; });
+    return { top: r.top - m.top, right: m.right - r.right, w: r.width, h: r.height, text: f.textContent.trim(), svg: !!f.querySelector('svg'),
+      overlap: others.filter(function (o) { return o.l < r.right && o.r > r.left && o.tp < r.bottom && o.b > r.top; }).map(function (o) { return o.t; }) };
+  });
+  ok(b, 'no "View full screen" button on the map');
+  ok(b.top >= 0 && b.top <= 12 && b.right >= 0 && b.right <= 12, 'full-screen button not in the top-right corner: ' + JSON.stringify(b));
+  ok(b.w >= 44 && b.h >= 44 && Math.abs(b.w - b.h) < 1, 'full-screen button not a 44 px square: ' + JSON.stringify(b));
+  ok(b.svg && !b.text, 'full-screen button is not an icon: ' + JSON.stringify(b));
+  ok(!b.overlap.length, 'buttons overlap the full-screen button: ' + b.overlap.join(', '));
+  await checkMapButtons(page, '#map', ['Chart', 'Satellite', 'Whole route']);
+  await gshot(page, 'fullscreen-button');
+  await page.click('#map button[aria-label="View full screen"]'); await page.waitForTimeout(400);
+  var s0 = await gestState(page);
+  ok(s0.full, 'full screen did not open');
+  ok(await page.$('#map button[aria-label="Exit full screen"]'), 'no "Exit full screen" button in full screen');
+  var e = await rect(page, '#map button[aria-label="Exit full screen"]'), m = await rect(page, '#map');
+  ok(e && m.right - e.right <= 12 && e.top - m.top <= 12, 'Exit full screen not in the top-right corner');
+  var mid = await mapMid(page);
+  await fingers(page, [[mid[0], mid[1]]], 40, 120);
+  await page.waitForTimeout(500);
+  var s1 = await gestState(page);
+  ok(moved(s0, s1), 'in full screen one finger did not move the map');
+  ok(s1.shown === 0, 'the cover showed in full screen');
+  await gshot(page, 'fullscreen-open');
+  await page.click('#map button[aria-label="Exit full screen"]'); await page.waitForTimeout(400);
+  var s2 = await gestState(page);
+  ok(!s2.full && await page.$('#map button[aria-label="View full screen"]'), 'Exit full screen did not close it');
+  ok(!(await page.evaluate(function () { return map.dragging.enabled(); })), 'after full screen one finger still moves the map');
+} });
+PLAN_SCENARIOS.push({ name: 'Plan map gestures: a mouse wheel over the map scrolls the page and says "Use ctrl + scroll to zoom the map"; ctrl + wheel zooms', size: 'ipad', run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
+  await mapNearTop(page); await gestWatch(page);
+  var mid = await mapMid(page), s0 = await gestState(page);
+  await page.mouse.move(mid[0], mid[1]);
+  await page.mouse.wheel(0, 100); await page.waitForTimeout(300);
+  var s1 = await gestState(page);
+  ok(s1.show && /^Use (ctrl|\u2318) \+ scroll to zoom the map$/.test(s1.text), 'wheel: cover ' + JSON.stringify(s1));
+  ok(s1.z === s0.z, 'a plain wheel zoomed the map');
+  ok(s1.st > s0.st, 'a plain wheel did not scroll the page');
+  await page.waitForTimeout(1500);
+  ok(!(await gestState(page)).show, 'wheel cover still shows 1.5 s later');
+  mid = await mapMid(page); await page.mouse.move(mid[0], mid[1]);   // the page scrolled: aim at the map again
+  await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.keyboard.up('Control');
+  await page.waitForTimeout(600);
+  var s2 = await gestState(page);
+  ok(s2.z > s1.z, 'ctrl + wheel did not zoom: ' + s1.z + ' to ' + s2.z);
+  ok(!s2.show, 'ctrl + wheel showed the cover');
+  // Touch again: the cover is back to the two-finger words.
+  var lift = await fingers(page, [[mid[0], mid[1] + 100]], 0, -120, 0, false); await page.waitForTimeout(300);
+  ok((await gestState(page)).text === 'Use two fingers to move the map', 'touch cover words after a wheel: ' + (await gestState(page)).text);
+  await lift();
 } });
 
 async function runPlan(browser, base, report, shot) {

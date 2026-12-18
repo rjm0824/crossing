@@ -8,15 +8,7 @@ function initMap(){
   const chart=addChartLayers(map);   // tripmap.js (row 239: satellite up close; Chart | Satellite switch)
   const whole=()=>map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   chart.addButton('Whole route',whole);
-  if(touch){
-    const hint=L.DomUtil.create('div','tm-hint',map.getContainer());
-    hint.textContent='Use two fingers to move the map';
-    let hintT=null;
-    map.getContainer().addEventListener('touchmove',e=>{
-      if(e.touches.length!==1||map.dragging.enabled())return;
-      hint.classList.add('show');clearTimeout(hintT);hintT=setTimeout(()=>hint.classList.remove('show'),1200);
-    },{passive:true});
-  }
+  mapGestures(touch);
   routeLine=L.polyline(RT.track.map(p=>[p.lat,p.lon]),   // RT: active-route.js (row 9)
    {color:'#5cc8ff',weight:3,dashArray:'6 6'}).addTo(map);
   legGroup=L.layerGroup().addTo(map);
@@ -25,11 +17,63 @@ function initMap(){
   // Gulf Stream (ocean) points dark with a white edge; the others white with a dark edge.
   RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:p.ocean?'#fff':'#0B1D2C',weight:2,fillColor:p.ocean?'#0B1D2C':'#fff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
-  $('fullBtn').onclick=()=>{const on=document.body.classList.toggle('mapfull');$('fullBtn').textContent=on?'✕ Close':'⛶ Full screen';
-    if(touch)on?map.dragging.enable():map.dragging.disable();
-    setTimeout(()=>{map.invalidateSize();if(on)whole();},150);};
   $('radarBtn').onclick=()=>{radarOn=!radarOn;$('radarBtn').textContent=radarOn?'Radar on':'Radar off';if(radarLayer){radarOn?radarLayer.addTo(map):map.removeLayer(radarLayer);}};
   loadRadar();setInterval(loadRadar,10*60e3);
+}
+// ---------- Map gestures like Google Maps (RJ, Dec 18) ----------
+// As Google's "cooperative" maps: one finger on the map scrolls the page; while it drags, a dim
+// cover over the map says "Use two fingers to move the map" and fades about 1 s after the finger
+// lifts. Two fingers move and pinch the map, with no cover. A mouse wheel scrolls the page and says
+// "Use ctrl + scroll to zoom the map" (⌘ on a Mac); ctrl + wheel zooms. Nothing shows otherwise.
+// The square button in the map's top-right corner opens full screen, where one finger (and a
+// plain wheel) moves the map, as on Google; the same button (or Esc) closes it.
+let mapFull=false;
+function mapGestures(touch){
+  const box=map.getContainer();
+  const cover=L.DomUtil.create('div','mapgest',box);
+  const TWO='Use two fingers to move the map';
+  const WHEEL='Use '+(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'\u2318':'ctrl')+' + scroll to zoom the map';
+  cover.textContent=TWO;
+  let hideT=null,start=null;
+  const show=words=>{clearTimeout(hideT);if(cover.textContent!==words)cover.textContent=words;cover.classList.add('show');};
+  const hideSoon=()=>{clearTimeout(hideT);hideT=setTimeout(()=>cover.classList.remove('show'),1000);};
+  const hideNow=()=>{clearTimeout(hideT);cover.classList.remove('show');};
+  box.addEventListener('touchstart',e=>{
+    if(e.touches.length===1){const t=e.touches[0];start={x:t.clientX,y:t.clientY};}
+    else{start=null;hideNow();}           // two fingers: they move the map; no cover
+  },{passive:true});
+  box.addEventListener('touchmove',e=>{
+    if(mapFull||!start||e.touches.length!==1||map.dragging.enabled())return;
+    const t=e.touches[0];
+    if(Math.hypot(t.clientX-start.x,t.clientY-start.y)>8)show(TWO);   // a drag, not a tap
+  },{passive:true});
+  const lifted=e=>{if(!e.touches.length){start=null;if(cover.classList.contains('show'))hideSoon();}};
+  box.addEventListener('touchend',lifted,{passive:true});
+  box.addEventListener('touchcancel',lifted,{passive:true});
+  // A plain wheel goes to the page, not the map (caught before Leaflet's own wheel zoom).
+  box.addEventListener('wheel',e=>{
+    if(mapFull||e.ctrlKey||e.metaKey){if(cover.textContent===WHEEL)hideNow();return;}
+    e.stopPropagation();show(WHEEL);hideSoon();
+  },{capture:true,passive:true});
+  // The full-screen button: Google's corners-out icon; corners-in to close.
+  const OUT='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/></svg>';
+  const IN='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3v5H3M17 8h-5V3M12 17v-5h5M3 12h5v5"/></svg>';
+  const fs=L.DomUtil.create('button','mapfs',box);
+  fs.type='button';
+  box.classList.add('has-mapfs');
+  L.DomEvent.disableClickPropagation(fs);
+  const setFs=on=>{
+    mapFull=on;document.body.classList.toggle('mapfull',on);
+    fs.innerHTML=on?IN:OUT;
+    const words=on?'Exit full screen':'View full screen';
+    fs.setAttribute('aria-label',words);fs.title=words;
+    if(touch)on?map.dragging.enable():map.dragging.disable();
+    hideNow();
+    setTimeout(()=>map.invalidateSize(),150);   // keeps the middle of the map where it was, as Google does
+  };
+  setFs(false);
+  L.DomEvent.on(fs,'click',e=>{L.DomEvent.stop(e);setFs(!mapFull);});
+  document.addEventListener('keydown',e=>{if(mapFull&&e.key==='Escape')setFs(false);});
 }
 // ---------- The route coloured by leg (Batch 7) ----------
 // Each leg between two route points takes the colour of the picked departure's forecast at the
