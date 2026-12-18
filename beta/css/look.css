@@ -144,3 +144,13 @@
 :root[data-look=night] ::selection{background:var(--tint);color:var(--ink)}
 /* Menu > Screen look: the reminder to dim the screen shows in Night only. */
 :root[data-look=night] #lookDim.nightOnly{display:block}
+/* ---- The dark chart and radar (Batch 10) ----
+   Captain maps (class tm-captain; never the tracking page) in Dark: the chart tiles only (tm-chart),
+   never the satellite picture or the radar. data-chart on the map picks the option (CHART_STYLE in
+   js/tripmap.js): deep = inverted to navy water and dark land with light labels (the default);
+   dim = the day chart dimmed; teal = inverted and tinted to the app's teal. */
+:root[data-look=dark] .tm-captain[data-chart=deep] .tm-chart{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.7)}
+:root[data-look=dark] .tm-captain[data-chart=dim] .tm-chart{filter:brightness(.58) contrast(1.12) saturate(.8)}
+:root[data-look=dark] .tm-captain[data-chart=teal] .tm-chart{filter:invert(.94) hue-rotate(170deg) sepia(.25) saturate(1.7) brightness(.85)}
+/* Night: radar has its own layer (js/radar.js), so it is turned red on its own, brighter than the chart. */
+:root[data-look=night] .leaflet-cxRadar-pane{filter:grayscale(1) brightness(.3) sepia(1) hue-rotate(-35deg) saturate(12) brightness(1.3)}
