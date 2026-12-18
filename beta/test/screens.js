@@ -297,7 +297,8 @@ function mapButtons(page, mapSel) {
     var m = document.querySelector(mapSel);
     if (!m) return null;
     var mr = m.getBoundingClientRect();
-    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button'), function (b) {
+    // (The folded map credit's "©" button is checked on its own: creditFold below.)
+    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button:not(.tm-credit-btn)'), function (b) {
       var r = b.getBoundingClientRect();
       return {
         text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label') || b.textContent.trim(),
@@ -4174,13 +4175,53 @@ SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slide
     }
     var h3 = await fit('radar on, back on Live');
     ok(Math.abs(h3 - h1) < 2, 'back on Live the map changed: ' + h1 + ' then ' + h3);
-    if (size === 'phone') { var v3 = await views(page); ok(v3.tools.bottom <= v3.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll'); }
+    if (size === 'phone') {
+      var v3 = await views(page); ok(v3.tools.bottom <= v3.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll');
+      // The compact radar bar and the folded map credit leave the 390x844 map at least 180 px (it was 132).
+      ok(h3 >= 180, '390x844: the Live map is only ' + h3 + ' px with radar on (want 180)');
+      var vt = await page.evaluate(function () { var t = document.querySelector('#views .viewTabs'), b = document.getElementById('thumbBar'); return t && b ? [t.getBoundingClientRect().bottom, b.getBoundingClientRect().top] : null; });
+      ok(vt && vt[0] <= vt[1] + 1, '390x844 with radar on: the view tabs are under the thumb bar: ' + JSON.stringify(vt));
+      var bh = await page.evaluate(function () { return document.querySelector('.rbar').getBoundingClientRect().height; });
+      ok(bh <= 64, '390x844: the compact radar bar is ' + bh + ' px tall (want one row, 64 px at most)');
+      console.log('  (390x844, radar on: map ' + h3 + ' px, radar bar ' + Math.round(bh) + ' px)');
+    }
     if (size === 'ipad') ok(h3 > 180, 'the iPad map is only ' + h3 + ' px with radar on');
     if (size === 'phone' && SHOTS) await page.screenshot({ path: path.join(SHOTS, 'live-radar-views.png') });
     await page.click('#map .tm-radar');
     var h4 = await fit('radar off again');
     ok(Math.abs(h4 - h0) < 2, 'radar off did not give the map its height back: ' + h0 + ' then ' + h4);
     ok(h1 <= h0 + 1, 'radar on made the map taller: ' + h0 + ' then ' + h1);
+  } });
+});
+// The map credit on a small map (Live and the tracking page on a phone): folded into a "©" button
+// (44 px to tap) that opens the full credit line; it never covers the Radar button; on the iPad it stays open.
+async function creditFold(page, where, size) {
+  var g = function () { return page.evaluate(function () {
+    function R(e) { if (!e) return null; var r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).display !== 'none' ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } : null; }
+    var a = document.querySelector('#map .leaflet-control-attribution'), b = document.querySelector('#map .tm-credit-btn');
+    return { att: R(a), text: a ? a.textContent : '', btn: R(b), exp: b ? b.getAttribute('aria-expanded') : null, name: b ? b.getAttribute('aria-label') : null, radar: R(document.querySelector('#map .tm-radar')) };
+  }); };
+  var hit = function (x, y) { return x && y && !(x.r <= y.l || y.r <= x.l || x.b <= y.t || y.b <= x.t); };
+  var s = await g();
+  if (size === 'ipad') { ok(s.att && !s.btn, where + ' (iPad): the credit line is folded on a big map'); return; }
+  ok(!s.att && s.btn && s.btn.w >= 44 && s.btn.h >= 44 && s.exp === 'false' && /credit/i.test(s.name), where + ': the credit is not folded into a 44 px button: ' + JSON.stringify(s));
+  ok(!hit(s.btn, s.radar), where + ': the credit button covers the Radar button');
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  s = await g();
+  ok(s.att && s.exp === 'true' && /Leaflet/.test(s.text) && /RainViewer/.test(s.text) && /Esri/.test(s.text), where + ': tapping the credit button does not show the full credit: ' + JSON.stringify(s));
+  ok(!hit(s.att, s.radar) && !hit(s.btn, s.radar), where + ': the open credit covers the Radar button: ' + JSON.stringify(s));
+  if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'b10-' + where.toLowerCase().replace(/\W+/g, '-') + '-credit-open.png') });
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  s = await g();
+  ok(!s.att && s.exp === 'false', where + ': a second tap does not fold the credit again');
+}
+['phone', 'ipad'].forEach(function (size) {
+  SCENARIOS.push({ name: 'Map credit (Live, radar on): folded into a button on a phone, open on the iPad', size: size,
+    opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {
+    if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+    await radarOn(page, '#map');
+    var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+    await creditFold(page, 'Live', size);
   } });
 });
 SCENARIOS.push({ name: 'Radar slider (Live, Night): red only', size: 'phone',
@@ -4199,6 +4240,7 @@ SCENARIOS.push({ name: 'Radar slider (tracking page): off by default, works the 
   await radarFlow(page, '#map', 'tracking page', 'b10-family-radar');
   await radarOn(page, '#map');
   var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await creditFold(page, 'tracking page', 'phone');
   await barShot(page, 'b10-family-radar-on');
   var after = await page.evaluate(function () { return Object.keys(localStorage).sort().join(); });
   ok(after === before, 'the tracking page saved something: ' + before + ' -> ' + after);
