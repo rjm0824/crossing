@@ -18,7 +18,8 @@ function initMap(){
   RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:p.ocean?'#fff':'#0B1D2C',weight:2,fillColor:p.ocean?'#0B1D2C':'#fff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   // Radar (Batch 10): off until its button is tapped; a time slider under the map (js/radar.js).
-  if(window.CXRadar)CXRadar.attach(map);
+  // A radar fault never stops the Plan page from starting.
+  if(window.CXRadar){try{CXRadar.attach(map);}catch(e){if(window.console)console.warn('radar',e);}}
 }
 // ---------- Map gestures like Google Maps (RJ, Dec 18) ----------
 // As Google's "cooperative" maps: one finger on the map scrolls the page; while it drags, a dim

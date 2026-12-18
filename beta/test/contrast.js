@@ -331,6 +331,22 @@ function outlines(page, only) {
   }, only || null);
 }
 
+// Review fix (Batch 10): the radar slider's track (a non-text part, WCAG 1.4.11) at least 3:1 against
+// the bar behind it, in every look. The track is drawn in the slider's text colour (app.css).
+function trackCheck(page) {
+  return page.evaluate(function () {
+    var r = document.querySelector('.rbar input[type=range]');
+    if (!r || !r.checkVisibility()) return null;
+    function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+    var bg = null;
+    for (var e = r; e && !bg; e = e.parentElement) { var c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] >= 1) bg = c; }
+    bg = bg || [255, 255, 255, 1];
+    var fg = parse(getComputedStyle(r).color), a = lum(fg), b = lum(bg);
+    return { ratio: Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100, fg: getComputedStyle(r).color, bg: 'rgb(' + bg.slice(0, 3) + ')' };
+  });
+}
+
 async function main() {
   var srv = await S.serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
@@ -356,6 +372,7 @@ async function main() {
         r.bad.forEach(function (b) { probs.push('  contrast ' + b.ratio + ' (needs ' + b.need + ') ' + b.fg + ' on ' + b.bg + ', ' + b.size + ' ' + b.weight + ': ' + b.target + '  ' + b.html); });
         own.forEach(function (o) { probs.push('  contrast ' + o.ratio + ' (needs ' + o.need + ', worked out here) ' + o.fg + ' on ' + o.bg + ': ' + o.target + '  "' + o.text + '"'); });
         small.forEach(function (s) { probs.push('  text ' + s.px + ' px: "' + s.text + '" ' + (s.where || '')); });
+        if (p.only === '.rbar') { var tk = await trackCheck(h.page); if (tk && tk.ratio < 3 - 0.005) probs.push('  slider track ' + tk.ratio + ' (needs 3) ' + tk.fg + ' on ' + tk.bg); }
         if (scheme === 'light') (await outlines(h.page, p.only)).forEach(function (o) { probs.push('  outline ' + o.ratio + ' (needs 3) ' + o.edge + ': ' + o.what + ' "' + o.text + '"'); });
         unsureAll += r.unsure.length;
         if (probs.length) { fails++; console.log('FAIL ' + label + ': ' + (r.bad.length + own.length) + ' contrast, ' + small.length + ' small text, outlines in the list'); console.log(probs.join('\n')); }

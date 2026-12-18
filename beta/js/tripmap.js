@@ -148,8 +148,9 @@ function makeTripMap(element, opts) {
     chart.addButton('Whole route', function () { wholeRoute(); showFollow(); });
     // Radar with its time slider (Batch 10): Live and the tracking page too (followers can check
     // the weather ahead of the boat; nothing is saved on their phone).
-    // On the tracking page, times are the follower's own, with the zone name, as on the rest of that page.
-    if (typeof CXRadar !== 'undefined') CXRadar.attach(map, { zone: /family\.html$/.test(location.pathname) ? 'local' : undefined });
+    // Times are the phone's own, with the zone name, as on the rest of Live and the tracking page.
+    // A radar fault never stops the map (or Live's start) from working.
+    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local' }); } catch (e) { if (window.console) console.warn('radar', e); } }
   }
   function showFollow() {
     if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept

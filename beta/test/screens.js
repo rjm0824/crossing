@@ -3252,6 +3252,114 @@ PLAN_SCENARIOS.push({ name: 'Radar slider: while the page is hidden nothing down
   await page.evaluate(function () { window.__hid = false; document.dispatchEvent(new Event('visibilitychange')); });
   await radarSettles(page, '#map', t[3]);
 } });
+// Review fix (Batch 10): the label's time is always the time of the radar picture on the map, or no
+// picture shows. Downloading blocked after the pictures loaded (no signal, then the app left and
+// opened again): the time, slider and scale stay with the picture, the message above them.
+function labelIsPicture(s, times, where) {
+  ok(s.range && s.label, where + ': no time or slider with the picture still on the map: ' + JSON.stringify({ range: s.range, label: s.label, msg: s.msg }));
+  ok(s.shown.length <= 1, where + ': ' + s.shown.length + ' pictures showing at once');
+  if (s.shown.length === 1) ok(times[s.range.value] === s.shown[0].time, where + ': the label is for picture ' + s.range.value + ' but the map shows picture ' + times.indexOf(s.shown[0].time) + ' ("' + s.label + '")');
+  else ok(/not loaded/.test(s.src || ''), where + ': no picture showing and the bar does not say "not loaded": ' + s.src);
+  ok(s.range.text === s.label, where + ': aria-valuetext "' + s.range.text + '" is not the label "' + s.label + '"');
+}
+async function radarState2(page) {
+  var s = await radarState(page, '#map');
+  s.src = await page.$eval('.rbar .rbar-src', function (e) { return e.textContent + getComputedStyle(e, '::after').content; });
+  s.cls = await page.$eval('.rbar', function (e) { return e.className; });
+  return s;
+}
+PLAN_SCENARIOS.push({ name: 'Radar slider: no signal after the pictures loaded (and the app left and opened again): the picture keeps its time, slider and scale; the message shows above them', size: 'phone',
+  opts: Object.assign({ radarInit: 'window.__hid=false;Object.defineProperty(document,"hidden",{configurable:true,get:function(){return window.__hid;}});' }, RADAR), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await h.ctx.setOffline(true);
+  await page.evaluate(function () { window.__hid = true; document.dispatchEvent(new Event('visibilitychange')); window.__hid = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(300);
+  var s = await radarState2(page);
+  ok(/No signal/.test(s.msg || ''), 'no "No signal" message: ' + s.msg);
+  labelIsPicture(s, t, 'offline, app back');
+  ok(s.shown.length === 1 && s.shown[0].time === t[12] && /latest/.test(s.label), 'the latest picture and its time went: ' + JSON.stringify({ shown: s.shown, label: s.label }));
+  var order = await page.$eval('.rbar', function (b) { var m = b.querySelector('.rbar-msg').getBoundingClientRect(), hd = b.querySelector('.rbar-head').getBoundingClientRect(); return m.bottom <= hd.top + 1; });
+  ok(order, 'the message is not above the time');
+  // Signal back: the message goes, the picture stays with its time.
+  await h.ctx.setOffline(false);
+  await page.waitForTimeout(400);
+  s = await radarState2(page);
+  ok(!s.msg, 'the message stayed after signal came back: ' + s.msg);
+  labelIsPicture(s, t, 'signal back');
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider: no signal, dragging back: the label stays on the picture the map shows (never an older time over the latest picture)', size: 'phone',
+  opts: RADAR, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  // Online, a step back shows "loading" at once (before the picture settles).
+  var cls = await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.value = 2; r.dispatchEvent(new Event('input', { bubbles: true })); return document.querySelector('.rbar').className; });
+  ok(/is-wait/.test(cls), 'no "loading" at once while dragging to a picture not yet loaded: ' + cls);
+  await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.value = 12; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
+  await radarSettles(page, '#map', t[12]);
+  await h.ctx.setOffline(true);
+  await page.focus('.rbar input[type=range]');
+  for (var k = 0; k < 6; k++) {
+    await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(40);
+    labelIsPicture(await radarState2(page), t, 'offline, ' + (k + 1) + ' step(s) back');
+  }
+  await page.waitForTimeout(500);
+  var s = await radarState2(page);
+  labelIsPicture(s, t, 'offline, after 6 steps back');
+  ok(/No signal/.test(s.msg || ''), 'no "No signal" message: ' + s.msg);
+  // A drag with the mouse too.
+  var box = await page.$eval('.rbar input[type=range]', function (e) { var r = e.getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; });
+  await page.mouse.click(box[0] + 30, box[1]);
+  await page.waitForTimeout(300);
+  labelIsPicture(await radarState2(page), t, 'offline, tapped near the start');
+  // Signal back: the picture asked for loads, and the label moves with it.
+  await h.ctx.setOffline(false);
+  await page.waitForFunction(function (t) {
+    var b = document.querySelector('.rbar'), r = b.querySelector('input[type=range]'), pane = document.querySelector('#map .leaflet-cxRadar-pane');
+    var shown = Array.prototype.filter.call(pane.querySelectorAll('.leaflet-layer'), function (l) { return parseFloat(l.style.opacity || '1') > 0; });
+    return !b.classList.contains('is-wait') && shown.length === 1 && shown[0].querySelector('img') && shown[0].querySelector('img').src.indexOf(t[+r.value] + '/256/') > 0 && +r.value < 12;
+  }, t, { timeout: 5000 });
+  labelIsPicture(await radarState2(page), t, 'signal back');
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider: no signal before Radar is turned back on: no picture shows and the bar says "not loaded"', size: 'phone',
+  opts: RADAR, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await page.click('#map .tm-radar'); await page.waitForTimeout(100);
+  await h.ctx.setOffline(true);
+  await page.click('#map .tm-radar'); await page.waitForTimeout(300);
+  var s = await radarState2(page);
+  ok(!s.shown.length, 'a picture shows with no signal after Radar was off');
+  labelIsPicture(s, t, 'back on with no signal');
+  await h.ctx.setOffline(false);
+  await radarSettles(page, '#map', t[12]);
+  labelIsPicture(await radarState2(page), t, 'signal back');
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider at 200% text: the Radar button and the map credit line do not overlap; the time line wraps inside the bar', size: 'text200',
+  opts: RADAR, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  var g = await page.evaluate(function () {
+    function R(e) { return e.getBoundingClientRect(); }
+    var a = R(document.querySelector('#map .tm-radar')), b = R(document.querySelector('#map .leaflet-control-attribution'));
+    var bar = document.querySelector('.rbar'), head = bar.querySelector('.rbar-head');
+    return { overlap: !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top), btn: [a.left, a.right], att: [b.left, b.right],
+      over: head.scrollWidth > head.clientWidth + 1 || bar.scrollWidth > bar.clientWidth + 1 };
+  });
+  ok(!g.overlap, 'the map credit covers the Radar button: ' + JSON.stringify(g));
+  ok(!g.over, 'the radar bar overflows at 200% text');
+  if (SHOTS) await barShot(page, 'b10-plan-radar-text200');
+} });
 // The dark chart (captain maps in Dark and Night; the tracking page keeps the light chart).
 PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart tiles are darkened, the satellite and radar are not; one screenshot per style option', size: 'phone',
   opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (h) {
