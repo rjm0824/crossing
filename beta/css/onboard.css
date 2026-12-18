@@ -200,3 +200,7 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 /* Map credits follow the look; the map tiles do not (Batch 10). */
 :root .leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
 :root .leaflet-container .leaflet-control-attribution a{color:var(--accent)}
+
+/* Batch 13: the attorney note under the Safety box is for RJ only (look.js sets .cxdebug with ?debug=1) */
+.agree + .ob-placeholder{display:none}
+html.cxdebug .agree + .ob-placeholder{display:block}
