@@ -29,10 +29,13 @@
     }
   };
   var DIR = HOME ? 'home' : 'over';
+  // The boat's own cruise speed from Setup (Batch 13), else the old 26 kt. Used only
+  // for the plan at Start and as the fallback before the boat moves or while it is stopped.
+  var CRUISE = (function () { var s = null; try { s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) {} return BoatSpeed.cruiseKt(s, CRUISE_KT); })();
   var RULES = {
     dir: DIR, name: DIRS[DIR].name, gate: DIRS[DIR].gate, arrive: DIRS[DIR].arrive,
     points: WP.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon }; }),
-    dest: DEST, cruiseKt: CRUISE_KT
+    dest: DEST, cruiseKt: CRUISE
   };
   function GATE_TEXT() { return 'Hide my home is on: waiting until you\'re about ' + ydText(tripYd()) + ' from where you started to share your position.'; }
   // Arrival circle (piece 4): the captain's pick, 250 / 500 / 1,000 yards.
@@ -123,7 +126,7 @@
   function plannedNow() {
     if (PRACTICE_URL && OVERDUE_TEST) return Math.ceil((Date.now() + 2 * MIN) / 1000) * 1000;
     if (TYPE === 'track') return Math.max(TripEvents.backByDefault(Date.now(), 0.5), TripEvents.backByDefault(Date.now()) + bbSteps * 30 * MIN);
-    var hours = TripMath.lineLength(RULES.points) / CRUISE_KT;
+    var hours = TripMath.lineLength(RULES.points) / CRUISE;
     return Math.ceil((Date.now() + hours * HOUR) / MIN) * MIN;
   }
   function overdueFor(planned) {
@@ -155,18 +158,51 @@
     renderDoor();
     if (!$('capName').value) $('capName').value = TripEvents.names().captain;
     var saved = store.get('invite');
-    if (!saved) show('inviteBox', true);
-    show('inviteChange', !!saved && $('inviteBox').hidden);
+    if (!saved && !PRACTICE_URL) show('inviteBox', true);
+    if (PRACTICE_URL) show('inviteBox', false);      // practice needs no invite code (Batch 13)
+    show('inviteChange', !!saved && $('inviteBox').hidden && !PRACTICE_URL);
+    renderPracticeRow();
+    renderStartNow(tr);
     // Where to (Crossing) or Back by (Just tracking), above Start (F2)
     text('whereLabel', tr ? 'Back by' : 'Where to');
     text('whereVal', tr ? t(p) : DEST);
     text('whereSub', tr ? (homePort() ? 'Ends by itself back at your home port.' : 'Ends at your home port: set it below.')
-      : 'from ' + ORIG + ' \u00b7 about ' + t(p).replace(' ', '\u00a0'));
+      : 'from ' + ORIG + ' \u00b7 about ' + t(p).replace(' ', '\u00a0') + dayWord(p));
     if (tr) { $('whereChange').removeAttribute('aria-expanded'); $('whereChange').removeAttribute('aria-controls'); show('dirBox', false); }
     else { $('whereChange').setAttribute('aria-controls', 'dirBox'); $('whereChange').setAttribute('aria-expanded', String(!$('dirBox').hidden)); }
     $('dirOver').setAttribute('aria-pressed', String(DIR === 'over'));
     $('dirHome').setAttribute('aria-pressed', String(DIR === 'home'));
     text('adjSum', TripEvents.adjustSummary({ overdueMs: o, leftAtMs: la, homePort: homePort(), hideHome: $('hideStart').checked }));
+  }
+  // " tomorrow" or " Sat" after a time that is not today (Batch 13).
+  function dayWord(ms) {
+    var d = new Date(ms), n = new Date();
+    if (d.toDateString() === n.toDateString()) return '';
+    var tm = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1);
+    return d.toDateString() === tm.toDateString() ? ' tomorrow' : ' ' + d.toLocaleDateString('en-US', { weekday: 'short' });
+  }
+  // Batch 13: a practice trip from inside the app. On the practice page the
+  // link goes back to real trips.
+  function renderPracticeRow() {
+    var a = $('practiceLink'), p = new URLSearchParams(location.search);
+    if (PRACTICE_URL) p.delete('practice'); else p.set('practice', '1');
+    var q = p.toString();
+    a.href = location.pathname + (q ? '?' + q : '');
+    a.textContent = PRACTICE_URL ? 'Leave practice: back to a real trip' : 'Try a practice trip';
+    text('practiceSays', PRACTICE_URL ? 'This is a practice trip: a made-up boat runs the route. Nothing is sent and no invite code is needed.'
+      : 'A made-up boat runs the route. Nothing is sent and no invite code is needed.');
+  }
+  // Batch 13: Start the night before. Start always starts now (one tap, RJ); when
+  // the departure picked on Plan is more than an hour away, the line above says so.
+  function renderStartNow(track) {
+    var dep = null;
+    try { dep = JSON.parse(localStorage.getItem('cx:beta:crossDep') || 'null'); } catch (e) {}
+    var on = !PRACTICE_URL && !track && dep && typeof dep.ms === 'number' && !dep.actual && !!dep.home === HOME && dep.ms - Date.now() > HOUR;
+    show('startNowNote', !!on);
+    if (on) {
+      var day = new Date(dep.ms).toDateString() === new Date().toDateString() ? '' : new Date(dep.ms).toLocaleDateString('en-US', { weekday: 'short' }) + ' ';
+      text('startNowNote', 'This starts the trip now, not at ' + day + t(dep.ms) + '.');
+    }
   }
   // First trip on this device (RJ, Dec 17): the name, the invite code and (for
   // Just tracking) the home port show above Start only while they are missing;
@@ -175,7 +211,7 @@
   function put(id, slot) { var el = $(id), s = $(slot); if (el.parentNode !== s || el !== s.lastElementChild) s.appendChild(el); }
   function placeFirst() {
     put('nameWrap', TripEvents.names().captain ? 'nameSlot' : 'firstSlot');
-    put('inviteBox', store.get('invite') ? 'inviteSlot' : 'firstSlot');
+    put('inviteBox', store.get('invite') || PRACTICE_URL ? 'inviteSlot' : 'firstSlot');
     put('hpWrap', TYPE === 'track' && !homePort() ? 'firstSlot' : 'hpSlot');
   }
   // "Adjust this trip" (F2): a row button that opens the options; Done closes it.
@@ -217,7 +253,7 @@
     if (go && handIn) setTimeout(function () { $('contInYes').click(); }, 0);   // the code was already typed
     $('hideStart').checked = false;         // off by default (RJ, Dec 16); not remembered between trips
     odSteps = 0; laSteps = 0;
-    show('inviteBox', !store.get('invite'));
+    show('inviteBox', !store.get('invite') && !PRACTICE_URL);
     show('dirBox', false);
     setAdj(false);
     placeFirst();
@@ -383,10 +419,10 @@
     show('handedNote', false);
     if (startBusy) return;
     var inviteTyped = ($('invite').value || '').trim();
-    var invite = !$('inviteBox').hidden ? inviteTyped : store.get('invite');
+    var invite = PRACTICE_URL ? 'practice' : !$('inviteBox').hidden ? inviteTyped : store.get('invite');
     if (!captainName()) { setResult($('startResult'), 'Type your first name first. Your followers see it.', 'bad'); put('nameWrap', 'firstSlot'); reveal('capName'); return; }
-    if (!invite) { setResult($('startResult'), 'Type the invite code first.', 'bad'); put('inviteBox', 'firstSlot'); reveal('invite'); return; }
-    TripEvents.saveCaptain(captainName());
+    if (!invite) { setResult($('startResult'), 'Type the invite code first. Ask the person who invited you for it.', 'bad'); put('inviteBox', 'firstSlot'); reveal('invite'); return; }
+    if (!PRACTICE_URL) TripEvents.saveCaptain(captainName());
     startBusy = true;
     $('startBtn').disabled = true;
     text('startBtn', 'Starting…');
@@ -404,8 +440,8 @@
       // Direction guard: a trip home must start nearer Guana than the inlet, and the reverse.
       if (!TripMath.nearerStart(reading, RULES.points)) {
         var other = DIR === 'home' ? 'over' : 'home';
-        startFail('This looks like the trip ' + other + '. No trip was started.',
-          '<a href="' + linkWith(other) + '">Switch to trip ' + other + '</a>');
+        startFail('This looks like the crossing ' + other + '. No trip was started.',
+          '<a href="' + linkWith(other) + '">Switch to Crossing ' + other + '</a>');
         return;
       }
       var planned = plannedNow(), overdue = overdueFor(planned);
@@ -413,7 +449,7 @@
       // Already underway: the planned arrival is "now + what's left from here
       // at cruise speed" (review round 2), so the tracker never refuses it.
       if (leftAt && TripMath.isGood(reading)) {
-        planned = Math.ceil((Date.now() + TripMath.leftNm(reading, RULES.points) / CRUISE_KT * HOUR) / MIN) * MIN;
+        planned = Math.ceil((Date.now() + TripMath.leftNm(reading, RULES.points) / CRUISE * HOUR) / MIN) * MIN;
         overdue = overdueFor(planned);
       }
       var rule = TripMath.endRule(RULES, homePort());
@@ -423,7 +459,7 @@
         boat: (PRACTICE_URL ? 'Practice run' : boatName()), captain: captainName(),
         // With a home port the destination is saved as "Home" (never where it is),
         // so the family page knows to say "heading in" and "RJ is home!".
-        route: { name: RULES.name, points: RULES.points, dest: rule.kind === 'home' ? 'Home' : RULES.dest, cruiseKt: CRUISE_KT },
+        route: { name: RULES.name, points: RULES.points, dest: rule.kind === 'home' ? 'Home' : RULES.dest, cruiseKt: CRUISE },
         plannedArrival: planned, overdueAt: overdue
       };
       if (leftAt) body.leftAt = leftAt;
@@ -442,7 +478,7 @@
       invite: invite,
       boat: (PRACTICE_URL ? 'Practice run' : boatName()), captain: captainName(),
       type: 'track',
-      route: { name: 'Just tracking', points: [], dest: 'Home', cruiseKt: CRUISE_KT },
+      route: { name: 'Just tracking', points: [], dest: 'Home', cruiseKt: CRUISE },
       plannedArrival: planned, overdueAt: overdue
     };
     var la = leftAtNow();
@@ -474,16 +510,16 @@
 
   function started(data, body, reading, hideStart, sentAt) {
     var gotAt = Date.now();
-    store.set('invite', body.invite);
-    store.set('startedHere', true);
-    var prev = store.get('prevTrip');
+    // A practice trip keeps no invite code and leaves real trips' notes alone (Batch 13).
+    if (!PRACTICE_URL) { store.set('invite', body.invite); store.set('startedHere', true); }
+    var prev = PRACTICE_URL ? null : store.get('prevTrip');
     if (prev && prev.tripKey && Date.now() - prev.endedAt < 2 * HOUR) {
       var box = store.get('outbox') || [];
       box.push({ tripKey: prev.tripKey, item: { id: QueueRules.eventId(), t: Math.round(Date.now()), kind: 'replaced', value: data.familyKey } });
       store.set('outbox', box);
       setTimeout(flushOutbox, 500);
     }
-    store.remove('prevTrip');
+    if (!PRACTICE_URL) store.remove('prevTrip');
     Queue.clear();
     store.remove('trail');
     trip = {
@@ -496,7 +532,7 @@
       lastRecordT: 0,
       endRule: body.endRule || { kind: 'route' }, passedLast: false,
       type: body.type === 'track' ? 'track' : 'crossing', hideTrail: !!body.hideTrail,
-      boat: body.boat, captain: body.captain, leftAt: body.leftAt || null
+      boat: body.boat, captain: body.captain, leftAt: body.leftAt || null, linkSent: false
     };
     if (TripMath.isGood(reading)) trip.startPoint = { lat: reading.lat, lon: reading.lon };
     saveTrip();
@@ -512,7 +548,7 @@
   // GPS (or the practice boat)
   // =====================================================================
   var watchId = null, practiceTimer = null, readings = [], lastGood = null, lastAny = 0, lastAsk = 0;
-  var gpsError = '', arriveFirst = null, gateOpenNow = false;
+  var gpsError = '', arriveFirst = null, gateOpenNow = false, jumps = [];
   var cur = null;          // the latest reading, for the captain's own map and stats
 
   function toReading(p) {
@@ -544,11 +580,11 @@
   }
   function practiceReading(elapsedMs) {
     if (!(elapsedMs > 0)) elapsedMs = 0; // a start time in the future must not run the boat backwards
-    var d = CRUISE_KT * (elapsedMs * PRACTICE_SPEEDUP / HOUR);
+    var d = CRUISE * (elapsedMs * PRACTICE_SPEEDUP / HOUR);
     var stopAt = trip && trip.overdueTest ? practiceTotal / 2 : practiceTotal;
     var moving = d < stopAt;
     var p = pointAlong(Math.min(d, stopAt));
-    return { t: Date.now(), lat: p.lat, lon: p.lon, speedKt: moving ? CRUISE_KT : 0, accM: 5 };
+    return { t: Date.now(), lat: p.lat, lon: p.lon, speedKt: moving ? CRUISE : 0, accM: 5 };
   }
 
   function startGps() {
@@ -581,9 +617,17 @@
     if (handing) return;            // stopping here: nothing new
     if (!trip || trip.status !== 'underway') return;
     lastAny = Date.now();
+    // A fix that means more than 80 kt from the last good one is a GPS jump:
+    // left out (Batch 13). Three in a row that agree are taken as the real place.
+    if (!trip.practice && TripMath.isGood(r) && lastGood && !BoatSpeed.plausible(lastGood, r)) {
+      jumps.push(r);
+      if (jumps.length < 3 || !jumps.every(function (j, i) { return i === 0 || BoatSpeed.plausible(jumps[i - 1], j); })) { render(); return; }
+      readings = [];
+    }
+    jumps = [];
     cur = r;
     readings.push(r);
-    readings = readings.filter(function (x) { return r.t - x.t <= 10 * MIN; });
+    readings = readings.filter(function (x) { return r.t - x.t <= BoatSpeed.WINDOW_MS; });
     if (TripMath.isGood(r)) {
       lastGood = r;
       // Picked up after the first device had left the start: nothing to hide, so
@@ -607,12 +651,12 @@
     // see the boat "to within about 500 yards" of where it is kept).
     // Only with "Hide my home" on (RJ, Dec 16): off, followers see the boat come all the way in.
     if (trip.hideStart === true && trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
-    var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(TripMath.avgSpeed(readings, r.t));
+    var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(BoatSpeed.smoothKt(readings, r.t));
     var now = svcNow();
     if (now - (trip.lastRecordT || 0) < every) return;
     trip.lastRecordT = now;
     saveTrip();
-    var sog = trip.practice ? (r.speedKt > 0 ? CRUISE_KT : 0) : TripMath.avgSpeed(readings, r.t);
+    var sog = trip.practice ? (r.speedKt > 0 ? CRUISE : 0) : BoatSpeed.smoothKt(readings, r.t);
     var item = { id: QueueRules.posId(now), t: now, kind: 'pos', lat: round5(r.lat), lon: round5(r.lon) };
     if (sog != null) item.sog = Math.round(sog * 10) / 10;
     var trail = store.get('trail') || [];
@@ -646,7 +690,7 @@
   // =====================================================================
   // Live screen
   // =====================================================================
-  var pendingOk = null, pendingOd = null, okTimer = null, liveSince = Date.now();
+  var pendingOk = null, pendingOd = null, okTimer = null, liveSince = Date.now(), movingNow = false;
 
   function showLive() {
     show('practiceTag', !!(trip && trip.practice) || PRACTICE_URL);
@@ -782,25 +826,31 @@
       var trail = store.get('trail') || [];
       map.setTrail(trail);
       // Practice runs 60 times fast, so a 10-minute average would lag: use the made-up boat's speed.
-      var sp = trip.practice ? cur.speedKt : TripMath.avgSpeed(readings, Date.now());
-      var mo = TripMath.motion(sp, CRUISE_KT);
+      // The boat's real speed, smoothed over the last 12 minutes (Batch 13).
+      var sp = trip.practice ? cur.speedKt : BoatSpeed.smoothKt(readings, Date.now());
+      // Moving from 3.5 kt, stopped again below 2.5 kt (BoatSpeed.isMoving), so the
+      // label and the estimate don't flap round the 3 kt line; GPS wander never sets movedAt.
+      movingNow = trip.practice ? sp >= 3 : BoatSpeed.isMoving(sp, movingNow);
+      var mo = sp == null ? 'unknown' : !movingNow ? 'stopped' : TripMath.motion(Math.max(sp, 3), CRUISE);
+      if (movingNow && !trip.movedAt) { trip.movedAt = now; saveTrip(); }
+      var waiting = !trip.movedAt && (mo === 'stopped' || mo === 'unknown');
       text('sSpeed', sp == null ? '–' : Math.round(sp) + ' kt');
-      show('sMotion', mo === 'slow' || mo === 'stopped');
-      text('sMotion', mo === 'slow' ? 'Slow' : mo === 'stopped' ? 'Stopped' : '');
+      show('sMotion', waiting || mo === 'slow' || mo === 'stopped');
+      text('sMotion', waiting ? 'Not moving yet' : mo === 'slow' ? 'Slow' : mo === 'stopped' ? 'Stopped' : '');
       if (trip.type === 'track') {
         var fromHome = TripMath.distNm(cur, trip.endRule);
         text('sLeft', (fromHome < 10 ? Math.round(fromHome * 10) / 10 : Math.round(fromHome)) + ' nm');
         text('sEta', t(trip.plannedArrival));
-      } else if (trip.newDest) {
-        var nl = destLeft(trip.newDest);
-        text('sLeft', Math.round(nl) + ' nm');
-        var neta = TripMath.etaMs(now, nl, sp);
-        text('sEta', mo === 'stopped' ? 'On hold' : neta ? 'about ' + t(neta) : '–');
       } else {
-        var left = TripMath.leftNm(cur, RULES.points);
-        text('sLeft', trip.passedLast ? 'Heading in' : Math.round(left) + ' nm');
-        var eta = TripMath.etaMs(now, left, sp);
-        text('sEta', trip.passedLast ? '–' : mo === 'stopped' ? 'On hold' : eta ? 'about ' + t(eta) : '–');
+        // The estimate follows the boat once it moves; before that, and while it
+        // is stopped, it is at the cruise speed and says so. Never the overdue time.
+        var left = trip.newDest ? destLeft(trip.newDest) : TripMath.leftNm(cur, RULES.points);
+        text('sLeft', !trip.newDest && trip.passedLast ? 'Heading in' : Math.round(left) + ' nm');
+        var est = BoatSpeed.estimate({ nowMs: now, leftNm: left, speedKt: sp, cruiseKt: CRUISE, everMoved: !!trip.movedAt, moving: movingNow });
+        var noEta = !trip.newDest && trip.passedLast;
+        text('lEta', noEta || est.basis === 'boat' ? 'Live arrival estimate' : 'Arrival at your ' + Math.round(CRUISE) + ' kt cruise');
+        text('sEta', noEta || !est.etaMs ? '–' : 'about ' + t(est.etaMs));
+        keepLiveEta(noEta ? null : est, now);
       }
       text('sAcc', 'GPS accuracy ± ' + Math.round(cur.accM) + ' m' + (TripMath.isGood(cur) ? '' : ' · too rough to use'));
     }
@@ -814,12 +864,34 @@
     text('odLine', over ? 'Overdue notice showing since ' + tz(trip.overdueAt) + '.'
       : 'Overdue notice at ' + tz(trip.overdueAt) + ' if you\'re not in.');
 
+    // Until the link has gone out once, the first status line says so in place of
+    // where the trip stops (no extra height: the map and Trip tools keep their room).
+    show('linkLine', !linkSent()); show('stopsAt', linkSent());
     renderStatus($('status'), Queue.status());
 
     // Route weather (Batch 9, views.js) works from the same position and speed. Last, and
     // on its own: a fault there must never stop the overdue notice or the status line.
-    try { if (window.CXViews) window.CXViews.update({ pos: cur, sog: cur ? sp : null, cruise: CRUISE_KT, trip: trip }); } catch (e) {}
+    // Its pass times use Live's own call (Batch 13): the smoothed speed while moving
+    // (BoatSpeed.isMoving, so no flapping round 3 kt), stopped (0) otherwise, cruise from Setup.
+    var rwSog = !cur || sp == null ? null : movingNow ? Math.max(sp, 3) : 0;
+    try { if (window.CXViews) window.CXViews.update({ pos: cur, sog: rwSog, cruise: CRUISE, trip: trip }); } catch (e) {}
   }
+
+  // Live's estimate, kept on the trip for the Family tab and the text to family
+  // (BoatSpeed.arrivalFor). Saved at most once a minute unless it moves.
+  function keepLiveEta(est, now) {
+    var old = trip.liveEta;
+    var next = est && est.etaMs ? { at: now, etaMs: est.etaMs, basis: est.basis } : null;
+    if (!next) { if (old) { trip.liveEta = null; saveTrip(); } return; }
+    if (old && old.basis === next.basis && Math.abs(old.etaMs - next.etaMs) < MIN && now - old.at < MIN) return;
+    trip.liveEta = next; saveTrip();
+  }
+  // Has the tracking link gone out once on this trip? (Copy or Send here, or on the Family tab.)
+  // A trip picked up from another device, or started before this was recorded
+  // (no linkSent field at all), counts as sent: only trips started here from
+  // Batch 13 on carry linkSent: false. A practice trip has no link to send.
+  function linkSent() { return !!trip && (trip.practice || trip.continued || trip.linkSent !== false || store.get('linkSent') === trip.tripKey); }
+  function markLinkSent() { if (!trip || trip.linkSent || trip.practice) return; trip.linkSent = true; saveTrip(); show('linkLine', false); show('stopsAt', true); }
 
   function renderStatus(el, q) {
     var lines = [], level = '';
@@ -835,6 +907,7 @@
     if (q.sending) add('Sending ' + q.sending + (q.sending === 1 ? ' update…' : ' updates…'));
     else if (q.waiting && q.lastError) add('Saved ' + q.waiting + (q.waiting === 1 ? ' update' : ' updates') + '. Will send when signal returns. Keep this page open.', 'wait');
     else if (q.waiting) add('Saved ' + q.waiting + (q.waiting === 1 ? ' update' : ' updates') + '. Sending soon.');
+    else if (trip.status === 'underway' && trip.practice) add('Practice: nothing is sent.');
     else if (trip.status === 'underway') add(q.lastReceivedMs ? 'All sent. Tracker last received ' + t(q.lastReceivedMs) + '.' : 'Nothing to send yet.');
     if (q.notAccepted) add(q.notAccepted + (q.notAccepted === 1 ? ' position was' : ' positions were') + ' not accepted by the tracker.', 'wait');
     if (q.eventError) add('The tracker did not accept ‘' + q.eventError + '’. Followers may not see it.', 'bad');
@@ -939,24 +1012,28 @@
     }
     return (home ? 'Heading home! ' : 'Heading to Abaco! ') +
       (trip.leftAt ? 'Left ' : 'Leaving ') + RULES.points[0].name + ' on ' + boat + ' at ' + tz(since(trip)) +
-      ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +
+      ', aiming for ' + DEST + ' around ' + tz(BoatSpeed.arrivalFor(trip, svcNow()).ms) + '. ' +
       'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
       'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
   }
+  var PRACTICE_LINK = 'Practice trip: the link only works for a real trip.';
   $('shareBtn').onclick = function () {
-    var msg = familyText();
     lastAction('shareResult');
+    if (trip && trip.practice) { setResult($('shareResult'), PRACTICE_LINK, 'wait'); return; }   // nothing to send (review fix)
+    var msg = familyText();
     var copyInstead = function () {
       var shown = function () {
+        markLinkSent();
         $('shareBox').value = msg; show('shareBox', true); $('shareBox').select();
         setResult($('shareResult'), 'Couldn\'t open the share screen. The message is below: press and hold it to copy.', 'wait');
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(msg).then(function () { setResult($('shareResult'), 'Message copied. Paste it into a text to your family.', 'good'); }, shown);
+        navigator.clipboard.writeText(msg).then(function () { markLinkSent(); setResult($('shareResult'), 'Message copied. Paste it into a text to your family.', 'good'); }, shown);
       } else shown();
     };
     if (navigator.share) {
       setResult($('shareResult'), 'Share screen opened', 'good');
+      markLinkSent();
       navigator.share({ text: msg }).catch(function (e) {
         if (e && e.name === 'AbortError') setResult($('shareResult'), '');   // closed without choosing
         else copyInstead();
@@ -966,15 +1043,18 @@
 
   var copiedTimer = null;
   $('copyBtn').onclick = function () {
-    var link = familyLink();
     lastAction('copyResult');
     clearTimeout(copiedTimer); text('copyBtn', 'Copy tracking link');
+    if (trip && trip.practice) { setResult($('copyResult'), PRACTICE_LINK, 'wait'); return; }   // the practice link is never handed out
+    var link = familyLink();
     var shown = function () {
+      markLinkSent();
       $('linkBox').value = link; show('linkBox', true); $('linkBox').select();
       setResult($('copyResult'), 'Couldn\'t copy by itself. The link is below: press and hold it to copy.', 'wait');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(link).then(function () {
+        markLinkSent();
         setResult($('copyResult'), '✓ Tracking link copied. Paste it into a text or email.', 'good'); show('linkBox', false);
         text('copyBtn', 'Copied \u2713');            // on the button too, for 2 seconds (review fix 2)
         copiedTimer = setTimeout(function () { text('copyBtn', 'Copy tracking link'); }, 2000);
@@ -1018,8 +1098,8 @@
   }
   function destEstimate(d) {
     if (!cur || !TripMath.isGood(cur)) return null;
-    var sp = trip.practice ? CRUISE_KT : TripMath.avgSpeed(readings, Date.now());
-    if (!(sp >= 2)) sp = CRUISE_KT;
+    var sp = trip.practice ? CRUISE : BoatSpeed.smoothKt(readings, Date.now());
+    if (!(sp >= 3)) sp = CRUISE;
     return svcNow() + destLeft(d) / sp * HOUR;
   }
   function destOverdue() {
@@ -1206,7 +1286,7 @@
   }
   function finishHandover() {
     store.remove('trip'); store.remove('trail'); Queue.clear();
-    trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
+    trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false; movingNow = false;
     if (map) map.clearBoat();
     show('contBox', false); show('contBtn', true);
     showReady();
@@ -1303,12 +1383,17 @@
     Queue.start(trip.tripKey);      // anything still waiting goes when there is signal
     renderEnded();
   }
+  // The end time, with its date when it was not today (Batch 13: last week's trip read as today's).
+  function endedWhen() {
+    var d = new Date(trip.endedAt);
+    return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ') + tz(trip.endedAt);
+  }
   function renderEnded() {
     if (!trip || trip.status === 'underway') return;
     text('eHow', trip.endedHow === 'arrived'
-      ? (trip.endRule && trip.endRule.kind === 'home' ? 'Arrived at your home port ' : 'Arrived at ' + DEST + ' ') + tz(trip.endedAt) + '. Sharing has stopped.'
-      : 'Sharing stopped at ' + tz(trip.endedAt) + '.');
-    if (trip.endedElsewhere) text('eHow', 'Your other device ended this trip at ' + tz(trip.endedAt) + '. This one has stopped too.');
+      ? (trip.endRule && trip.endRule.kind === 'home' ? 'Arrived at your home port ' : 'Arrived at ' + DEST + ' ') + endedWhen() + '. Sharing has stopped.'
+      : 'Sharing stopped at ' + endedWhen() + '.');
+    if (trip.endedElsewhere) text('eHow', 'Your other device ended this trip at ' + endedWhen() + '. This one has stopped too.');
     var arrived = trip.endedHow === 'arrived';
     $('eIcon').textContent = arrived ? '\u2713' : '\u25A0';
     $('eIcon').className = 'endIcon' + (arrived ? '' : ' stop');
@@ -1374,11 +1459,12 @@
     setResult($('delResult'), '');
     if (Queue.status().waiting) return;
     // R3: remember the old trip, so its link can point to the next one.
-    if (trip && trip.status === 'ended' && !trip.deleted && trip.endedAt && svcNow() - trip.endedAt < 2 * HOUR) {
+    // Never for a practice trip: its "replaced" note would go to the real tracker (review fix).
+    if (trip && trip.status === 'ended' && !trip.deleted && !trip.practice && trip.endedAt && svcNow() - trip.endedAt < 2 * HOUR) {
       store.set('prevTrip', { tripKey: trip.tripKey, endedAt: trip.endedAt });
     }
     store.remove('trip'); store.remove('trail'); Queue.clear();
-    trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false;
+    trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false; movingNow = false;
     if (map) map.clearBoat();
     showReady();
   };

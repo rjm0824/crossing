@@ -1,8 +1,10 @@
 // ---------- Settings screen (MVP row 7) ----------
-// Saved on this device only, as cx:next:prefs = { intervalMin, overdueMin, keepAwake }.
-// NOT CONNECTED YET (RJ, Nov 26): the Live screen is in a code freeze until
-// after the crossing and still uses 5 min, 80 min and keep-awake on. After
-// the crossing, live.js reads these values and this screen joins the Menu.
+// Saved on this device only, as cx:next:prefs = { intervalMin, overdueMin, keepAwake, wavePeriod }.
+// wavePeriod (Batch 8): "Count wave period in the GO call", off unless turned on;
+// the Plan page reads it at once (period.js).
+// Reached from Menu → Settings (Batch 8 review). The tracking settings are
+// NOT CONNECTED YET (RJ, Nov 26): the Live screen still uses 5 min, 80 min and
+// keep-awake on until live.js reads these values after the crossing.
 (function () {
   var KEY = 'cx:next:prefs';
   function $(id) { return document.getElementById(id); }
@@ -19,7 +21,12 @@
   // Only values on the list count; anything else falls back to the default.
   GROUPS.forEach(function (g) { if (!g.opts.some(function (o) { return o[0] === prefs[g.id]; })) prefs[g.id] = g.def; });
 
-  function result(s, kind) { var el = $('prefsResult'); el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : ''); }
+  prefs.wavePeriod = prefs.wavePeriod === true;   // Batch 8: on only when saved as on
+  function result(s, kind, id) { var el = $(id || 'prefsResult'); el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : ''); }
+  function save(id) {
+    try { localStorage.setItem(KEY, JSON.stringify({ intervalMin: prefs.intervalMin, overdueMin: prefs.overdueMin, keepAwake: prefs.keepAwake, wavePeriod: prefs.wavePeriod, savedAt: Date.now() })); result('Saved on this device.', 'good', id); }
+    catch (e) { result('Couldn\'t save on this device. Check that private browsing is off.', 'wait', id); }
+  }
   var box = $('prefsBox');
   function draw() {
     box.innerHTML = '';
@@ -33,8 +40,7 @@
         b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', on ? 'true' : 'false'); if (on) b.className = 'on';
         b.onclick = function () {
           prefs[g.id] = o[0];
-          try { localStorage.setItem(KEY, JSON.stringify({ intervalMin: prefs.intervalMin, overdueMin: prefs.overdueMin, keepAwake: prefs.keepAwake, savedAt: Date.now() })); result('Saved on this device.', 'good'); }
-          catch (e) { result('Couldn\'t save on this device. Check that private browsing is off.', 'wait'); }
+          save('prefsResult');
           draw();
         };
         row.appendChild(b);
@@ -44,4 +50,17 @@
     });
   }
   draw();
+
+  // ---- Batch 8: Count wave period in the GO call (off by default) ----
+  var sw = $('wavePeriodSw');
+  if (sw) {
+    if (typeof WavePeriod !== 'undefined') $('wavePeriodHelp').textContent = 'Seas under ' + WavePeriod.PERIOD_UNDER_S + ' s apart and ' +
+      WavePeriod.SEAS_FROM_FT + ' ft or more lower that point one step: GO to Crossable, Crossable to No-go. Off by default.';
+    var drawSw = function () {
+      sw.setAttribute('aria-checked', prefs.wavePeriod ? 'true' : 'false');
+      $('wavePeriodState').textContent = prefs.wavePeriod ? 'On' : 'Off';
+    };
+    sw.onclick = function () { prefs.wavePeriod = !prefs.wavePeriod; save('callResult'); drawSw(); };
+    drawSw();
+  }
 })();

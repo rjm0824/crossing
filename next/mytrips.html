@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="js/migrate.js?v=20261218n1"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Crossing">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
+<title>My Trips · Crossing</title>
+<link rel="stylesheet" href="css/look.css?v=20261218n1">
+<script src="js/sun.js?v=20261218n1"></script>
+<script src="js/look.js?v=20261218n1"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/app.css?v=20261218n1">
+<link rel="stylesheet" href="css/frame.css?v=20261218n1">
+<style>
+/* My Trips (row 14a). */
+.trip .thead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.trip .thead b{font-size:17px;min-width:0;overflow-wrap:anywhere}
+.trip .tdir{flex:none;font-size:14px;color:var(--soft);text-transform:uppercase;letter-spacing:.6px;font-weight:700}
+.trip .twhen{font-size:15px;font-weight:600;margin-top:4px}
+.trip .troute{font-size:14px;color:var(--soft);margin-top:2px;overflow-wrap:anywhere}
+.trip .tstatus{font-size:14px;margin-top:8px;line-height:1.4}
+.trip .tready{color:var(--go)}.trip .toutlook{color:var(--maybe)}
+.trip.past{opacity:.75}
+.trip .btn{min-height:44px;display:inline-flex;align-items:center}
+#tripForm label{display:block;margin:0 0 12px}
+#tripForm label>span{display:block;font-size:14px;color:var(--soft);margin-bottom:4px}
+#tripForm input,#tripForm select{width:100%;min-height:48px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:10px;padding:10px}
+#tripForm .dir{display:grid;gap:8px}
+#tripForm .dir button{min-height:48px;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:var(--field);color:var(--ink);font-size:15px}
+#tripForm .dir button.on{border-color:var(--accent);outline:2px solid var(--accent);font-weight:700}
+#tripForm .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+#tripForm .row .btn{min-height:48px;flex:1 1 120px;font-size:16px}
+.fuelrow{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.fuelrow span{font-size:14px;color:var(--soft)}
+.fuelrow .fuelin{width:90px;min-height:44px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
+.pmap{height:260px;border-radius:12px;border:1px solid var(--line);margin-top:10px}
+.sechead{font-size:15px;margin:18px 4px 4px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+</style>
+</head>
+<body data-tab="mytrips">
+<div class="preview" id="previewBar">PREVIEW · test copy, not the live page</div>
+<div class="ftop"><h1>My Trips</h1></div>
+<div class="fintro">Trips you plan ahead. Saved on this device only.</div>
+<div class="nfn"><b>Planning aid, not for navigation.</b> The captain decides.</div>
+<main>
+<button class="btn primary fwide" id="newBtn" type="button">+ New trip</button>
+<form class="card" id="tripForm" hidden novalidate>
+  <h2 id="fTitle">New trip</h2>
+  <label><span>Route</span><select id="fRoute"></select></label>
+  <div class="dir" role="group" aria-label="Direction"><button type="button" id="fOver"></button><button type="button" id="fHome"></button></div>
+  <label style="margin-top:12px"><span>Date</span><input type="date" id="fDate" required></label>
+  <label><span>Name (optional)</span><input type="text" id="fName" maxlength="40" placeholder="e.g. Thanksgiving home" autocomplete="off"></label>
+  <label><span>Followers (first names, separated by commas)</span><input type="text" id="fFollowers" maxlength="300" autocomplete="off" placeholder="e.g. Sam, Mom"></label>
+  <div class="result" id="fResult" aria-live="polite"></div>
+  <div class="row">
+    <button class="btn primary" type="submit">Save trip</button>
+    <button class="btn" type="button" id="fCancel">Cancel</button>
+  </div>
+  <div class="row"><button class="btn" type="button" id="fDelete" hidden>Delete trip</button></div>
+</form>
+<h2 class="sechead">Upcoming</h2>
+<div id="upcoming"></div>
+<h2 class="sechead" id="earlierHead" hidden>Date passed</h2>
+<div id="earlier"></div>
+<h2 class="sechead" id="pastHead" hidden>Past trips</h2>
+<div id="past"></div>
+<p class="note">Past trips are added by themselves when a real trip ends (not practice runs). Distance and speeds come from the positions shared during the trip. Saved on this device only.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="js/settings.js?v=20261218n1"></script>
+<script src="js/routes.js?v=20261218n1"></script>
+<script src="js/helpers.js?v=20261218n1"></script>
+<script src="js/period.js?v=20261218n1"></script>
+<script src="js/forecast.js?v=20261218n1"></script>
+<script src="js/calendar.js?v=20261218n1"></script>
+<script src="js/mytrips.js?v=20261218n1"></script>
+<script src="js/tripmap.js?v=20261218n1"></script>
+<script src="js/mytrips-page.js?v=20261218n1"></script>
+<script src="js/frame.js?v=20261218n1"></script>
+<script src="js/offline.js?v=20261218n1"></script>
+<script src="js/self-update.js?v=20261218n1"></script>
+</body>
+</html>

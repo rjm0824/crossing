@@ -3,7 +3,18 @@ let DAY=null;
 function dayList(){const out=[];const now=new Date();for(let i=0;i<4;i++){out.push(etDate(new Date(now.getTime()+i*86400e3)));}return out;}
 function renderDays(){
   const box=$('days');box.innerHTML='';
-  dayList().forEach(d=>{const b=document.createElement('button');b.textContent=fmtDay(etTime(d,12));if(d===DAY)b.className='on';b.onclick=()=>{DAY=d;try{localStorage.setItem('cx:beta:crossDay',d)}catch(e){};render();};box.appendChild(b);});
+  // "Today" and "Tomorrow" in place of the weekday (Batch 13).
+  dayList().forEach((d,i)=>{const b=document.createElement('button');b.textContent=dayChip(d,i);if(d===DAY)b.className='on';b.onclick=()=>{DAY=d;try{localStorage.setItem('cx:beta:crossDay',d)}catch(e){};render();};box.appendChild(b);});
+}
+function dayChip(d,i){const f=fmtDay(etTime(d,12));return i===0?f.replace(/^\w+/,'Today'):i===1?f.replace(/^\w+/,'Tomorrow'):f;}
+// Batch 13: in the evening, when today has no departure times left, Plan opens
+// on the next day that has some (not on a "Past" today). A day picked on purpose stays.
+function firstDayWithDeps(){
+  if(!FC)return;
+  const days=dayList();
+  if(DAY!==days[0]||dayOptions(DAY).opts.length)return;
+  const next=days.slice(1).find(d=>dayOptions(d).opts.length);
+  if(next)DAY=next;
 }
 // The chosen departure: saved on this device for its date.
 let LASTSEL=null, FUELNOW=null;

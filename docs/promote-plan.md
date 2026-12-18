@@ -7,6 +7,11 @@ conditions below are met. Planning aid, not for navigation.
 
 ## First, after the crossing: beta replaces next (added Nov 26)
 
+**Dec 18:** built. `tools/promote-beta-to-next.sh <version>` rebuilds `next/`
+from `beta/` with every rename below and checks for leftovers; run it again
+(with a new version, n2, n3 …) after more beta pull requests merge. What the
+old `next/` saved and how it carries over: `docs/promote-next-audit.md`.
+
 Since Nov 26 there are two preview copies: `/next/` (amber PREVIEW banner,
 frozen: it is what the helm iPad runs for the crossing home) and `/beta/`
 (violet BETA banner, where new features are built and tried, starting with

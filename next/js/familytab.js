@@ -25,9 +25,14 @@
   // Word for word the Live screen's "Send link to family" message (version A,
   // draft wording for RJ's attorney). Keep the two in step.
   function familyText() {
-    var boat = trip.practice ? 'Practice run' : "Goof n' Off";
+    var boat = trip.practice ? 'Practice run' : (trip.boat || 'the boat');
+    if (trip.type === 'track') {
+      return 'Out on ' + boat + ' from ' + tz(trip.leftAt || trip.startedAt) + ', back by ' + tz(trip.plannedArrival) + '. ' +
+        'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
+        'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
+    }
     return (HOME ? 'Heading home! ' : 'Heading to Abaco! ') +
-      'Leaving ' + WP[0].name + ' on ' + boat + ' at ' + tz(trip.startedAt) +
+      (trip.leftAt ? 'Left ' : 'Leaving ') + WP[0].name + ' on ' + boat + ' at ' + tz(trip.leftAt || trip.startedAt) +
       ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +
       'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
       'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
@@ -41,9 +46,9 @@
   show('famNone', !key || !linkOpen);
   show('famTrip', !!key && linkOpen);
   if (!key) {
-    say('famNoneText', 'No trip on this device right now. Start a trip on the Plan screen to get a family link.');
+    say('famNoneText', 'No trip on this device right now. Start a trip on Live to get a tracking link.');
   } else if (!linkOpen) {
-    say('famNoneText', 'Your last trip ended at ' + t(trip.endedAt) + '. Its family link has closed. Start a new trip on the Plan screen to get a new link.');
+    say('famNoneText', 'Your last trip ended at ' + t(trip.endedAt) + '. Its tracking link has closed. Start a new trip on Live to get a new link.');
   } else {
     say('famRoute', (trip.practice ? 'Practice run: ' : '') + WP[0].name + ' → ' + DEST);
     if (underway) {
