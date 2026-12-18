@@ -139,7 +139,10 @@
     var look = root.document.documentElement.getAttribute('data-look');
     var captain = map.getContainer().classList.contains('tm-captain');
     if (look === 'night') return { rgb: [255, 36, 24], max: 0.6 };
-    if (look === 'dark' && captain) return { rgb: [176, 184, 255], max: 0.55 };
+    // The pale shading is for a darkened chart only; with the plain chart in Dark (RJ, Dec 18)
+    // the map looks as in Light, so the shading does too.
+    var chart = map.getContainer().getAttribute('data-chart');
+    if (look === 'dark' && captain && chart && chart !== 'plain') return { rgb: [176, 184, 255], max: 0.55 };
     return { rgb: [58, 66, 200], max: 0.45 };
   }
   function swatch(map) {
