@@ -272,8 +272,43 @@ var TripMath = (function () {
     return top.sort(function (a, b) { return Number(a.dep) - Number(b.dep); });
   }
 
+  // ---- The GO call's rules for one route point (Batch 7: shared by the call and the route colours) ----
+  // v: the forecast at the hour the boat passes the point (wave ft, wind kt, gust kt, rain %, code);
+  // my: the captain's limits {seasFt, windKt, noNorth, windRule}; northInStream: a Gulf Stream point
+  // (or the inlet) with the wind from the north. level: 0 within the limits, 1 crossable not
+  // comfortable, 2 over a limit, -1 no seas and no wind data. why: what raised it, for the flag lines.
+  function pointLevel(v, my, northInStream) {
+    var level = 0, why = [];
+    var up = function (l, k) { if (l > level) level = l; if (k) why.push(k); };
+    if (v.wave != null) {
+      if (v.wave > my.seasFt) up(2, 'seas');
+      else if (v.wave >= my.seasFt - 1) up(1);
+    }
+    if (my.noNorth && northInStream && v.wind != null) {
+      if (v.wind >= my.windKt) up(2, 'north');
+      else if (v.wind >= my.windKt - 5) up(1, 'northNear');
+    } else if (my.windRule && v.wind != null && v.wind > my.windKt) up(1, 'wind');   // CROSSABLE, not NO-GO (RJ, Nov 27)
+    if (v.code != null && v.code >= 95) up(1, 'storm');
+    else if (v.rain != null && v.rain >= 60) why.push('rain');
+    if (v.gust != null && v.gust >= 25) up(1, 'gust');
+    return { level: v.wave == null && v.wind == null ? -1 : level, why: why };
+  }
+  // The route coloured by leg: for each leg between two route points, the worse of its two ends
+  // ('go', 'maybe', 'no'), or 'none' when either end has no forecast. points: the scored rows.
+  var LEG_NAMES = ['go', 'maybe', 'no'];
+  function legLevels(points) {
+    var lv = function (p) { return p && isNum(p.level) && p.level >= 0 && p.level <= 2 ? p.level : -1; };
+    var out = [];
+    for (var i = 1; i < (points || []).length; i++) {
+      var a = lv(points[i - 1]), b = lv(points[i]);
+      out.push(a < 0 || b < 0 ? 'none' : LEG_NAMES[Math.max(a, b)]);
+    }
+    return out;
+  }
+
   return {
-    depHours: depHours, afterDark: afterDark, bestDep: bestDep, firstBest: firstBest, shortDeps: shortDeps,
+    depHours: depHours,
+    pointLevel: pointLevel, legLevels: legLevels, afterDark: afterDark, bestDep: bestDep, firstBest: firstBest, shortDeps: shortDeps,
     GATE_NM: GATE_NM, QUIET_MS: QUIET_MS,
     distNm: distNm, lineLength: lineLength, alongLine: alongLine, leftNm: leftNm,
     isGood: isGood, avgSpeed: avgSpeed, motion: motion, etaMs: etaMs,

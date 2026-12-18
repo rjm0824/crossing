@@ -59,6 +59,14 @@ var PAGES = [
   } },
   { name: 'Plan, forecast failed', open: plan({ failForecast: true }) },
   { name: 'Plan, after a trip (ended)', open: plan({ trip: 'ended' }) },
+  // The route coloured by leg (Batch 7): the key under the map, in words, in each look's colours.
+  { name: 'Plan, route legend (mixed legs)', open: plan({ pointWave: function (pt) { return pt === 3 ? 3.4 : pt === 5 ? 2.1 : 0; } }), only: '#legLegend', prep: async function (page) {
+    await page.waitForFunction(function () { var e = document.getElementById('legLegend'); return e && e.checkVisibility() && e.getBoundingClientRect().height > 0; }, null, { timeout: 5000 });
+  } },
+  // Plan map gestures (RJ, Dec 18): the dim cover's words while one finger drags on the map, and its
+  // mouse-wheel words, in each look (held on here without its fade).
+  { name: 'Plan, map gesture cover', open: plan({}), only: '#map .mapgest', prep: gestCover('two') },
+  { name: 'Plan, map wheel cover', open: plan({}), only: '#map .mapgest', prep: gestCover('wheel') },
   { name: 'Live Start', open: live({ noTrip: true }), prep: async function (page) {
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
   } },
@@ -119,6 +127,26 @@ var PAGES = [
   } }
 ];
 
+function gestCover(kind) {
+  return async function (page) {
+    await page.waitForSelector('#map .mapgest', { state: 'attached', timeout: 8000 });
+    await page.$eval('#mapCard', function (e) { e.scrollIntoView({ block: 'start' }); });
+    if (kind === 'wheel') {
+      var m = await page.$eval('#map', function (e) { var r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + 150]; });
+      await page.mouse.move(m[0], m[1]); await page.mouse.wheel(0, 40);
+    }
+    var t = await page.evaluate(function (kind) {
+      var g = document.querySelector('#map .mapgest');
+      g.style.transition = 'none';
+      if (kind !== 'wheel') g.classList.add('show');
+      else if (!g.classList.contains('show')) return 'the wheel did not show the cover';
+      g.classList.add('show'); g.style.opacity = '1';   // held on (its timer would fade it in 1 s)
+      return g.textContent.trim();
+    }, kind);
+    var want = kind === 'wheel' ? /^Use (ctrl|\u2318) \+ scroll to zoom the map$/ : /^Use two fingers to move the map$/;
+    if (!want.test(t)) throw new Error('cover words: ' + t);
+  };
+}
 function needCall(level) {
   return async function (page) {
     var cls = await page.$eval('#call .badge', function (b) { return b.className; });

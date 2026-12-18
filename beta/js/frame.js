@@ -68,7 +68,7 @@
       if (b.contains('mapfull') || b.contains('kbd')) return true;
       if (window.SelfUpdate && SelfUpdate.unsaved()) return true;
       var t = e.target;
-      return !!(t && t.closest && (t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || t.isContentEditable));
+      return !!(t && t.closest && (t.closest('#map, input, textarea, select, [contenteditable]:not([contenteditable="false"])') || t.isContentEditable));
     }
     scroller.addEventListener('touchstart', function (e) {
       y0 = scroller.scrollTop <= 0 && e.touches.length === 1 && !blocked(e) ? e.touches[0].clientY : null;

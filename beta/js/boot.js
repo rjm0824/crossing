@@ -15,7 +15,7 @@ window.addEventListener('hashchange',()=>location.reload());
   // Saved setup and route (rows 8 and 9). With no setup and the Abaco route, the page reads as before.
   if(MY.saved)$('callHow').textContent=`The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ${MY.cruiseKt} kt, from your setup). Your limits: seas over ${MY.seasFt} ft = no, within a foot of it = crossable, not comfortable; wind over ${MY.windKt} kt = crossable, not comfortable`+(MY.noNorth?`; north wind of ${MY.windKt} kt or more against the Gulf Stream = no.`:'.');
   // Batch 8: the wave period option, on or off (period.js; Settings).
-  if(typeof WavePeriod!=='undefined')$('periodHow').textContent=WavePeriod.howText(WavePeriod.isOn());
+  if(typeof WavePeriod!=='undefined'){$('periodHow').textContent=WavePeriod.howText(WavePeriod.isOn());$('legPeriod').hidden=!WavePeriod.isOn();}   // map legend line too (Batch 7 legs follow the period rule)
   if(!RT.abaco){
     $('insideCard').style.display='none';
     // The Live screen is frozen until after the crossing and only knows the Abaco route.
