@@ -193,7 +193,8 @@ async function run(name, fn) {
         ok(await p.page.isVisible('#goday'), 'go-day checklist shows');
         var s = await saved(p);
         eq(s.crossDay, seed.crossDay, 'crossDay'); eq(s.crossDep, seed.crossDep, 'crossDep'); eq(s['goday-ticks'], seed['goday-ticks'], 'old go-day ticks kept');
-        ok(!Object.keys(s).some(function (k) { return /^cx:beta:/.test(k); }), 'nothing saved under cx:beta:');
+        var other = new RegExp('^cx:' + 'be' + 'ta:'); // built in pieces so the promote script's renaming leaves it alone
+        ok(!Object.keys(s).some(function (k) { return other.test(k); }), 'nothing saved under the test copy\'s names');
         eq(await p.page.textContent('#boatTitle'), "Goof n' Off", 'boat name on Plan');
         await snap(p, size + '-plan');
       });
