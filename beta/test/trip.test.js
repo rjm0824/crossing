@@ -13,6 +13,8 @@
   var TO = inNode ? require('../js/tour.js') : window.Tour;
   var TI = inNode ? require('../js/tips.js') : window.Tips;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
+  var BS = inNode ? require('../js/boat-speed.js') : window.BoatSpeed;
+  var PT = inNode ? require('../js/practice-tracker.js') : window.PracticeTracker;
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -913,7 +915,9 @@
     var t2 = TO.CARDS[1].text.join(' '), t5 = TO.CARDS[4].text.join(' ');
     ['Get ready', 'Inside water', 'Fuel and arrival', 'Check the sources', 'best day to leave'].forEach(function (w) { ok(t2.indexOf(w) >= 0, 'card 2 names "' + w + '"'); });
     ok(!/calmest/i.test(t2), 'card 2 still says calmest');
-    eq(t5, 'Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again). The people who follow you need no app.', 'card 5 text');
+    var t3 = TO.CARDS[2].text.join(' ');
+    ok(/invite code/.test(t3) && /person who invited you/.test(t3) && /practice trip/.test(t3), 'card 3 names the invite code and the practice trip');
+    eq(t5, 'Nobody gets the link by itself: you send it after you start. Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again). The people who follow you need no app.', 'card 5 text');
   });
 
   // ---- One-at-a-time tips (Batch 6) ----
@@ -1299,6 +1303,106 @@
     ok(/TripMath\.pointLevel\(/.test(body), 'scoreRun does not call TripMath.pointLevel');
     ok(!/seasFt\s*-\s*1|windKt\s*-\s*5|>=\s*95|>=\s*25/.test(body), 'scoreRun still has its own thresholds');
     ok(/level:/.test(body.slice(body.indexOf('rows.push'))), 'each row keeps its level');
+  });
+
+
+  // ---- Batch 13: times follow the real boat (BoatSpeed) ----
+  var B0 = Date.UTC(2026, 11, 18, 15, 0, 0);
+  // A boat running east along latitude 26.8 at a steady speed: one reading a minute.
+  function run(kt, mins, extra) {
+    var out = [], degPerMin = kt / 60 / (60 * Math.cos(26.8 * Math.PI / 180));
+    for (var i = 0; i <= mins; i++) {
+      var r = { t: B0 + i * 60e3, lat: 26.8, lon: -80 + i * degPerMin, accM: 10, speedKt: null };
+      for (var k in (extra || {})) r[k] = extra[k];
+      out.push(r);
+    }
+    return out;
+  }
+  check('BoatSpeed: the saved cruise speed (5 to 60 kt) is used; else the fallback, never the 26 kt default when a speed is saved', function () {
+    eq(BS.cruiseKt({ boat: { cruiseKt: 30 } }, 26), 30, 'saved 30');
+    eq(BS.cruiseKt({ boat: { cruiseKt: '35' } }, 26), 35, 'saved as text');
+    eq(BS.cruiseKt({ boat: { cruiseKt: 90 } }, 26), 26, 'out of range');
+    eq(BS.cruiseKt({ boat: {} }, 26), 26, 'none saved');
+    eq(BS.cruiseKt(null, 26), 26, 'no setup');
+  });
+  check('BoatSpeed: smoothed speed is distance over the last ~12 minutes of real fixes', function () {
+    var rs = run(22, 15);
+    near(BS.smoothKt(rs, rs[rs.length - 1].t), 22, 0.5, 'steady 22 kt');
+    // A short burst at the end does not swing it: 10 min at 22, then 2 min at 30.
+    var a = run(22, 10), last = a[a.length - 1], deg30 = 30 / 60 / (60 * Math.cos(26.8 * Math.PI / 180));
+    a.push({ t: last.t + 60e3, lat: 26.8, lon: last.lon + deg30, accM: 10 }, { t: last.t + 120e3, lat: 26.8, lon: last.lon + 2 * deg30, accM: 10 });
+    var s = BS.smoothKt(a, last.t + 120e3);
+    ok(s > 22 && s < 25, 'smoothed, not jumpy: ' + s);
+  });
+  check('BoatSpeed: under 3 minutes of fixes, the GPS speed readings are used; nothing to go on is null', function () {
+    var rs = run(20, 1, { speedKt: 19 });
+    near(BS.smoothKt(rs, rs[1].t), 19, 0.01, 'GPS speed');
+    eq(BS.smoothKt([], B0), null, 'no fixes');
+    eq(BS.smoothKt([{ t: B0, lat: 26.8, lon: -80, accM: 10 }], B0), null, 'one fix, no speed');
+  });
+  check('BoatSpeed: a fix implying more than 80 kt is ignored (GPS jump)', function () {
+    ok(BS.plausible({ t: B0, lat: 26.8, lon: -80 }, { t: B0 + 60e3, lat: 26.8, lon: -79.99 }), 'a normal step');
+    ok(!BS.plausible({ t: B0, lat: 26.8, lon: -80 }, { t: B0 + 60e3, lat: 26.8, lon: -79 }), '50 nm in a minute');
+    ok(!BS.plausible(null, { t: B0, lat: 26.8, lon: -80, speedKt: 95 }), 'GPS says 95 kt');
+    ok(BS.plausible({ t: B0, lat: 26.8, lon: -80 }, { t: B0 + 3600e3, lat: 26.8, lon: -79.6 }), 'a long gap at 21 kt is fine');
+    var rs = run(22, 12);
+    rs.splice(6, 0, { t: rs[5].t + 30e3, lat: 27.5, lon: -79, accM: 10 });     // a jump of 60 nm
+    near(BS.smoothKt(rs, rs[rs.length - 1].t), 22, 0.5, 'the jump is left out');
+  });
+  check('BoatSpeed: the estimate follows the boat once moving; before that (and when stopped) it uses the cruise speed', function () {
+    var m = BS.estimate({ nowMs: B0, leftNm: 44, speedKt: 22, cruiseKt: 30, everMoved: true });
+    eq(m.basis, 'boat'); eq(m.etaMs, B0 + 2 * 3600e3); eq(m.state, 'moving');
+    var w = BS.estimate({ nowMs: B0, leftNm: 60, speedKt: null, cruiseKt: 30, everMoved: false });
+    eq(w.basis, 'cruise'); eq(w.etaMs, B0 + 2 * 3600e3); eq(w.state, 'notYet');
+    var s = BS.estimate({ nowMs: B0, leftNm: 60, speedKt: 1, cruiseKt: 30, everMoved: true });
+    eq(s.basis, 'cruise'); eq(s.state, 'stopped');
+  });
+  check('BoatSpeed: the arrival shown off Live (Family tab, the text) is the live one when fresh and from the boat, else the plan', function () {
+    var tr = { plannedArrival: B0 + 5 * 3600e3, liveEta: { at: B0, etaMs: B0 + 4 * 3600e3, basis: 'boat' } };
+    eq(BS.arrivalFor(tr, B0 + 5 * 60e3).ms, B0 + 4 * 3600e3, 'fresh live estimate');
+    eq(BS.arrivalFor(tr, B0 + 5 * 60e3).live, true);
+    eq(BS.arrivalFor(tr, B0 + 30 * 60e3).ms, B0 + 5 * 3600e3, 'stale: the plan');
+    eq(BS.arrivalFor({ plannedArrival: 5, liveEta: { at: B0, etaMs: 9, basis: 'cruise' } }, B0).ms, 5, 'not from the boat: the plan');
+    eq(BS.arrivalFor({ plannedArrival: 5 }, B0).live, false);
+  });
+  check('BoatSpeed: miles and mph for followers', function () {
+    eq(BS.miles(100), 115);
+    eq(BS.mph(22), 25);
+  });
+  check('Family: a speed over 80 kt from the tracker is not used', function () {
+    var s = TM.familyState(underway({ last: { t: NOW, lat: P.stream.lat, lon: P.stream.lon, sog: 6801 } }), NOW);
+    eq(s.sogKt, null); eq(s.etaMs, null);
+  });
+
+  // ---- Batch 13: a practice trip never reaches the tracker ----
+  check('Practice: start answers here with practice keys; nothing for a practice key goes out; real trips still do', function () {
+    eq(PT.isPractice('/v1/start', { invite: '' }, true), true, 'start on the practice page');
+    eq(PT.isPractice('/v1/start', { invite: 'x' }, false), false, 'a real start');
+    eq(PT.isPractice('/v1/add', { tripKey: 'practice-abc12345' }, false), true, 'add for a practice trip');
+    eq(PT.isPractice('/v1/read', { familyKey: 'practice-abc12345' }, false), true, 'read for a practice trip');
+    eq(PT.isPractice('/v1/add', { tripKey: 'real-key-1234' }, true), false, 'a real trip key goes out even on the practice page');
+    var st = PT.answer('/v1/start', {}, B0);
+    ok(st.ok && /^practice-/.test(st.data.tripKey) && /^practice-[A-Za-z0-9_-]{8,}$/.test(st.data.familyKey) && st.data.startedAt === B0, 'start: ' + JSON.stringify(st));
+    var ad = PT.answer('/v1/add', { tripKey: 'practice-x', items: [{ id: 'p1' }, { id: 'e-2' }] }, B0);
+    eq(ad.data.results.map(function (r) { return r.id + ':' + r.r; }).join(), 'p1:stored,e-2:stored');
+    eq(PT.answer('/v1/handover-code', {}, B0).ok, false, 'no hand-over in practice');
+  });
+
+  // ---- Batch 13: the plain link on a set-up phone is the captain's ----
+  function cm(over, keys) {
+    var a = { path: '/beta/index.html', hash: '', search: '', store: fstore(keys || {}), framed: false };
+    for (var k in over) a[k] = over[k];
+    return FO.captainMode(a);
+  }
+  check('plain link: a saved setup, boat or trip makes the Plan page captain mode (tab bar)', function () {
+    eq(cm({}, { 'cx:beta:setup': '{}' }), true, 'setup');
+    eq(cm({ path: '/beta/' }, { 'cx:beta:setup': '{}' }), true, 'folder path');
+    eq(cm({}, { 'cx:beta:boat': '{}' }), true, 'boat');
+    eq(cm({}, { 'cx:beta:trip': '{}' }), true, 'trip');
+    eq(cm({}, {}), false, 'nothing saved');
+    eq(cm({ hash: '#captain' }, { 'cx:beta:setup': '{}' }), false, 'already captain');
+    eq(cm({ framed: true }, { 'cx:beta:setup': '{}' }), false, 'a panel');
+    eq(cm({ path: '/beta/live.html' }, { 'cx:beta:setup': '{}' }), false, 'not the Plan page');
   });
 
   // ---- Run ----
