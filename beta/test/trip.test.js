@@ -697,18 +697,21 @@
     eq(u.searchParams.get('latitude'), '26.77,26.9'); eq(u.searchParams.get('longitude'), '-80.03,-79.5');
     eq(u.searchParams.get('hourly'), 'precipitation,precipitation_probability');
     eq(u.searchParams.get('timeformat'), 'unixtime');
-    ok(+u.searchParams.get('forecast_hours') <= RA.HOURS + 2, 'forecast_hours ' + u.searchParams.get('forecast_hours'));
+    // Enough for HOURS steps that may start up to two hours after the current hour, plus one (each
+    // step's rain is read at its end: Open-Meteo's hourly rain is for the hour before).
+    eq(+u.searchParams.get('forecast_hours'), RA.HOURS + 3, 'forecast_hours');
     eq(RA.url([]), null);
   });
   var H0 = Date.UTC(2026, 11, 18, 21) / 1000;     // 4:00 PM EST
   function omOne(mm, pp) { return { hourly: { time: [H0, H0 + 3600, H0 + 7200], precipitation: mm, precipitation_probability: pp } }; }
-  check('Rain ahead: the answer read per point and hour; a point with no value is left out', function () {
+  check('Rain ahead: the answer read per point and hour (the hour t to t+1 h reads Open-Meteo\'s value at t+1 h); a point with no value is left out', function () {
     needRA();
     var g = RA.parse([omOne([0, 1.2, null], [10, 70, null]), omOne([0, 0, 0], [0, 5, 0])], [{ lat: 1, lon: 2 }, { lat: 3, lon: 4 }]);
     eq(g.length, 2);
-    var v = RA.valuesAt(g, H0 + 3600);
-    eq(v.length, 2); eq(v[0].mm, 1.2); eq(v[0].pp, 70); eq(v[1].lat, 3);
-    eq(RA.valuesAt(g, H0 + 7200).length, 1, 'a null hour is left out');
+    var v = RA.valuesAt(g, H0);
+    eq(v.length, 2); eq(v[0].mm, 1.2, '4-5 PM is Open-Meteo\'s 5 PM value (rain in the hour before)'); eq(v[0].pp, 70); eq(v[1].lat, 3);
+    eq(RA.valuesAt(g, H0 + 3600).length, 1, 'a null hour is left out');
+    eq(RA.valuesAt(g, H0 + 7200).length, 0, 'the last value time ends the data: nothing for the hour after it');
     eq(RA.valuesAt(g, H0 + 99 * 3600).length, 0);
     eq(RA.parse(omOne([1], [2]), [{ lat: 1, lon: 2 }]).length, 1, 'one point: Open-Meteo answers an object, not a list');
     eq(RA.parse(null, [{ lat: 1, lon: 2 }]).length, 0);
@@ -723,6 +726,9 @@
     ok(RA.level(1, 90) > RA.level(1, 30), 'likelier is stronger');
     ok(RA.level(30, 100) <= 1, 'never over 1');
     ok(RA.level(null, 80) > 0, 'a high chance with no amount (an older saved forecast) still shows');
+    eq(RA.level(2, 25), 0, 'under a 30% chance: nothing, even with an amount');
+    eq(RA.level(0.5, 29), 0);
+    ok(RA.level(0.5, 30) > 0, '30% and over shows');
   });
   check('Rain ahead hours: whole hours after the last radar picture, up to 6 hours from now, only hours with data', function () {
     needRA();
@@ -732,6 +738,12 @@
     eq(hrs.length, 6);
     eq(RA.hours(lastRadar, now, 6, function (t) { return t <= H0 + 2 * 3600; }).length, 2, 'only the hours that have data');
     eq(RA.hours(H0, H0, 6, function () { return true; })[0], H0 + 3600, 'on the hour: the next hour');
+    // Radar's own look-ahead runs past the next hour (now 4:50 PM, radar to 5:20 PM): start at 6 PM,
+    // never on an hour the radar already covers, and still exactly 6 steps.
+    hrs = RA.hours(H0 + 80 * 60, H0 + 50 * 60, 6, function () { return true; });
+    eq(hrs[0], H0 + 2 * 3600, 'first: 6:00 PM'); eq(hrs.length, 6);
+    // No radar look-ahead (latest picture 4:40 PM, now 4:50): the next whole hour after now.
+    eq(RA.hours(H0 + 40 * 60, H0 + 50 * 60, 6, function () { return true; })[0], H0 + 3600);
   });
   check('Rain ahead frames go after the radar ones; the label and the slider value text say "forecast, not radar"', function () {
     needRD(); needRA();
@@ -741,9 +753,10 @@
     ok(m.list[16].model && m.list[16].forecast && !m.list[15].model, 'model frames are marked');
     eq(RD.addModel(f, []).list.length, 16, 'no forecast hours: the radar list as it was');
     var now = (T0 + 8 * 60) * 1000;
-    eq(RD.label(m.list[16], now, false), '5:00 PM \u00b7 forecast, not radar');
-    eq(RD.valueText(m.list[16], now, false), '5:00 PM, forecast, not radar');
-    eq(RD.valueText(m.list[16], now, false, 'UTC'), '10:00 PM UTC, forecast, not radar');
+    eq(RD.label(m.list[16], now, false), '5\u20136 PM \u00b7 forecast, not radar', 'a step is the hour from 5 to 6 PM');
+    eq(RD.valueText(m.list[16], now, false), '5 to 6 PM, forecast, not radar');
+    eq(RD.valueText(m.list[16], now, false, 'UTC'), '10 to 11 PM UTC, forecast, not radar');
+    eq(RD.label({ time: Date.UTC(2026, 11, 18, 16) / 1000, model: true, forecast: true }, now, false), '11 AM\u201312 PM \u00b7 forecast, not radar', 'across noon');
     eq(RD.valueText(f.list[12], now, true), RD.label(f.list[12], now, true), 'radar pictures: the value text is the label');
     ok(!/radar/i.test(RD.label(m.list[16], now, false).replace('not radar', '')), 'a forecast hour never claims radar');
   });

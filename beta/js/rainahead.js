@@ -5,7 +5,7 @@
 // weather model's forecast for a handful of points, not a picture of rain that is there.
 // What is asked for: ONE Open-Meteo call, "precipitation" and "precipitation_probability" only, for a
 // handful of points (up to 5 along the route and one ~20 nm each side of each, rounded to 2 decimals),
-// for the next 8 hours. Only while Radar is on and the page is in front, never on Data Saver / 2G or
+// for the next 9 hours. Only while Radar is on and the page is in front, never on Data Saver / 2G or
 // with no signal, and at most once an hour for the same points. On the Plan page, the route points'
 // rain comes from the forecast that page already loads (js/forecast.js), so only the side points are
 // asked for. The captain's pages keep the last answer for an hour (cx:beta:rainahead); the family
@@ -64,7 +64,7 @@
     if (!pts || !pts.length) return null;
     return API + '?latitude=' + pts.map(function (p) { return p.lat; }).join(',') +
       '&longitude=' + pts.map(function (p) { return p.lon; }).join(',') +
-      '&hourly=precipitation,precipitation_probability&forecast_hours=' + (HOURS + 2) + '&timeformat=unixtime&timezone=GMT';
+      '&hourly=precipitation,precipitation_probability&forecast_hours=' + (HOURS + 3) + '&timeformat=unixtime&timezone=GMT';
   }
   // Open-Meteo's answer (a list for several points, one object for one) as [{lat, lon, t, mm, pp}].
   function parse(json, pts) {
@@ -76,20 +76,25 @@
     });
     return out;
   }
+  // The rain for the hour from t to t + 1 hour (t in seconds, on the hour). Open-Meteo's hourly rain
+  // and rain chance are for the hour BEFORE each time, so this hour's values sit at t + 1 hour.
   function valuesAt(grid, t) {
     var out = [];
     (grid || []).forEach(function (g) {
-      var i = g.t.indexOf(t); if (i < 0) return;
+      var i = g.t.indexOf(t + 3600); if (i < 0) return;
       var mm = g.mm[i], pp = g.pp[i];
       if (mm == null && pp == null) return;
       out.push({ lat: g.lat, lon: g.lon, mm: mm == null ? null : mm, pp: pp == null ? null : pp });
     });
     return out;
   }
-  // Shading strength 0..1 from the hour's rain (mm) and its chance (%). An older saved Plan forecast
-  // may have only the chance: then a high chance shows faintly.
+  // Shading strength 0..1 from the hour's rain (mm) and its chance (%). Nothing under a 30 % chance,
+  // whatever the amount. An older saved Plan forecast may have only the chance: then 40 % or more
+  // shows faintly.
+  var MIN_CHANCE = 30;
   function level(mm, pp) {
     var v;
+    if (pp != null && pp < MIN_CHANCE) return 0;
     if (mm != null) {
       if (mm < 0.1) return 0;
       v = (0.25 + 0.75 * Math.min(1, mm / 4)) * (pp == null ? 1 : 0.35 + 0.65 * Math.min(100, pp) / 100);
@@ -99,10 +104,12 @@
     } else return 0;
     return Math.round(Math.min(1, v) * 1000) / 1000;
   }
-  // The forecast hours for the slider: whole hours after the last radar picture, up to HOURS from now.
+  // The forecast steps for the slider: n whole hours, each meaning "t to t + 1 hour". The first starts
+  // at the next whole hour from now, and never at or before the last radar picture (an hour the radar
+  // already covers). Only steps that have data are kept.
   function hours(lastRadar, now, n, has) {
-    var out = [], end = now + n * 3600;
-    for (var t = Math.floor(lastRadar / 3600) * 3600 + 3600; t <= end; t += 3600) if (has(t)) out.push(t);
+    var out = [], t0 = Math.max(Math.ceil(now / 3600) * 3600, Math.floor(lastRadar / 3600) * 3600 + 3600);
+    for (var k = 0; k < n; k++) { var t = t0 + k * 3600; if (has(t)) out.push(t); }
     return out;
   }
   function fresh(c, u, nowMs) { return !!(c && c.url === u && nowMs >= c.at && nowMs - c.at < MAX_AGE_MS); }
@@ -201,7 +208,8 @@
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(off, 0, 0, gw * cell, gh * cell);
     }
-    function redraw() { if (vals) draw(); }
+    // A drawing fault after a map move never breaks the map: the shading is just left as it was.
+    function redraw() { if (!vals) return; try { draw(); } catch (e) { if (root.console) root.console.warn('rain shading', e); } }
     map.on('moveend zoomend resize viewreset', redraw);
     var mo = null;
     if (root.MutationObserver) { mo = new root.MutationObserver(redraw); mo.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-look'] }); }
@@ -223,7 +231,7 @@
     };
   }
 
-  var api = { HOURS: HOURS, STYLES: STYLES, STYLE: STYLE, MAX_AGE_MS: MAX_AGE_MS, SAVE_KEY: SAVE_KEY,
+  var api = { HOURS: HOURS, STYLES: STYLES, STYLE: STYLE, MAX_AGE_MS: MAX_AGE_MS, SAVE_KEY: SAVE_KEY, MIN_CHANCE: MIN_CHANCE,
     points: points, url: url, parse: parse, valuesAt: valuesAt, level: level, hours: hours, fresh: fresh,
     load: load, layer: layer, swatch: swatch,
     setStyle: function (s) { if (STYLES.indexOf(s) >= 0) { STYLE = s; api.STYLE = s; } } };

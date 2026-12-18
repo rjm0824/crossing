@@ -58,6 +58,7 @@ function serve() {
       if (f.indexOf(ROOT) !== 0) { res.writeHead(403); res.end(); return; }
       fs.stat(f, function (err, st) {
         if (!err && st.isDirectory()) f = path.join(f, 'index.html');
+        else if (err && !path.extname(f) && fs.existsSync(f + '.html')) f = f + '.html';   // /beta/family, as GitHub Pages serves it
         fs.readFile(f, function (err2, buf) {
           if (err2) { res.writeHead(404); res.end('not found'); return; }
           res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
@@ -145,13 +146,13 @@ function fakeRainMm(lat, lon, t) {
 }
 // Rain ahead (Batch 11): Open-Meteo's hourly rain for the points asked, as unix times from this hour.
 // A band of rain over the Gulf Stream drifts east an hour at a time, wetter on the north side.
-function fakeRain(url) {
+function fakeRain(url, dry) {
   var u = new URL(url), la = u.searchParams.get('latitude').split(',').map(Number), lo = u.searchParams.get('longitude').split(',').map(Number);
   var h = +u.searchParams.get('forecast_hours') || 8, t0 = Math.floor(Date.now() / 3600e3) * 3600, out = [];
   for (var i = 0; i < la.length; i++) {
     var T = [], mm = [], pp = [];
     for (var k = 0; k < h; k++) {
-      var v = fakeRainMm(la[i], lo[i], t0 + k * 3600);
+      var v = dry ? 0 : fakeRainMm(la[i], lo[i], t0 + k * 3600);
       T.push(t0 + k * 3600); mm.push(v); pp.push(v > 0.1 ? 85 : 10);
     }
     out.push({ latitude: la[i], longitude: lo[i], hourly: { time: T, precipitation: mm, precipitation_probability: pp } });
@@ -163,7 +164,7 @@ function stubMap(route, url, opts, log) {
   if (opts && opts.rain && /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?.*hourly=precipitation,precipitation_probability(&|$)/.test(url)) {
     log.push({ rain: url, t: Date.now() });
     if (opts.rain.fail) return route.abort();
-    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(fakeRain(url)) });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(fakeRain(url, opts.rain.dry)) });
   }
   if (opts && opts.radar && /^https:\/\/api\.rainviewer\.com\/public\/weather-maps\.json/.test(url)) {
     log.push({ list: true, t: Date.now() });
@@ -173,6 +174,9 @@ function stubMap(route, url, opts, log) {
   var m = /^https:\/\/tilecache\.rainviewer\.com\/v2\/radar\/(?:nc)?(\d+)\/256\/(\d+)\/(\d+)\/(\d+)\//.exec(url);
   if (opts && opts.radar && m) {
     log.push({ tile: +m[1], z: +m[2], t: Date.now() });
+    // opts.radar.slow.ms (set by a check while it runs): radar pictures take that long to arrive.
+    var slowMs = opts.radar.slow && opts.radar.slow.ms;
+    if (slowMs) return new Promise(function (z) { setTimeout(z, slowMs); }).then(function () { return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: radarTile(+m[1], +m[2], +m[3], +m[4]) }); }).catch(function () {});
     return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: radarTile(+m[1], +m[2], +m[3], +m[4]) });
   }
   var c = /arcgisonline\.com\/ArcGIS\/rest\/services\/(Ocean\/World_Ocean_Base|World_Imagery)\/MapServer\/tile\/(\d+)\/(\d+)\/(\d+)/.exec(url);
@@ -3471,6 +3475,10 @@ SCENARIOS.push({ name: 'Radar slider (tracking page, iPad)', size: 'ipad',
 // (label, value text, source and a legend). One small Open-Meteo call, only while Radar is on; the
 // tracking page saves nothing. Stand-in rain: fakeRain above.
 var RAIN = { radar: {}, tiles: true, rain: {} };
+// A forecast step is the hour from its time to an hour later: "5\u20136 PM · forecast, not radar"
+// ("11 AM\u201312 PM", with the zone name on Live and the tracking page); value text "5 to 6 PM, ...".
+var RANGE_LBL = /^\d{1,2}(?: [AP]M)?\u2013\d{1,2} [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7 forecast, not radar$/;
+var RANGE_TXT = /^\d{1,2}(?: [AP]M)? to \d{1,2} [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)?, forecast, not radar$/;
 function rainReqs(page) { return page._cxRadar.filter(function (q) { return q.rain; }); }
 function rainState(page, mapSel) {
   return page.evaluate(function (mapSel) {
@@ -3511,23 +3519,24 @@ async function rainFlow(page, mapSel, where, opts) {
   await rainOn(page, mapSel);
   var s = await rainState(page, mapSel);
   ok(s.radars === 16, where + ': radar pictures changed: ' + s.radars);
-  ok(s.models.length >= 5 && s.models.length <= 6, where + ': want 5-6 forecast hours, got ' + s.models.length);
+  ok(s.models.length === 6, where + ': want 6 forecast hours, got ' + s.models.length);
   ok(s.models.every(function (t, i) { return t % 3600 === 0 && (!i || t - s.models[i - 1] === 3600); }), where + ': forecast steps are not whole hours: ' + s.models);
-  ok(s.models[s.models.length - 1] <= Date.now() / 1000 + 6 * 3600, where + ': goes past 6 hours ahead');
+  var lastRadar = await page.evaluate(function () { var l = CXRadar._last.list.filter(function (f) { return !f.model; }); return l[l.length - 1].time; });
+  ok(s.models[0] >= Math.ceil(Date.now() / 3600e3) * 3600 - 60 && s.models[0] > lastRadar, where + ': the first forecast hour starts before the next whole hour or on an hour the radar covers: ' + s.models[0] + ' / radar ' + lastRadar);
   ok(s.value === 12 && /latest/.test(s.label), where + ': does not open on the latest radar picture: ' + s.value + ' "' + s.label + '"');
   ok(/radar/i.test(s.name || ''), where + ': slider name ' + s.name);
   var rq = rainReqs(page);
   ok(rq.length === 1, where + ': ' + rq.length + ' rain requests (want one)');
   var u = new URL(rq[0].rain), n = u.searchParams.get('latitude').split(',').length;
-  ok(u.searchParams.get('hourly') === 'precipitation,precipitation_probability' && u.searchParams.get('timeformat') === 'unixtime' && +u.searchParams.get('forecast_hours') <= 8, where + ': request asks for more: ' + u.search);
+  ok(u.searchParams.get('hourly') === 'precipitation,precipitation_probability' && u.searchParams.get('timeformat') === 'unixtime' && +u.searchParams.get('forecast_hours') <= 9, where + ': request asks for more: ' + u.search);
   ok(n <= (opts.maxPts || 15) && n >= 2, where + ': ' + n + ' points asked for');
   ok(u.searchParams.get('latitude').split(',').every(function (v) { return /^-?\d+(\.\d{1,2})?$/.test(v); }), where + ': points not rounded: ' + u.searchParams.get('latitude'));
   ok(!s.shadePx, where + ': forecast shading shows on a radar picture');
   // The last forecast hour.
   await toModel(page, 'last');
   s = await rainState(page, mapSel);
-  ok(/^\d{1,2}:00 [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7 forecast, not radar$/.test(s.label), where + ': forecast hour label "' + s.label + '"');
-  ok(/^\d{1,2}:00 [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)?, forecast, not radar$/.test(s.text || ''), where + ': value text "' + s.text + '"');
+  ok(RANGE_LBL.test(s.label), where + ': forecast hour label "' + s.label + '"');
+  ok(RANGE_TXT.test(s.text || ''), where + ': value text "' + s.text + '"');
   ok(s.src === 'Rain forecast' && !/radar/i.test(s.src), where + ': the source says "' + s.src + '" on a forecast hour');
   ok(s.legend && /Forecast, not radar/.test(s.legend), where + ': no legend: ' + s.legend);
   ok(s.radarShown === 0, where + ': a radar picture shows on a forecast hour');
@@ -3629,7 +3638,8 @@ SCENARIOS.push({ name: 'Rain ahead (tracking page): forecast hours, saves nothin
   await page.click(mapBtn('#map', 'Whole route')); await page.waitForTimeout(300);
   await toModel(page, 'first');
   var s = await rainState(page, '#map');
-  ok(/^\d{1,2}:00 [AP]M [A-Z]{2,5} \u00b7 forecast, not radar$/.test(s.label), 'tracking page forecast label has no zone name: ' + s.label);
+  ok(/^\d{1,2}(?: [AP]M)?\u2013\d{1,2} [AP]M [A-Z]{2,5} \u00b7 forecast, not radar$/.test(s.label), 'tracking page forecast label has no zone name: ' + s.label);
+  ok(after0(await page.evaluate(function () { return localStorage.getItem('cx:beta:rainahead'); })), 'the tracking page saved the rain forecast');
   await barShot(page, 'b11-family');
   var after = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
   ok(after === before, 'the tracking page saved something: ' + before + ' -> ' + after);
@@ -3642,6 +3652,62 @@ SCENARIOS.push({ name: 'Rain ahead (tracking page, iPad)', size: 'ipad',
   var s = await rainState(page, '#map');
   ok(s.shadePx > 50, 'no shading on the iPad tracking page');
   await barShot(page, 'b11-family-ipad');
+} });
+
+function after0(v) { return v === null; }
+// Review fix (Dec 18): from a forecast hour to a radar picture that is still loading, the forecast
+// shading goes at once: the label then says a radar time and "loading", so no forecast rain under it.
+var SLOW = { ms: 0 };
+PLAN_SCENARIOS.push({ name: 'Rain ahead: from a forecast hour to a radar picture still loading, no forecast shading while it loads', size: 'phone',
+  opts: { look: 'dark', scheme: 'dark', radar: { slow: SLOW }, tiles: true, rain: {} }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'last');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50, 'no shading on the last forecast hour');
+  SLOW.ms = 2500;
+  try {
+    var wait = function () { return page.evaluate(function () { return document.querySelector('.rbar').classList.contains('is-wait'); }); };
+    // The finger is still moving (input only): the label already says the radar time.
+    await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.value = 3; r.dispatchEvent(new Event('input', { bubbles: true })); });
+    s = await rainState(page, '#map');
+    ok(await wait() && s.shadePx === 0 && !/forecast/.test(s.label), 'while the finger moves to a radar time: ' + JSON.stringify({ wait: await wait(), px: s.shadePx, label: s.label }));
+    await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForTimeout(500);
+    s = await rainState(page, '#map');
+    ok(await wait() && s.shadePx === 0 && !s.legend && s.src === 'Radar', 'radar picture loading: ' + JSON.stringify({ wait: await wait(), px: s.shadePx, legend: s.legend, src: s.src, label: s.label }));
+  } finally { SLOW.ms = 0; }
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[3]);
+  s = await rainState(page, '#map');
+  ok(!(await page.evaluate(function () { return document.querySelector('.rbar').classList.contains('is-wait'); })) && s.shadePx === 0 && s.radarShown === 1, 'after the picture loads: ' + JSON.stringify({ px: s.shadePx, radar: s.radarShown }));
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+SCENARIOS.push({ name: 'Rain ahead (Live): a dry forecast hour says "No rain forecast near the route", no swatch, no shading', size: 'phone',
+  opts: { look: 'dark', scheme: 'dark', radar: {}, tiles: true, rain: { dry: true } }, run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  var sw = await page.evaluate(function () { var e = document.querySelector('.rbar-sw'); return e.getBoundingClientRect().width; });
+  ok(s.legend && /No rain forecast near the route/.test(s.legend) && !/Light to heavy/.test(s.legend) && /Forecast, not radar/.test(s.legend), 'dry legend: ' + s.legend);
+  ok(!sw && !s.shadePx, 'dry hour: swatch ' + sw + ', shading ' + s.shadePx);
+} });
+SCENARIOS.push({ name: 'Rain ahead (Live): the captain\'s page keeps the rain forecast for an hour', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RAIN), run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map');
+  ok(await page.evaluate(function () { return !!localStorage.getItem('cx:beta:rainahead'); }), 'Live did not keep the rain forecast');
+} });
+SCENARIOS.push({ name: 'Rain ahead (tracking page at /beta/family, no .html): saves nothing on the follower\'s phone', size: 'phone',
+  opts: Object.assign({ file: 'family', query: '#k=test-family-key', family: true, noTrip: true, scheme: 'dark', waitFor: '#map .leaflet-control-container button' }, RAIN), run: async function (page) {
+  await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+  ok(/\/beta\/family$/.test(await page.evaluate(function () { return location.pathname; })), 'not opened at /beta/family');
+  var before = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50, 'no shading at /beta/family');
+  var after = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
+  ok(after === before && after0(await page.evaluate(function () { return localStorage.getItem('cx:beta:rainahead'); })), 'the tracking page at /beta/family saved something: ' + before + ' -> ' + after);
 } });
 
 async function runPlan(browser, base, report, shot) {

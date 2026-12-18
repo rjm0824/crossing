@@ -21,12 +21,16 @@ function initMap(){
   // A radar fault never stops the Plan page from starting.
   // Rain ahead (Batch 11, js/rainahead.js): the slider goes on past now with forecast rain around the
   // route; the route points' rain comes from the forecast this page already loaded (rainKnown).
-  if(window.CXRadar){try{CXRadar.attach(map,{rain:{line:RT.track,save:true,known:rainKnown}});}catch(e){if(window.console)console.warn('radar',e);}}
+  if(window.CXRadar){try{CXRadar.attach(map,{rain:{line:()=>RT.track,save:true,known:rainKnown}});}catch(e){if(window.console)console.warn('radar',e);}}
 }
-// The route points' forecast rain (mm) and rain chance (%) at hour t (seconds), from FC; null without it.
+// The route points' forecast rain (mm) and rain chance (%) for the hour from t to t + 1 hour (t in
+// seconds), from FC; null without it. Open-Meteo's hourly rain is for the hour before each time, so the
+// values sit at t + 1 hour. A forecast saved from an earlier visit (FC_SAVED_AT, no signal) is not
+// used: the route points are then asked for fresh with the rest.
 function rainKnown(t){
   if(typeof FC==='undefined'||!FC||!FC.route)return null;
-  const k=hourKey(new Date(t*1000));
+  if(typeof FC_SAVED_AT!=='undefined'&&FC_SAVED_AT)return null;
+  const k=hourKey(new Date((t+3600)*1000));
   const out=FC.route.filter(pt=>pt.wi[k]!=null).map(pt=>{const v=at(pt,k);return{lat:pt.p.lat,lon:pt.p.lon,mm:v.mm,pp:v.rain};}).filter(v=>v.mm!=null||v.pp!=null);
   return out.length?out:null;
 }

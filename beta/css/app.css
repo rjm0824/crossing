@@ -439,3 +439,6 @@ body.mapfull .rbar{margin:0 12px 8px}
 .rbar-lgn{font-weight:700;color:var(--ink)}
 .rbar.is-model .rbar-src{color:var(--ink);font-weight:600}
 .leaflet-cxRain-pane canvas{position:absolute;top:0;left:0;pointer-events:none}
+/* A small tick under the track where the hourly forecast begins (radar pictures before it). */
+.rbar-hr{position:absolute;top:35px;width:2px;height:9px;margin-left:-1px;background:var(--accent);border-radius:1px;pointer-events:none}
+.rbar-hr[hidden]{display:none}

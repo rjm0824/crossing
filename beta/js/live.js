@@ -101,7 +101,7 @@
     if (map && map.kind !== want) { map.map.remove(); map = null; }
     if (!map) {
       map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule })
-        : makeTripMap($('map'), { line: TRACK, points: RULES.points });
+        : makeTripMap($('map'), { line: TRACK, points: RULES.points, saveRain: true });
       map.kind = want;
     }
     setTimeout(function () { map.invalidate(); }, 50);
