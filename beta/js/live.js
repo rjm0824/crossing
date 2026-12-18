@@ -103,6 +103,11 @@
       map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule })
         : makeTripMap($('map'), { line: TRACK, points: RULES.points });
       map.kind = want;
+      // The radar bar (Batch 10, radar.js) sits between the map and the views: when radar is
+      // turned on or off, or its bar grows (a message, large text), the map is re-fitted so
+      // the views and Trip tools stay above the thumb bar.
+      var rb = $('map').parentNode.querySelector('.rbar');
+      if (rb && ro) ro.observe(rb);
     }
     setTimeout(function () { map.invalidate(); }, 50);
   }
@@ -538,6 +543,7 @@
     return practiceLine[practiceLine.length - 1];
   }
   function practiceReading(elapsedMs) {
+    if (!(elapsedMs > 0)) elapsedMs = 0; // a start time in the future must not run the boat backwards
     var d = CRUISE_KT * (elapsedMs * PRACTICE_SPEEDUP / HOUR);
     var stopAt = trip && trip.overdueTest ? practiceTotal / 2 : practiceTotal;
     var moving = d < stopAt;
@@ -755,6 +761,8 @@
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(layoutSoon);
     ['awake', 'odAlert', 'started', 'tripStatus', 'thumbBar'].forEach(function (id) { ro.observe($(id)); });
+    var rb0 = $('map').parentNode.querySelector('.rbar');   // a map made before this line ran
+    if (rb0) ro.observe(rb0);
   }
 
   function heading() {

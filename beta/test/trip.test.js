@@ -15,6 +15,7 @@
   var RW = inNode ? require('../js/route-weather.js') : window.RouteWeather;
   var SF = inNode ? require('../js/setup-form.js') : window.SetupForm;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
+  var RD = inNode ? (function () { try { return require('../js/radar.js'); } catch (e) { return null; } })() : (window.CXRadar || null);
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -592,6 +593,81 @@
     eq(TE.replacedBy({ replacedBy: K2 }, []), K2);
     eq(TE.replacedBy({}, [{ kind: 'replaced', t: 1, value: K1 }, { kind: 'replaced', t: 2, value: K2 }]), K2);
     eq(TE.replacedBy({ replacedBy: 'bad' }, []), null);
+  });
+
+
+  // ---- Radar time slider (Batch 10; RJ, Dec 17) ----
+  // RainViewer's public list of radar pictures: radar.past (about 2 hours, 10-minute steps) and,
+  // when it offers any, radar.nowcast (a short look ahead, shown as "forecast").
+  function rvList(nPast, nCast, last) {
+    var past = [], cast = [];
+    for (var i = nPast - 1; i >= 0; i--) past.push({ time: last - i * 600, path: '/v2/radar/' + (last - i * 600) });
+    for (var j = 1; j <= nCast; j++) cast.push({ time: last + j * 600, path: '/v2/radar/nowcast_' + j });
+    return { version: '2.0', generated: last + 30, host: 'https://tilecache.rainviewer.com', radar: { past: past, nowcast: cast } };
+  }
+  var T0 = Date.UTC(2026, 11, 18, 20, 50) / 1000;   // 3:50 PM in West Palm (EST)
+  function needRD() { ok(RD, 'beta/js/radar.js (CXRadar) is missing'); }
+  check('Radar: frames are the last ~2 hours of pictures, then the forecast ones; it opens on the latest real picture', function () {
+    needRD();
+    var f = RD.frames(rvList(16, 3, T0));
+    eq(f.list.length, 13 + 3, '13 past (2 hours in 10-minute steps) + 3 forecast');
+    eq(f.list[0].time, T0 - 7200, 'oldest is 2 hours back');
+    eq(f.nowIdx, 12, 'opens on the latest past picture');
+    ok(!f.list[12].forecast && f.list[13].forecast, 'nowcast frames are marked forecast');
+    eq(f.tile(f.list[12]), 'https://tilecache.rainviewer.com/v2/radar/' + T0 + '/256/{z}/{x}/{y}/2/1_1.png');
+  });
+  check('Radar: no nowcast offered (or a broken list) still works; nothing at all gives no frames', function () {
+    needRD();
+    var f = RD.frames(rvList(13, 0, T0));
+    eq(f.list.length, 13); eq(f.nowIdx, 12);
+    var j = rvList(13, 0, T0); delete j.radar.nowcast;
+    eq(RD.frames(j).list.length, 13);
+    eq(RD.frames({}).list.length, 0); eq(RD.frames(null).list.length, 0);
+    eq(RD.frames({ host: 'h', radar: { past: [{ time: 'x' }, null] } }).list.length, 0, 'bad entries dropped');
+  });
+  check('Radar label: Eastern time, then how long ago, "latest" on the newest picture, "forecast" ahead', function () {
+    needRD();
+    var now = (T0 + 8 * 60) * 1000;                // 3:58 PM
+    eq(RD.label({ time: T0 - 1200 }, now, false), '3:30 PM \u00b7 28 min ago');
+    eq(RD.label({ time: T0 }, now, true), '3:50 PM \u00b7 latest, 8 min ago');
+    eq(RD.label({ time: T0 - 6600 }, now, false), '2:00 PM \u00b7 1 hr 58 min ago');
+    eq(RD.label({ time: T0 - 3600 }, (T0 + 0) * 1000, false), '2:50 PM \u00b7 1 hr ago');
+    eq(RD.label({ time: T0 }, (T0 + 20) * 1000, true), '3:50 PM \u00b7 latest, just now');
+    eq(RD.label({ time: T0 + 1200, forecast: true }, now, false), '4:10 PM \u00b7 forecast');
+  });
+  check('Radar label on the tracking page: the follower\'s own time with its zone name, like the rest of that page', function () {
+    needRD();
+    var now = (T0 + 8 * 60) * 1000;
+    eq(RD.label({ time: T0 - 1200 }, now, false, 'America/Chicago'), '2:30 PM CST \u00b7 28 min ago');
+    eq(RD.label({ time: T0 + 1200, forecast: true }, now, false, 'UTC'), '9:10 PM UTC \u00b7 forecast');
+  });
+  check('Radar loading order: the picture shown first, then its nearest neighbours, never more than asked', function () {
+    needRD();
+    eq(RD.order(12, 16, 3).join(), '12,11,13');
+    eq(RD.order(0, 16, 3).join(), '0,1,2');
+    eq(RD.order(15, 16, 2).join(), '15,14');
+  });
+  check('Radar keeps at most a few picture layers: the ones farthest from the shown picture go first', function () {
+    needRD();
+    eq(RD.drop([3, 4, 9, 12, 11], 12, 3).sort().join(), '3,4');
+    eq(RD.drop([12, 11], 12, 3).length, 0);
+  });
+  check('Radar downloads nothing while the page is hidden, offline, or on Data Saver / 2G signal', function () {
+    needRD();
+    ok(RD.mayLoad({ hidden: false, onLine: true, conn: { effectiveType: '4g' } }).ok, 'normal signal');
+    ok(RD.mayLoad({ hidden: false, onLine: true }).ok, 'no connection info (iPhone Safari)');
+    eq(RD.mayLoad({ hidden: true, onLine: true }).why, 'hidden');
+    eq(RD.mayLoad({ hidden: false, onLine: false }).why, 'offline');
+    eq(RD.mayLoad({ hidden: false, onLine: true, conn: { saveData: true } }).why, 'weak');
+    eq(RD.mayLoad({ hidden: false, onLine: true, conn: { effectiveType: '2g' } }).why, 'weak');
+    eq(RD.mayLoad({ hidden: false, onLine: true, conn: { effectiveType: 'slow-2g' } }).why, 'weak');
+  });
+  check('Radar after a refresh: on the latest picture it moves to the new latest; on an older one it stays on that time', function () {
+    needRD();
+    var a = RD.frames(rvList(13, 0, T0)), b = RD.frames(rvList(13, 2, T0 + 600));
+    eq(RD.keep(a, 12, b), b.nowIdx, 'was on the latest');
+    eq(b.list[RD.keep(a, 5, b)].time, a.list[5].time, 'was on an older picture');
+    eq(RD.keep(a, 0, b), b.nowIdx, 'that picture has dropped off: back to the latest');
   });
 
   // ---- Sending more often (RJ, Dec 16) ----
