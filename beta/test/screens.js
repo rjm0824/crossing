@@ -3958,11 +3958,12 @@ SCENARIOS.push({ name: 'B13 family page, her phone offline: the boat and "Last s
   ok(/^Last seen \d{1,2}:\d\d [AP]M, [\d.]+ miles from Green Turtle Cay$/.test(st.l3), 'last seen: ' + st.l3);
   ok(st.boat && st.map, 'the boat left the map');
 } });
-SCENARIOS.push({ name: 'B13 family page, captain stopped sharing: by name, "may be outside service coverage", never "RJ"', size: 'phone', shot: 'b13-family-stopped',
+// Batch 15: "turned sharing off ... This is not an alarm." (the coverage words moved to the quiet state).
+SCENARIOS.push({ name: 'B13 family page, captain stopped sharing: by name, never "RJ"', size: 'phone', shot: 'b13-family-stopped',
   opts: Object.assign({}, B13_FAM, { familyStopped: true, waitFor: '#line1' }), run: async function (page) {
-  await page.waitForFunction(function () { return /stopped sharing/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
   var t = await page.$eval('#statusCard', function (e) { return e.textContent; });
-  ok(/Nick stopped sharing at .+\. Nick may be outside service coverage\./.test(t) && !/\bRJ\b/.test(t), 'text: ' + t);
+  ok(/Nick turned sharing off at .+\. This is not an alarm\./.test(t) && !/\bRJ\b/.test(t), 'text: ' + t);
 } });
 SCENARIOS.push({ name: 'B13 family page overdue: "Try calling <name> first", then the Coast Guard; the "If ... isn\'t in by" line is gone', size: 'phone', shot: 'b13-family-overdue',
   opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
@@ -3981,7 +3982,7 @@ SCENARIOS.push({ name: 'B13 review Safety page: "Calling the Coast Guard by radi
 SCENARIOS.push({ name: 'B13 review family overdue step 2: the US Coast Guard number and 911 are tap-to-call links', size: 'phone',
   opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
   var tel = await page.$$eval('#odAlert a[href^="tel:"]', function (l) { return l.map(function (a) { return a.getAttribute('href') + ' ' + a.textContent; }); });
-  ok(tel.join('|') === 'tel:+18336427271 (833) 642-7271|tel:911 911', tel.join('|'));
+  ok(tel.join('|') === 'tel:+18336427271 Call the Coast Guard (833) 642-7271|tel:911 Call 911', tel.join('|'));   // buttons since Batch 15
 } });
 SCENARIOS.push({ name: 'B13 review family page before the boat moves: "Not moving yet · Planned arrival about ...", never "stopped"', size: 'phone', shot: 'b13-family-not-moving-yet',
   opts: Object.assign({}, B13_FAM, { familyNotMoved: true }), run: async function (page) {
@@ -3997,9 +3998,9 @@ SCENARIOS.push({ name: 'B13 review family page stopped mid-trip: the time at the
 SCENARIOS.push({ name: 'B13 review family page: stopped sharing after this page saw the boat keeps the last known position and time', size: 'phone', shot: 'b13-family-stopped-last-known',
   opts: Object.assign({}, B13_FAM, { familyStopAfterFirst: true }), run: async function (page) {
   await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForFunction(function () { return /stopped sharing/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
   var t = await page.$eval('#statusCard', function (e) { return e.innerText; });
-  ok(/Nick stopped sharing at .+\. Nick may be outside service coverage\./.test(t), 'text: ' + t);
+  ok(/Nick turned sharing off at .+\. This is not an alarm\./.test(t), 'text: ' + t);
   ok(/Last known position \d+°.+ at \d{1,2}:\d\d [AP]M \w+\./.test(t), 'last known: ' + t);
 } });
 SCENARIOS.push({ name: 'B13 review family page: no update for a while says "<Name> may be outside service coverage."', size: 'phone', shot: 'b13-family-quiet',
@@ -4495,6 +4496,93 @@ SCENARIOS.push({ name: 'Radar slider (tracking page, iPad)', size: 'ipad',
   var s = await radarState(page, '#map');
   ok(s.bar && s.barTop >= s.mapBottom - 1 && !s.overlap.length, 'iPad tracking bar: ' + JSON.stringify({ bar: s.bar, top: s.barTop, mb: s.mapBottom }));
   await barShot(page, 'b10-family-radar-ipad');
+} });
+
+// ---- Batch 15: polish and accessibility (the Dec 18 design and accessibility review) ----
+// ONLY=B15 runs just these.
+// The contrast of one element's text against what is behind it, with the opacity of the element and its parents.
+function textContrast(page, sel) {
+  return page.evaluate(function (sel) {
+    var el = document.querySelector(sel); if (!el) return null;
+    function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    function over(top, under) { var a = top[3]; return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat([1]); }
+    function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+    var layers = [];
+    for (var e = el; e; e = e.parentElement) { var c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+    if (!layers.length || layers[layers.length - 1][3] < 1) layers.push([255, 255, 255, 1]);
+    var bg = layers.pop(); while (layers.length) bg = over(layers.pop(), bg);
+    var op = 1; for (var p = el; p; p = p.parentElement) op *= parseFloat(getComputedStyle(p).opacity);
+    var fg = parse(getComputedStyle(el).color); fg[3] *= op; fg = over(fg, bg);
+    var a = lum(fg), b = lum(bg);
+    return { ratio: Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100, text: el.textContent.trim().slice(0, 60), opacity: op };
+  }, sel);
+}
+// The two call buttons in a box: their words, numbers, size, and that they span the box.
+function callButtons(page, boxSel) {
+  return page.evaluate(function (boxSel) {
+    var box = document.querySelector(boxSel); if (!box) return null;
+    var bb = box.getBoundingClientRect(), cs = getComputedStyle(box);
+    var inner = bb.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    var tel = Array.prototype.map.call(box.querySelectorAll('a[href^="tel:"]'), function (a) {
+      var r = a.getBoundingClientRect();
+      return { href: a.getAttribute('href'), text: a.textContent.replace(/\s+/g, ' ').trim(), w: r.width, h: r.height, top: r.top, shown: a.checkVisibility() };
+    }).filter(function (a) { return a.shown; });
+    var btns = box.querySelector('.callBtns');
+    return { tel: tel, inner: inner, shown: box.checkVisibility(), before: btns && btns.previousElementSibling ? btns.previousElementSibling.id : null,
+      beforeText: btns && btns.previousElementSibling ? btns.previousElementSibling.textContent.replace(/\s+/g, ' ').trim() : '' };
+  }, boxSel);
+}
+function twoCallButtons(c, where) {
+  ok(c && c.shown, where + ': not showing');
+  eq(c.tel.map(function (a) { return a.href + ' ' + a.text; }).join('|'), 'tel:+18336427271 Call the Coast Guard (833) 642-7271|tel:911 Call 911', where + ': call buttons');
+  c.tel.forEach(function (a) {
+    ok(a.h >= 48, where + ': "' + a.text + '" is ' + px(a.h) + ' tall (want 48)');
+    ok(a.w >= c.inner - 2, where + ': "' + a.text + '" is ' + px(a.w) + ' wide in a ' + px(c.inner) + ' box (want full width)');
+  });
+}
+['phone', 'ipad'].forEach(function (size) {
+  SCENARIOS.push({ name: 'B15 family overdue: two full-width call buttons (Coast Guard, 911), 48 px and up, the position line right above them', size: size, shot: 'b15-family-overdue',
+    opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
+    var c = await callButtons(page, '#odAlert');
+    twoCallButtons(c, 'overdue notice');
+    ok(c.before === 'odPosBox' && /^Last known position \(read this to the Coast Guard\): \d/.test(c.beforeText), 'the line above the buttons: ' + c.before + ' "' + c.beforeText + '"');
+    var steps = await page.$$eval('#odAlert li', function (l) { return l.map(function (x) { return x.textContent; }); });
+    ok(steps.length === 2 && steps[0] === 'Try calling Test first.' && /Coast Guard/.test(steps[1]) && /below/.test(steps[1]), 'steps: ' + JSON.stringify(steps));
+  } });
+});
+SCENARIOS.push({ name: 'B15 family stopped sharing: "turned sharing off ... This is not an alarm.", no coverage words, the "If you are worried" steps and call buttons', size: 'phone', shot: 'b15-family-stopped',
+  opts: Object.assign({}, B13_FAM, { familyStopped: true, waitFor: '#line1' }), run: async function (page) {
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, card: document.getElementById('statusCard').innerText, od: document.getElementById('odAlert').hidden,
+    steps: Array.prototype.map.call(document.querySelectorAll('#worry li'), function (l) { return l.textContent; }), role: document.getElementById('worry').getAttribute('role'), head: (document.querySelector('#worry b') || {}).textContent }; });
+  ok(/^Nick turned sharing off at \d{1,2}:\d\d [AP]M \w+\. This is not an alarm\.$/.test(st.l1), 'line 1: ' + st.l1);
+  ok(!/coverage/.test(st.card), 'coverage words with a captain\'s Stop: ' + st.card);
+  ok(st.od, 'the overdue alert shows');
+  ok(st.head === 'If you are worried:' && st.steps.length === 2 && st.steps[0] === 'Try calling Nick first.' && /Coast Guard/.test(st.steps[1]), 'steps: ' + JSON.stringify(st));
+  ok(st.role !== 'alert', 'the worried steps are an alert');
+  twoCallButtons(await callButtons(page, '#worry'), 'stopped sharing');
+} });
+SCENARIOS.push({ name: 'B15 family stopped sharing after this page saw the boat: the last known position, then the steps', size: 'phone',
+  opts: Object.assign({}, B13_FAM, { familyStopAfterFirst: true }), run: async function (page) {
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var t = await page.$eval('#statusCard', function (e) { return e.innerText; });
+  ok(/Last known position \d+°.+ at \d{1,2}:\d\d [AP]M \w+\./.test(t) && !/coverage/.test(t), 'card: ' + t);
+  ok(await page.$eval('#worry', function (e) { return e.checkVisibility(); }), 'no "If you are worried" steps');
+} });
+SCENARIOS.push({ name: 'B15 family quiet: coverage words stay; no worried box; "Estimate was about" 4.5:1 and up in Light', size: 'phone', shot: 'b15-family-quiet',
+  opts: Object.assign({}, B13_FAM, { familyQuiet: true }), run: async function (page) {
+  var a = await page.$eval('#amber', function (e) { return e.textContent; });
+  ok(/Nick may be outside service coverage\./.test(a), 'amber: ' + a);
+  ok(!(await page.$eval('#worry', function (e) { return e.checkVisibility(); })), 'the worried box shows while just quiet');
+  var c = await textContrast(page, '#line2');
+  ok(/^Estimate was about/.test(c.text), 'line 2: ' + c.text);
+  ok(c.ratio >= 4.5, '"' + c.text + '" is ' + c.ratio + ':1 (opacity ' + c.opacity + '), want 4.5:1');
+} });
+SCENARIOS.push({ name: 'B15 family quiet, phone set to dark: "Estimate was about" 4.5:1 and up', size: 'phone',
+  opts: Object.assign({ scheme: 'dark' }, B13_FAM, { familyQuiet: true }), run: async function (page) {
+  var c = await textContrast(page, '#line2');
+  ok(c.ratio >= 4.5, '"' + c.text + '" is ' + c.ratio + ':1, want 4.5:1');
 } });
 
 async function runPlan(browser, base, report, shot) {

@@ -20,13 +20,16 @@
 <main>
   <div class="alert" id="odAlert" hidden role="alert">
     <b id="odHead"></b>
-    <span id="odWhere"></span>
-    <span id="odPos"></span>
     <span>This page cannot call for help. If you are worried:</span>
     <ol class="odSteps">
       <li id="odStep1">Try calling the captain first.</li>
-      <li>No answer: call the US Coast Guard on <a href="tel:+18336427271">(833) 642-7271</a> (24 hours) or <a href="tel:911">911</a>, and read them the position above.</li>
+      <li>No answer: call the US Coast Guard (24 hours) or 911 with a button below, and read them the position.</li>
     </ol>
+    <div id="odPosBox" class="odPos"><span id="odWhere"></span> <span id="odPos"></span></div>
+    <div class="callBtns">
+      <a class="callbtn" href="tel:+18336427271">Call the Coast Guard (833) 642-7271</a>
+      <a class="callbtn" href="tel:911">Call 911</a>
+    </div>
   </div>
   <div class="note" id="unavail" hidden role="status"></div>
   <div class="note" id="planChange" hidden role="status"></div>
@@ -46,6 +49,17 @@
     <span class="note" id="amber" hidden></span>
     <span class="sub" id="calm" hidden></span>
     <span class="sub" id="selfUpd" hidden></span>
+  </div>
+  <div class="card worry" id="worry" hidden>
+    <b>If you are worried:</b>
+    <ol class="odSteps">
+      <li id="worryStep1">Try calling the captain first.</li>
+      <li id="worryStep2">No answer: call the US Coast Guard (24 hours) or 911, and read them the last known position above.</li>
+    </ol>
+    <div class="callBtns">
+      <a class="callbtn" href="tel:+18336427271">Call the Coast Guard (833) 642-7271</a>
+      <a class="callbtn" href="tel:911">Call 911</a>
+    </div>
   </div>
   <div id="newTripBox" hidden><button type="button" class="bigbtn" id="newTripBtn">Open the new trip</button></div>
   <button type="button" class="bigbtn plain" id="remindBtn" hidden></button>

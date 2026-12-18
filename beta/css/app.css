@@ -143,6 +143,14 @@ body.tp{
 .tp .alert b{font-size:17px}
 .tp .alert .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
 .tp .alert .odSteps a{color:inherit;text-decoration:underline;font-weight:700;white-space:nowrap}
+/* Batch 15: the calls for help as two full-width buttons (48 px and up), the position line right above them. */
+.tp .odPos{font-weight:600}
+.tp .callBtns{display:flex;flex-direction:column;gap:8px}
+.tp .callbtn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 14px;border-radius:14px;background:var(--nofill);color:var(--onno);font-size:17px;font-weight:700;text-align:center;text-decoration:none;line-height:1.25}
+.tp .callbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tp .worry{border-color:var(--edge)}
+.tp .worry .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+.tp #line2.stale{color:var(--soft)}
 #radioCard a{color:var(--accent);font-weight:700;text-decoration:underline}
 .tp .bigbtn{min-height:52px;border:none;border-radius:14px;background:var(--accent);color:var(--onaccent);font-size:17px;font-weight:700;cursor:pointer;padding:10px 14px;width:100%}
 .tp .bigbtn.go{background:var(--gofill);color:var(--ongo)}
