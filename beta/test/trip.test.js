@@ -11,6 +11,7 @@
   var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
   var TO = inNode ? require('../js/tour.js') : window.Tour;
+  var TI = inNode ? require('../js/tips.js') : window.Tips;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
@@ -896,6 +897,66 @@
     });
     ok(/you decide/i.test(TO.CARDS[0].text.join(' ')), 'card 1: you decide');
     eq(TO.CARDS[4].aid, 'Planning aid, not for navigation. The captain decides.', 'card 5 aid line');
+  });
+
+  // ---- One-at-a-time tips (Batch 6) ----
+  check('Tips: four tips, one per place, ids unique, saved as one cx:beta: key', function () {
+    eq(TI.KEY, 'cx:beta:tipsSeen');
+    eq(TI.LIST.map(function (t) { return t.place; }).join(','), 'plan,live-ready,live-trip,family');
+    var ids = TI.LIST.map(function (t) { return t.id; });
+    eq(ids.filter(function (x, i) { return ids.indexOf(x) === i; }).length, 4, 'unique ids');
+  });
+  check('Tips: texts are short and plain, name the real buttons, no banned wording', function () {
+    var by = {}; TI.LIST.forEach(function (t) { by[t.place] = t.text; });
+    eq(by.plan, 'This is the call for the selected day and time. It\'s a planning aid: you decide.');
+    eq(by['live-ready'], 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.');
+    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools has the rest.');
+    eq(by.family, 'Send this link to the people who follow you. They need no app.');
+    TI.LIST.forEach(function (t) {
+      ok(t.text.length <= 120, t.id + ' is ' + t.text.length + ' characters');
+      ok(!BANNED.test(t.text), t.id + ' uses the banned word');
+      ok(!/family link/i.test(t.text), t.id + ' says "family link"');
+    });
+  });
+  check('Tips.parseSeen: a list of ids; anything else reads as none seen', function () {
+    eq(TI.parseSeen(null).length, 0);
+    eq(TI.parseSeen('not json').length, 0);
+    eq(TI.parseSeen('{"a":1}').length, 0);
+    eq(TI.parseSeen('["plan-call",3,"family-link"]').join(','), 'plan-call,family-link');
+  });
+  check('Tips.addSeen: adds once, keeps the old ones', function () {
+    eq(TI.addSeen(['plan-call'], 'family-link').join(','), 'plan-call,family-link');
+    eq(TI.addSeen(['plan-call'], 'plan-call').join(','), 'plan-call');
+  });
+  check('Tips.nextFor: the place\'s tip on a fresh phone; none once seen', function () {
+    eq(TI.nextFor('plan', [], {}).id, 'plan-call');
+    eq(TI.nextFor('live-ready', [], {}).id, 'live-start');
+    eq(TI.nextFor('live-trip', [], {}).id, 'live-bar');
+    eq(TI.nextFor('family', [], {}).id, 'family-link');
+    eq(TI.nextFor('plan', ['plan-call'], {}), null);
+    eq(TI.nextFor('nowhere', [], {}), null);
+  });
+  check('Tips.nextFor: never two in one visit (the next waits for a later visit)', function () {
+    eq(TI.nextFor('live-trip', ['live-start'], { shownThisVisit: true }), null);
+    eq(TI.nextFor('live-trip', ['live-start'], { shownThisVisit: false }).id, 'live-bar');
+  });
+  check('Tips.nextFor: none in a panel over Live, on the tracking page, or while something is open', function () {
+    eq(TI.nextFor('plan', [], { inPanel: true }), null);
+    eq(TI.nextFor('family', [], { trackingPage: true }), null);
+    eq(TI.nextFor('live-ready', [], { busy: true }), null);
+  });
+  check('Tips.nextFor: the trip-bar tip never while an overdue notice shows', function () {
+    eq(TI.nextFor('live-trip', [], { overdue: true }), null);
+    eq(TI.nextFor('live-trip', [], { overdue: false }).id, 'live-bar');
+  });
+  check('Tips.place: which place a page is', function () {
+    eq(TI.place({ tab: 'plan', hash: '#captain' }), 'plan');
+    eq(TI.place({ tab: 'plan', hash: '' }), null, 'the plain Plan link is not captain mode');
+    eq(TI.place({ tab: 'live', screen: 'ready' }), 'live-ready');
+    eq(TI.place({ tab: 'live', screen: 'live' }), 'live-trip');
+    eq(TI.place({ tab: 'live', screen: 'ended' }), null);
+    eq(TI.place({ tab: 'family' }), 'family');
+    eq(TI.place({ tab: 'menu' }), null);
   });
 
   // ---- Run ----

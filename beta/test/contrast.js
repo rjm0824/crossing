@@ -98,6 +98,17 @@ var PAGES = [
   { name: 'Tour, card 3', open: other('tour.html', '#tourCard h1'), prep: tourTo(2) },
   { name: 'Tour, card 4', open: other('tour.html', '#tourCard h1'), prep: tourTo(3) },
   { name: 'Tour, card 5', open: other('tour.html', '#tourCard h1'), prep: tourTo(4) },
+  // One-time tips (Batch 6): a fresh phone, the tip open, checked on its own.
+  { name: 'Plan, tip open', open: plan({ freshTips: true }), only: '.cxtip', prep: async function (page) {
+    await page.evaluate(function () { localStorage.removeItem('cx:beta:tipsSeen'); });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(function () { return document.querySelectorAll('#days button').length > 1; }, null, { timeout: 10000 });
+    await page.evaluate(function () { document.querySelector('#days button:nth-child(2)').click(); });
+    await page.waitForSelector('.cxtip', { timeout: 5000 }); await page.waitForTimeout(300);
+  } },
+  { name: 'Live trip, tip open', open: live({ freshTips: true }), only: '.cxtip', prep: async function (page) {
+    await page.waitForSelector('.cxtip', { timeout: 5000 }); await page.waitForTimeout(300);
+  } },
   { name: 'Setup welcome', open: other('setup.html', '.ob', { seed: { 'cx:beta:setup': { done: false } } }) },
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
   { name: 'Tracking page (family), overdue', open: live(Object.assign({ familyOverdue: true }, FAMILY)), prep: async function (page) {
