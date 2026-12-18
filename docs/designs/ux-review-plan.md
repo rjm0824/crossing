@@ -325,6 +325,11 @@ RJ's rule for these: keep building after Batch 5. Where a batch needs a design d
 **Questions for RJ:** (a) Plan map only (default), or the Live map too during a trip (forecast for the rest of the route)? (b) show it on the family page? (default: no; followers get the calm view).
 **Test:** Node checks for the leg colours; screens.js: legend present, colours change with the departure, red legs dashed.
 
+### Batch 7b: Setup as one page (RJ, Dec 18)
+**Why (RJ's test of Setup, Dec 18):** (1) after an answer and Add, the page jumps to the very bottom and the next question has to be scrolled back to; (2) an answer with two values ("31 feet, 215 gallons") lands in one field (both under the tank) and the length never reaches the boat page; RJ: the questions are a pain — "just have that final page and have them go down and fill it out."
+**Design (RJ agreed):** Welcome, then **one page** like today's final review page: Your boat (name, length, cruise speed, tank, fuel burn), Your limits (max seas, max wind, with sensible starting values), Your route (preset or tap points on the map), Who follows you (first names only). A short hint under each field; sensible defaults; only boat name and cruise speed needed to start; one Save; any problem shown next to its field (the same ranges as today). Keeps "Skip for now", the friend's-setup import (pre-filled, marked) and the backup restore. No jumping: the page never scrolls by itself except to the first field with a problem. Phone first, 44 px, 14 px, Light/Dark/Night.
+**Test:** screens.js: fill and Save on a fresh phone, the values land in the right places (My Boat, limits, route, followers), errors show by their fields, Skip works, friend import pre-fills, no scroll jumps; contrast in all looks.
+
 ### Batch 8: wave period option
 **Why:** short-period head seas with wind behind them were the worst of Nov 30; seas height alone missed it.
 **Default design:** a switch in Settings, "Count wave period in the GO call", **off by default**; the GO / Crossable / No-go answer stays the one thing to read. When on, a leg with short-period seas lowers the call by one step (GO → Crossable, Crossable → No-go) and the call line says why ("short, steep seas at the Gulf Stream: 5 s period"). Wave period is already shown in hour by hour ("6s E"); it stays.
@@ -349,4 +354,12 @@ RJ's rule for these: keep building after Batch 5. Where a batch needs a design d
 **Default design:** the same time slider continues past "now" into the next 6 hours using the forecast's hourly rain along and around the route, drawn as soft shading, clearly labelled "Forecast, not radar". Same on every map, family page included. Built after Batch 10.
 **Questions for RJ:** how far ahead (default 6 hours); shading style (shown as screenshots in the PR).
 **Later, when the app is sold (RJ, Dec 17):** explore a paid radar / future-radar source for a longer, real "future radar" window (like The Weather Channel's 6 to 72 hours); this also settles the radar and map-tile licences CLAUDE.md flags before selling.
+
+### Batch 12 (last): AI setup helper (RJ, Dec 18: discuss before building; build at the end)
+**Why:** setup by hand is a chore; a captain could type one sentence ("31 ft Contender, twin 300s, 215 gal, cruise 30 kt, followers Haile and Mom") and have the Setup page filled in for them to check. Long term: an AI helper on board (HANDOFF: "AI setup helper", Open Loops row 236).
+**Shape discussed so far (not decided):** the AI only fills in the same Setup page fields (Batch 7b); the captain checks and corrects them, nothing saves without Save. Sentence goes from the phone to the tracker service, which calls Claude (a small, fast model) and returns field values; the app never holds the key.
+**Cost (estimate):** well under 1 cent per setup on a small model; a hard monthly cap on the key (e.g. $5) so a mistake can't run up a bill; RJ approves any spend before it's switched on.
+**Keys and privacy:** the API key lives only in the tracker service's settings (RJ adds it himself; never in chat, the repo or the page). What's sent: only the sentence the captain typed; nothing about location or trips. Needs a privacy.html update and a consent line on the page. Joey's review may be wanted.
+**Process (CLAUDE.md):** a short design doc in docs/designs/ and a fresh review before any code; RJ's OK on cost and privacy.
+**Open questions to discuss with RJ first:** which model and the monthly cap; setup only, or a wider on-board helper later (weather questions, "can I go tomorrow?" — must stay a planning aid); typed or spoken input; what happens with no signal (form still works by hand); whether friends' setups use it free during testing.
 
