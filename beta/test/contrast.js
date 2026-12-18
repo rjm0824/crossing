@@ -141,6 +141,13 @@ var PAGES = [
     await page.click('#obSave'); await page.waitForTimeout(300);
     if (!(await page.isVisible('#e_name'))) throw new Error('the problems did not show (fixture)');
   } },
+  // Describe your boat (Batch 14): the card after Fill, with the filled line, "Check this" marks and the estimate offer.
+  { name: 'Setup page, Describe your boat filled', open: other('setup.html', '#obStart', { seed: { 'cx:beta:setup': { v: 1, boat: {} } } }), prep: async function (page) {
+    await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+    await page.fill('#obDescribe', '31 ft Contender, twin 300s, 215 gal, cruise 30 kt, cruise 30');
+    await page.click('#obFill'); await page.waitForSelector('#obFillEst');
+    await page.$eval('#obDescribeCard', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(200);
+  } },
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
   { name: 'Live trip, radar bar', open: live({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Tracking page (family), radar bar', open: live(Object.assign({ radar: {}, tiles: true }, FAMILY)), only: '.rbar', prep: radarBar(false) },

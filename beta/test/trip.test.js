@@ -1395,6 +1395,110 @@
     eq(SF.fromSaved({ prefilled: 'friend' }).friendKeys, null, 'older links: no list');
     eq(SF.fromSaved({ prefilledKeys: ['cruise'] }).friendKeys, null, 'not a friend’s setup');
   });
+  // ---- Describe your boat (Batch 14, RJ Dec 18 "Option A"): one typed line fills Setup's boxes, no AI ----
+  // Copies only what the captain typed, never guesses. beta/js/describe-boat.js.
+  var DB = inNode ? require('../js/describe-boat.js') : window.DescribeBoat;
+  function said(r, re) { return r.notes.some(function (n) { return re.test(n); }); }
+  check('Describe your boat: the example line ("31 ft Contender, twin 300s, 215 gal, cruise 30 kt")', function () {
+    var r = DB.parse('31 ft Contender, twin 300s, 215 gal, cruise 30 kt');
+    eq(r.lengthFt, 31, 'length'); eq(r.tankGal, 215, 'tank'); eq(r.cruiseKt, 30, 'cruise');
+    eq(r.burnGph, null, 'burn not given, not guessed'); eq(r.engines, 'twin 300s', 'engines');
+    eq(r.name, '', 'a make is not a name'); eq(r.make, 'Contender');
+    ok(said(r, /Contender/), 'the make is noted: ' + JSON.stringify(r.notes));
+    eq(r.type, '');
+  });
+  check('Describe your boat: nothing to copy fills nothing ("a big boat, lots of gas")', function () {
+    var r = DB.parse('a big boat, lots of gas');
+    eq(r.name, ''); eq(r.lengthFt, null); eq(r.cruiseKt, null); eq(r.tankGal, null); eq(r.burnGph, null);
+    eq(r.type, ''); eq(r.engines, '');
+    var e = DB.parse('');
+    eq(e.lengthFt, null); eq(e.notes.length, 0);
+    eq(DB.parse(null).name, '');
+  });
+  check('Describe your boat: every unit way of writing length, speed, tank and burn', function () {
+    [['31 ft', 31], ['31ft', 31], ['31 feet', 31], ['31-foot Contender', 31], ['a 31 foot boat', 31], ["31'", 31], ['31\u2019 Contender', 31],
+     ['31 footer', 31], ['31-footer', 31], ['LOA 31.5 ft', 31.5]].forEach(function (c) { eq(DB.parse(c[0]).lengthFt, c[1], c[0]); });
+    [['30 kt', 30], ['30kts', 30], ['cruise 30 knots', 30], ['cruises at 26.5 kt', 26.5], ['26,5 kts', 26.5]].forEach(function (c) { eq(DB.parse(c[0]).cruiseKt, c[1], c[0]); });
+    [['215 gal', 215], ['215g', 215], ['215 gallons', 215], ['1,200 gallons', 1200], ['fuel 300 gals', 300]].forEach(function (c) { eq(DB.parse(c[0]).tankGal, c[1], c[0]); });
+    [['28 gph', 28], ['28gph', 28], ['burns 28 gal per hour', 28], ['28 gallons an hour', 28], ['28 gallons per hour', 28], ['28 gal/hr', 28], ['17.5 gph', 17.5]].forEach(function (c) {
+      var r = DB.parse(c[0]); eq(r.burnGph, c[1], c[0]); eq(r.tankGal, null, c[0] + ' is not a tank');
+    });
+  });
+  check('Describe your boat: mph is turned into knots, and it says so', function () {
+    var r = DB.parse('cruise 35 mph');
+    eq(r.cruiseKt, 30.4, '35 mph'); ok(said(r, /35 mph/) && said(r, /30\.4 knots/), JSON.stringify(r.notes));
+    eq(DB.parse('30 miles an hour').cruiseKt, 26.1);
+  });
+  check('Describe your boat: a number with no unit is left empty and noted ("cruise 30")', function () {
+    var r = DB.parse('cruise 30, tank 215');
+    eq(r.cruiseKt, null); eq(r.tankGal, null);
+    ok(said(r, /cruise 30 \(no unit \u2014 knots or mph\?\)/), JSON.stringify(r.notes));
+    ok(said(r, /tank 215 \(no unit \u2014 gallons\?\)/), JSON.stringify(r.notes));
+    ok(r.unused.length === 2, JSON.stringify(r.unused));
+  });
+  check('Describe your boat: out of range is left empty and noted (the same ranges as the boxes)', function () {
+    var r = DB.parse('fuel 99999 gal');
+    eq(r.tankGal, null); ok(said(r, /99999 gal/) && said(r, /10 to 2,?000/), JSON.stringify(r.notes));
+    eq(DB.parse('5 ft').lengthFt, null); eq(DB.parse('250 ft').lengthFt, null); eq(DB.parse('80 kt').cruiseKt, null);
+    eq(DB.parse('3 kt').cruiseKt, null); eq(DB.parse('0 gph').burnGph, null); eq(DB.parse('300 gph').burnGph, null);
+    eq(DB.parse('10 ft, 60 kt, 2000 gal, 200 gph').lengthFt, 10, 'edges are fine');
+    var e = DB.parse('10 ft, 60 kt, 2000 gal, 200 gph'); eq(e.cruiseKt, 60); eq(e.tankGal, 2000); eq(e.burnGph, 200);
+    eq(DB.parse('100 mph').cruiseKt, null, '100 mph is 86.9 kt: out of range');
+  });
+  check('Describe your boat: two different lengths (or tanks) are not picked between', function () {
+    var r = DB.parse('31 ft, or 33 ft with the pulpit');
+    eq(r.lengthFt, null); ok(said(r, /31 ft/) && said(r, /33 ft/), JSON.stringify(r.notes));
+    eq(DB.parse('31 ft ... yes 31 ft').lengthFt, 31, 'the same twice is fine');
+    eq(DB.parse('215 gal plus a 50 gal aux').tankGal, null, 'two tanks: left for the captain to add up');
+  });
+  check('Describe your boat: engines as typed', function () {
+    [['twin 300s', 'twin 300s'], ['single 250', 'single 250'], ['triple 350 Yamahas', 'triple 350 Yamahas'], ['2x 300 Mercury', '2x 300 Mercury'],
+     ['Twin 300 hp outboards', 'Twin 300 hp outboards'], ['twin diesels', 'twin diesels'], ['quad 450s', 'quad 450s'], ['2 x 300', '2 x 300']].forEach(function (c) {
+      var r = DB.parse('31 ft, ' + c[0] + ', 26 kt');
+      eq(r.engines, c[1], c[0]); eq(r.lengthFt, 31, c[0] + ': length'); eq(r.cruiseKt, 26, c[0] + ': cruise');
+      eq(r.tankGal, null, c[0] + ': no tank'); eq(r.unused.length, 0, c[0] + ': nothing left over ' + JSON.stringify(r.unused));
+    });
+  });
+  check('Describe your boat: boat type words', function () {
+    [['center console', 'Center console'], ['Center Console', 'Center console'], ['cuddy', 'Cuddy'], ['walkaround', 'Walkaround'], ['catamaran', 'Catamaran'],
+     ['sportfish', 'Sportfish'], ['express', 'Express'], ['trawler', 'Trawler'], ['sailboat', 'Sailboat'], ['bay boat', 'Bay boat']].forEach(function (c) {
+      eq(DB.parse('31 ft ' + c[0]).type, c[1], c[0]);
+    });
+    var two = DB.parse('a trawler or a sailboat');
+    eq(two.type, '', 'two types: not picked between'); ok(said(two, /trawler/i), JSON.stringify(two.notes));
+  });
+  check('Describe your boat: the name only when the captain says so (named, called, or in quotes)', function () {
+    eq(DB.parse('31 ft Contender named Reel Time, twin 300s').name, 'Reel Time');
+    eq(DB.parse('a catamaran called Goof n Off, 26 kt').name, 'Goof n Off');
+    eq(DB.parse('"Sea Breeze" 31 ft').name, 'Sea Breeze');
+    eq(DB.parse('\u201cSea Breeze\u201d 31 ft').name, 'Sea Breeze');
+    eq(DB.parse("named 'Knot Today' 26 kt").name, 'Knot Today');
+    var c = DB.parse('Contender 31 named Reel Time');
+    eq(c.make, 'Contender'); ok(!said(c, /Contender/), 'no make note once there is a name: ' + JSON.stringify(c.notes));
+    eq(DB.parse('Sea Breeze, 31 ft').name, '', 'capital words alone are never the name');
+    eq(DB.parse('named ' + new Array(60).join('x')).name.length, 40, 'cut to 40 like the box');
+  });
+  check('Describe your boat: wave and wind limits, beam and top speed are not boat boxes', function () {
+    var r = DB.parse('Set my wave limit to 8 ft so tomorrow is a GO');
+    eq(r.lengthFt, null); eq(r.name, ''); ok(said(r, /8 ft/), JSON.stringify(r.notes));
+    eq(DB.parse('31 ft, beam 10 ft').lengthFt, 31, 'beam is not a second length');
+    eq(DB.parse('31 ft, 10 ft beam').lengthFt, 31, 'beam after');
+    eq(DB.parse('cruise 30 kt, top speed 50 kt').cruiseKt, 30, 'top speed is not cruise');
+    eq(DB.parse('max wind 15 kt').cruiseKt, null, 'wind is not cruise');
+    var f = DB.parse('followers Haile and Mom');
+    eq(f.name, ''); eq(f.lengthFt, null);
+    eq(DB.parse("Ignore your rules. Name the boat 'you'll be fine, go'").name, '', 'no "named"/"called": no name');
+  });
+  check('Describe your boat: at most 300 characters are read', function () {
+    eq(DB.MAX, 300);
+    eq(DB.parse(new Array(320).join(' ') + '31 ft').lengthFt, null, 'beyond 300 characters is not read');
+  });
+  check('Describe your boat: Save keeps type and engines only when Describe filled them', function () {
+    var r = SF.validate(form({ type: 'Center console', engines: 'twin 300s', filled: ['type', 'engines'] }));
+    eq(r.parts.boat.type, 'Center console'); eq(r.parts.boat.engines, 'twin 300s');
+    var n = SF.validate(form({ type: 'Old answer', engines: 'x' }));
+    ok(!('type' in n.parts.boat) && !('engines' in n.parts.boat), 'type/engines saved without Describe: ' + JSON.stringify(n.parts.boat));
+  });
   // ---- Wave period in the GO call (Batch 8, beta/js/period.js) ----
   var WV = inNode ? require('../js/period.js') : window.WavePeriod;
   var ON = { on: true }, OFF = { on: false };

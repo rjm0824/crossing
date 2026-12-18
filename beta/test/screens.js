@@ -1575,6 +1575,99 @@ SCENARIOS.push({ name: 'Setup page: opening a friend\u2019s link records what it
   } });
 });
 
+// ======================= Describe your boat (Batch 14) =======================
+// One typed line fills the EMPTY boat boxes on the one-page Setup (describe-boat.js, no AI, no network),
+// marks each "Check this", leaves what the captain typed, and is kept on Back and a reload until Save.
+var DESCRIBE = '31 ft Contender, twin 300s, 215 gal, cruise 30 kt';
+async function describeState(page) {
+  return page.evaluate(function () {
+    function val(k) { return document.getElementById('f_' + k).value; }
+    function marked(k) { var c = document.getElementById('c_' + k); return !!(c && !c.hidden && c.offsetParent); }
+    var o = { msg: document.getElementById('obFillMsg').textContent, text: document.getElementById('obDescribe').value, est: !!document.getElementById('obFillEst') };
+    ['name', 'length', 'cruise', 'tank', 'burn'].forEach(function (k) { o[k] = val(k); o['m_' + k] = marked(k); });
+    return o;
+  });
+}
+SCENARIOS.push({ name: 'Describe your boat: Fill fills only the empty boxes and marks them; a typed box is left alone; Back and a reload keep it; Save keeps engines', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: { 'cx:beta:setup': { v: 1, boat: {} } } }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  // The card is at the top of Your boat, above the Boat name box.
+  ok(await page.evaluate(function () {
+    var c = document.getElementById('obDescribeCard'), n = document.getElementById('w_name');
+    return c.closest('#secBoat') && (c.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), 'the card is not at the top of Your boat');
+  ok(await page.getAttribute('#obDescribe', 'maxlength') === '300', 'max 300 characters');
+  await typeIn(page, 'f_tank', '300');                       // the captain typed this one
+  await typeIn(page, 'obDescribe', DESCRIBE);
+  await still(page, 'tapping Fill my boxes', '#obFill', function () { return page.click('#obFill'); });
+  var d = await describeState(page);
+  ok(d.length === '31' && d.cruise === '30' && d.name === '' && d.burn === '', 'filled: ' + JSON.stringify(d));
+  ok(d.tank === '300', 'overwrote the tank the captain typed: ' + d.tank);
+  ok(d.m_length && d.m_cruise && !d.m_tank && !d.m_name && !d.m_burn, 'marks: ' + JSON.stringify(d));
+  ok(/Filled: Length 31 ft, Cruise speed 30 kt\./.test(d.msg), 'filled line: ' + d.msg);
+  ok(/I left Fuel tank as you typed it/.test(d.msg) && /engines \u201ctwin 300s\u201d/.test(d.msg) && /Contender \(the make\?/.test(d.msg), 'line: ' + d.msg);
+  ok(d.est && await page.isVisible('#obFillEst'), 'no estimate offer with the burn empty');
+  var nothing = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:setup')); });
+  ok(!nothing.boat.length && !nothing.doneAt, 'Fill saved something: ' + JSON.stringify(nothing));
+  // Back, then a reload: boxes, marks and the typed line come back.
+  await page.click('.ob-back'); await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  d = await describeState(page);
+  ok(d.length === '31' && d.cruise === '30' && d.tank === '300' && d.m_length && d.m_cruise && d.text === DESCRIBE, 'Back lost it: ' + JSON.stringify(d));
+  await page.reload({ waitUntil: 'load' }); await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  d = await describeState(page);
+  ok(d.length === '31' && d.cruise === '30' && d.tank === '300' && d.m_length && d.m_cruise && !d.m_tank && d.text === DESCRIBE, 'the reload lost it: ' + JSON.stringify(d));
+  // Editing a filled box clears its mark.
+  await still(page, 'changing the cruise speed', '#f_cruise', function () { return typeIn(page, 'f_cruise', '28'); });
+  ok(!(await describeState(page)).m_cruise, 'the mark stayed after an edit');
+  // Fill again: the edited box stays as typed.
+  await page.click('#obFill');
+  d = await describeState(page);
+  ok(d.cruise === '28' && /I left .*Cruise speed/.test(d.msg), 'a second Fill changed a typed box: ' + JSON.stringify(d));
+  await still(page, 'tapping the estimate offer', '#obFillEst', function () { return page.click('#obFillEst'); });
+  ok(await page.inputValue('#f_burn') === '17' && !(await page.$('#obFillEst')), 'estimate: ' + await page.inputValue('#f_burn'));
+  await typeIn(page, 'f_name', 'Reel Time');
+  await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
+  var s = await savedSetup(page);
+  ok(s.boat.name === 'Reel Time' && s.boat.length === '31' && s.boat.cruiseKt === 28 && s.boat.tankGal === 300 && s.boat.burnGph === 17 && s.boat.burnEstimate === true, 'saved boat: ' + JSON.stringify(s.boat));
+  ok(s.boat.engines === 'twin 300s' && s.boat.type === undefined, 'engines/type: ' + JSON.stringify(s.boat));
+  ok(await page.evaluate(function () { return sessionStorage.getItem('cx:beta:setupDraft'); }) === null, 'the draft was not cleared on Save');
+} });
+SCENARIOS.push({ name: 'Describe your boat: a line with nothing to copy fills nothing and says why; Enter in the box fills', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: { 'cx:beta:setup': { v: 1, boat: {} } } }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  await typeIn(page, 'obDescribe', 'a big boat, lots of gas, cruise 30');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  var d = await describeState(page);
+  ok(!d.length && !d.cruise && !d.tank && !d.name && !d.burn, 'filled something: ' + JSON.stringify(d));
+  ok(/couldn\u2019t find anything/.test(d.msg) && /cruise 30 \(no unit \u2014 knots or mph\?\)/.test(d.msg), 'line: ' + d.msg);
+  ok(!d.est, 'offered an estimate with no length');
+  ok(d.text.indexOf('\n') < 0, 'Enter added a new line');
+} });
+// Phone and iPad, each look: tap targets, no sideways scroll; shots of the card before and after (phone, Dark for RJ).
+[['phone', 'dark'], ['phone', 'night'], ['phone', 'light'], ['ipad', 'dark'], ['text200', 'light']].forEach(function (v) {
+  SCENARIOS.push({ name: 'Describe your boat: layout and shots (' + v[0] + ', ' + v[1] + ')', size: v[0],
+    opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', look: v[1], scheme: v[1] === 'light' ? 'light' : 'dark', seed: { 'cx:beta:setup': { v: 1, boat: {} } } }, run: async function (page) {
+    ok(/friend\u2019s setup link\? Open it to fill everything at once\./.test(await page.textContent('#obFriendTip')), 'welcome friend line');
+    await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+    async function shot(name) {
+      if (!SHOTS) return;
+      await page.$eval('#obDescribeCard', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(SHOTS, 'describe-' + name + '-' + v[0] + '-' + v[1] + '.png') });
+    }
+    await shot('before');
+    await page.fill('#obDescribe', DESCRIBE);
+    await page.click('#obFill'); await page.waitForSelector('#obFillEst');
+    await shot('after');
+    var small = await page.evaluate(function () {
+      return ['obFill', 'obFillEst', 'obEstimate', 'obDescribe'].map(function (id) { var r = document.getElementById(id).getBoundingClientRect(); return { id: id, h: r.height, w: r.width }; })
+        .filter(function (x) { return x.h < 44; });
+    });
+    ok(!small.length, 'under 44 px: ' + JSON.stringify(small));
+    var over = await page.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; });
+    ok(over <= 1, 'wider than the screen by ' + over + ' px');
+  } });
+});
+
 // ======================= Show me around (Batch 6) =======================
 // tour.html: 5 cards, opened only from Menu > Show me around; Done and Skip go back to Menu;
 // it saves nothing and never opens by itself (not after Setup); the family page never loads it.
