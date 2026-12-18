@@ -1086,6 +1086,167 @@
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
   });
 
+  // ---- Wave period in the GO call (Batch 8, beta/js/period.js) ----
+  var WV = inNode ? require('../js/period.js') : window.WavePeriod;
+  var ON = { on: true }, OFF = { on: false };
+  check('Wave period: the limits are 6 s and 2 ft, kept at the top of period.js', function () {
+    eq(WV.PERIOD_UNDER_S, 6); eq(WV.SEAS_FROM_FT, 2);
+  });
+  check('Wave period: under 6 s with seas 2 ft or more lowers one step; 6.0 s does not', function () {
+    eq(WV.step({ wave: 2.4, per: 5.9, name: 'Gulf Stream' }, ON).step, 1, '5.9 s');
+    eq(WV.step({ wave: 2.4, per: 6.0, name: 'Gulf Stream' }, ON).step, 0, '6.0 s');
+    eq(WV.step({ wave: 2.4, per: 6.4, name: 'Gulf Stream' }, ON).step, 0, '6.4 s');
+  });
+  check('Wave period: seas of 2.0 ft count; 1.9 ft does not', function () {
+    eq(WV.step({ wave: 2.0, per: 5, name: 'Gulf Stream' }, ON).step, 1, '2.0 ft');
+    eq(WV.step({ wave: 1.9, per: 5, name: 'Gulf Stream' }, ON).step, 0, '1.9 ft');
+  });
+  check('Wave period: a missing period or missing seas never changes the call', function () {
+    eq(WV.step({ wave: 3, per: null, name: 'A' }, ON).step, 0, 'no period');
+    eq(WV.step({ wave: 3, name: 'A' }, ON).step, 0, 'period left out');
+    eq(WV.step({ wave: null, per: 4, name: 'A' }, ON).step, 0, 'no seas');
+    eq(WV.step({ wave: 3, per: NaN, name: 'A' }, ON).step, 0, 'not a number');
+    eq(WV.step(null, ON).step, 0, 'no point');
+  });
+  check('Wave period: switched off (or no choice saved) never changes anything', function () {
+    eq(WV.step({ wave: 3, per: 4, name: 'A' }, OFF).step, 0, 'off');
+    eq(WV.step({ wave: 3, per: 4, name: 'A' }).step, 0, 'no options');
+    for (var lv = -1; lv <= 2; lv++) for (var w = 0; w <= 8; w += 0.5) for (var p = 2; p <= 14; p += 0.5) {
+      eq(WV.lower(lv, { wave: w, per: p, name: 'A' }, OFF), lv, 'level ' + lv + ', ' + w + ' ft, ' + p + ' s');
+    }
+  });
+  check('Wave period: lowering is one step: GO to Crossable, Crossable to No-go, No-go stays', function () {
+    var pt = { wave: 2.5, per: 5, name: 'Gulf Stream' };
+    eq(WV.lower(0, pt, ON), 1); eq(WV.lower(1, pt, ON), 2); eq(WV.lower(2, pt, ON), 2);
+    eq(WV.lower(0, { wave: 2.5, per: 7, name: 'A' }, ON), 0, 'longer period: unchanged');
+  });
+  check('Wave period: the reason is in plain words ("Short, steep seas at the Gulf Stream: 5 s apart")', function () {
+    var r = WV.step({ wave: 2.4, per: 5, name: 'Gulf Stream' }, ON).why;
+    ok(/^Short, steep seas at the Gulf Stream: 5 s apart/.test(r), r);
+    ok(/2\.4 ft/.test(r), 'gives the height: ' + r);
+    r = WV.step({ wave: 3, per: 5.96, name: 'Memory Rock (outside)' }, ON).why;
+    ok(/at Memory Rock \(outside\): 5\.9 s apart/.test(r), 'never rounds up to 6: ' + r);
+    ok(!new RegExp('\\bsa' + 'fe', 'i').test(r), 'no house-banned wording');
+  });
+  check('Wave period: the switch is read from cx:beta:prefs (off unless saved as on)', function () {
+    function store(v) { return { getItem: function (k) { return k === 'cx:beta:prefs' ? v : null; } }; }
+    eq(WV.isOn(store(null)), false, 'nothing saved');
+    eq(WV.isOn(store('{"intervalMin":5}')), false, 'other settings only');
+    eq(WV.isOn(store('{"wavePeriod":true}')), true, 'saved on');
+    eq(WV.isOn(store('{"wavePeriod":false}')), false, 'saved off');
+    eq(WV.isOn(store('{"wavePeriod":"yes"}')), false, 'only true counts');
+    eq(WV.isOn(store('not json')), false, 'broken save');
+    eq(WV.isOn({ getItem: function () { throw new Error('private'); } }), false, 'storage blocked');
+    eq(WV.KEY, 'cx:beta:prefs');
+  });
+  check('Wave period: seconds shown the same way everywhere (5.96 s reads 5.9, never 6)', function () {
+    eq(WV.secs(5.96), '5.9', '5.96'); eq(WV.secs(5.5), '5.5', '5.5'); eq(WV.secs(5), '5', '5');
+    eq(WV.secs(6), '6', '6'); eq(WV.secs(9.99), '9.9', '9.99'); eq(WV.secs(10.6), '11', '10 s and over: whole seconds');
+    eq(WV.secs(null), '', 'missing');
+  });
+  check('Wave period: the call line names one point and counts the others', function () {
+    var why = 'Short, steep seas at the Gulf Stream: 5 s apart (2.4 ft)';
+    eq(WV.callLine(why, 0), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft)', 'one point');
+    eq(WV.callLine(why), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft)', 'count left out');
+    eq(WV.callLine(why, 1), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft), and 1 more point (see the notes)', 'two points');
+    eq(WV.callLine(why, 3), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft), and 3 more points (see the notes)', 'four points');
+  });
+  check('Wave period: "How the call works" says whether the option is on', function () {
+    ok(/is on/.test(WV.howText(true)) && /6 s/.test(WV.howText(true)) && /2 ft/.test(WV.howText(true)), WV.howText(true));
+    ok(/is off/.test(WV.howText(false)) && /Settings/.test(WV.howText(false)), WV.howText(false));
+  });
+  if (inNode) {
+    // scoreRun (forecast.js) run in a sandbox with a made-up forecast: switched off, every
+    // made-up forecast scores exactly as it does with no period.js loaded at all.
+    var vm = require('vm'), fsx = require('fs'), px = require('path');
+    var FCSRC = fsx.readFileSync(px.join(__dirname, '..', 'js', 'forecast.js'), 'utf8');
+    var PSRC = fsx.readFileSync(px.join(__dirname, '..', 'js', 'period.js'), 'utf8');
+    var WPS = [{ id: 'inlet', name: 'Palm Beach Inlet' }, { id: 'stream', name: 'Gulf Stream', ocean: true },
+      { id: 'memory', name: 'Memory Rock (outside)', ocean: true }, { id: 'mangrove', name: 'Bank (Mangrove Cay)' }, { id: 'gtc', name: 'Green Turtle Cay' }];
+    var sandbox = function (withPeriod, prefs, my) {
+      var c = vm.createContext({
+        RT: { wp: WPS, cum: [0, 15, 40, 60, 120] }, MY: my, TripMath: TM,
+        localStorage: { getItem: function (k) { return k === 'cx:beta:prefs' ? prefs : null; } },
+        isNorthish: function (d) { return d != null && (d >= 300 || d <= 60); },
+        dirName: function (d) { return d == null ? '' : String(d); }, fmtT: function () { return '9:00 AM'; },
+        etKey: function () { return 'K'; }, location: { search: '' }, console: console
+      });
+      if (withPeriod) vm.runInContext(PSRC, c);
+      vm.runInContext(FCSRC, c);
+      return c;
+    };
+    var fcFor = function (pts) {
+      return { route: pts.map(function (v) {
+        var one = function (x) { return [x]; };
+        return { mi: { K: 0 }, wi: { K: 0 },
+          m: { hourly: { wave_height: one(v.wave), wave_period: one(v.per), wave_direction: one(90), swell_wave_height: one(null), swell_wave_direction: one(null), sea_level_height_msl: one(0), sea_surface_temperature: one(77) } },
+          w: { hourly: { wind_speed_10m: one(v.wind), wind_direction_10m: one(v.dir), wind_gusts_10m: one(v.gust), precipitation_probability: one(v.rain), weather_code: one(v.code), temperature_2m: one(76) } } };
+      }) };
+    };
+    var score = function (c, pts) {
+      c.__fc = fcFor(pts);
+      return vm.runInContext('FC=__fc;JSON.stringify((function(o){return {flags:o.flags,level:o.level,worstWave:o.worstWave,why:o.periodWhy||null};})(scoreRun(new Date(0))))', c);
+    };
+    check('Wave period: switched off, scoreRun gives exactly today\'s answer for 3000 made-up forecasts', function () {
+      var seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      var pick = function (a) { return a[Math.floor(rnd() * a.length)]; };
+      var mys = [{ cruiseKt: 26, seasFt: 4, windKt: 15, noNorth: true, windRule: false },
+        { cruiseKt: 20, seasFt: 3, windKt: 12, noNorth: false, windRule: true }, { cruiseKt: 30, seasFt: 5, windKt: 20, noNorth: true, windRule: true }];
+      mys.forEach(function (my) {
+        var none = sandbox(false, null, my), off = sandbox(true, '{"wavePeriod":false}', my), unsaved = sandbox(true, null, my);
+        for (var n = 0; n < 1000; n++) {
+          var pts = WPS.map(function () {
+            return { wave: pick([null, 0.5, 1.9, 2, 2.5, 3, 3.5, 4, 4.5, 6]), per: pick([null, 3, 4.5, 5.9, 6, 8, 11]),
+              wind: pick([null, 5, 10, 14, 15, 18, 25]), dir: pick([null, 0, 45, 90, 180, 320]), gust: pick([null, 10, 25, 30]),
+              rain: pick([null, 10, 60]), code: pick([null, 1, 95]) };
+          });
+          var a = score(none, pts);
+          eq(score(off, pts), a, 'switched off, forecast ' + n);
+          eq(score(unsaved, pts), a, 'nothing saved, forecast ' + n);
+        }
+      });
+    });
+    check('Wave period: switched on, short seas at the Gulf Stream lower the call one step and say why', function () {
+      var my = { cruiseKt: 26, seasFt: 4, windKt: 15, noNorth: true, windRule: true };
+      var calm = { wave: 1.5, per: 8, wind: 8, dir: 100, gust: 12, rain: 10, code: 1 };
+      var pts = WPS.map(function (w) { return w.id === 'stream' ? Object.assign({}, calm, { wave: 2.4, per: 5 }) : calm; });
+      var off = JSON.parse(score(sandbox(true, null, my), pts)), on = JSON.parse(score(sandbox(true, '{"wavePeriod":true}', my), pts));
+      eq(off.level, 0, 'off: GO'); eq(off.why, null, 'off: no reason');
+      eq(on.level, 1, 'on: Crossable');
+      ok(on.flags.some(function (f) { return /^Short, steep seas at the Gulf Stream: 5 s apart/.test(f); }), 'flag: ' + on.flags.join(' | '));
+      ok(/Short, steep seas at the Gulf Stream: 5 s apart/.test(on.why || ''), 'call line reason: ' + on.why);
+      // Crossable from seas within a foot of the limit at the same point: on makes it No-go.
+      pts = WPS.map(function (w) { return w.id === 'stream' ? Object.assign({}, calm, { wave: 3.5, per: 5 }) : calm; });
+      eq(JSON.parse(score(sandbox(true, null, my), pts)).level, 1, 'off: Crossable');
+      eq(JSON.parse(score(sandbox(true, '{"wavePeriod":true}', my), pts)).level, 2, 'on: No-go');
+      // One point Crossable for wind, another short-period: one step at each point, so still Crossable.
+      pts = WPS.map(function (w) { return w.id === 'stream' ? Object.assign({}, calm, { wave: 2.4, per: 5 }) : w.id === 'gtc' ? Object.assign({}, calm, { wind: 18 }) : calm; });
+      eq(JSON.parse(score(sandbox(true, '{"wavePeriod":true}', my), pts)).level, 1, 'per point: Crossable, not No-go');
+      eq(JSON.parse(score(sandbox(true, '{"wavePeriod":true}', my), pts)).why, null, 'call not lowered by period: no call-line reason');
+    });
+    check('Wave period: switched on, the call counts every other point with short seas', function () {
+      var my = { cruiseKt: 26, seasFt: 4, windKt: 15, noNorth: true, windRule: true };
+      var calm = { wave: 1.5, per: 8, wind: 8, dir: 100, gust: 12, rain: 10, code: 1 }, steep = Object.assign({}, calm, { wave: 2.4, per: 5 });
+      var more = function (pts) { var c = sandbox(true, '{"wavePeriod":true}', my); c.__fc = fcFor(pts); return vm.runInContext('FC=__fc;(function(o){return o.periodWhy?o.periodMore:null;})(scoreRun(new Date(0)))', c); };
+      eq(more(WPS.map(function (w) { return w.id === 'stream' ? steep : calm; })), 0, 'one point');
+      eq(more(WPS.map(function (w) { return w.id === 'stream' || w.id === 'memory' || w.id === 'gtc' ? steep : calm; })), 2, 'three points');
+      var c = sandbox(true, null, my); c.__fc = fcFor(WPS.map(function () { return steep; }));
+      eq(vm.runInContext('FC=__fc;"periodMore" in scoreRun(new Date(0))', c), false, 'off: no count at all');
+    });
+    check('Wave period: the route legs (Batch 7) follow the period rule, point by point', function () {
+      var my = { cruiseKt: 26, seasFt: 4, windKt: 15, noNorth: true, windRule: true };
+      var calm = { wave: 1.5, per: 8, wind: 8, dir: 100, gust: 12, rain: 10, code: 1 }, steep = Object.assign({}, calm, { wave: 2.4, per: 5 });
+      var pts = WPS.map(function (w) { return w.id === 'stream' ? steep : calm; });
+      var legs = function (c) { c.__fc = fcFor(pts); return JSON.parse(vm.runInContext('FC=__fc;JSON.stringify((function(o){return {lv:o.rows.map(function(r){return r.level;}),legs:TripMath.legLevels(o.rows),level:o.level};})(scoreRun(new Date(0))))', c)); };
+      var off = legs(sandbox(true, null, my)), on = legs(sandbox(true, '{"wavePeriod":true}', my));
+      eq(JSON.stringify(off.lv), '[0,0,0,0,0]', 'off: every point GO');
+      eq(JSON.stringify(off.legs), '["go","go","go","go"]', 'off: every leg green');
+      eq(JSON.stringify(on.lv), '[0,1,0,0,0]', 'on: the Gulf Stream point lowered one step');
+      eq(JSON.stringify(on.legs), '["maybe","maybe","go","go"]', 'on: both legs touching it amber');
+      eq(on.level, 1, 'on: the call agrees');
+    });
+  }
+
   // ---- The route coloured by leg (Batch 7) ----
   // pointLevel: one route point at the hour the boat passes it, against the captain's limits
   // (the same rules as the GO call). legLevels: each leg takes the worse of its two ends.
