@@ -1,32 +1,17 @@
-// ---------- Onboarding without AI (MVP row 8) ----------
-// Screens follow docs/mockups/Onboarding.dc.html. Reached from Menu → Setup
-// only, until after the crossing (RJ, Nov 27). Saves into the one setup
-// (setup.js). Tapped chips fill the form; typed answers are placed in the form
-// as written (no AI until row 16). Everything stays on this device.
+// ---------- Setup: Welcome, then one page (Batch 7b, RJ Dec 18) ----------
+// Was: onboarding questions, one at a time (MVP row 8). RJ, Dec 18: the
+// questions jumped to the bottom after each answer and "31 feet, 215 gallons"
+// landed in one box, so: Welcome, then ONE page like the old final check page:
+// Your boat, Your limits, Your route, Who follows you, and one Save.
+// Only boat name and cruise speed are needed. Problems show beside their box;
+// the page scrolls by itself only to the first problem, never otherwise.
+// Reading and checking the boxes: setup-form.js. Saves into the one setup
+// (setup.js), in the same places My Boat, Plan, Live and Settings read.
+// Everything stays on this device.
 (function () {
-  var S = window.CXSetup;
+  var S = window.CXSetup, F = window.SetupForm;
   var app = document.getElementById('ob');
-  var STEPS = 7;   // safety, questions, boat, limits, route (row 9), followers, tracking
-
-  // The 7 questions. Chips come from the mockup; route chips are only the
-  // routes that exist today (the Bimini presets arrive in row 9).
-  var HULLS = ['Center console', 'Walkaround', 'Express cruiser', 'Catamaran'];
-  var Q = [
-    { ask: 'What do you call her?', chips: ['No name yet'], ph: 'Boat name' },
-    { ask: 'What kind of boat is she?', chips: HULLS, ph: 'e.g. Sportfish' },
-    { ask: 'How long, and what’s pushing her?', chips: ['30 ft · twin outboards', '34 ft · triple outboards', '40 ft · twin diesels'], ph: 'e.g. 39 ft, triple 300s' },
-    { ask: 'Cruise speed and fuel tank?', chips: ['26 kt · 150 gal', '30 kt · 300 gal', '20 kt · 400 gal'], ph: 'e.g. 26 kt, 215 gal' },
-    { ask: 'About how much fuel does she burn at cruise?', chips: ['9 gph', '14 gph', 'Not sure'], ph: 'e.g. 28 gph' },
-    { ask: 'Where do you usually go?', chips: ['West Palm → Green Turtle', 'Somewhere else'], ph: 'e.g. Lake Worth to Great Sale' },
-    { ask: 'Who worries when you’re out there? They can watch you cross, live, from one link. No app needed.', chips: ['Just one person', 'Set up later'], ph: 'First names, e.g. Sam, Mom' }
-  ];
-
-  var saved = S.load() || {};
-  var st = {
-    screen: 'welcome',
-    agree: !!saved.agreedAt,
-    answers: Array.isArray(saved.answers) ? saved.answers.slice(0, Q.length) : []
-  };
+  var st = { screen: 'welcome' };
 
   // ---------- small helpers ----------
   function h(tag, attrs, kids) {
@@ -42,63 +27,34 @@
     (kids || []).forEach(function (c) { if (c != null) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return el;
   }
-  // A friend's shared setup was just loaded (share.html, row 15): skip the questions.
-  function fromFriend() { var x = S.load() || {}; return x.prefilled === 'friend' && !x.doneAt; }
-  function clip(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n); }
-  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
-  function go(screen) { if (!st.form && /^(boat|limits|route|mymap|followers|tracking)$/.test(screen)) startForm(); st.screen = screen; render(); window.scrollTo(0, 0); }
+  function clip(s, n) { return F.clip(s, n); }
+  function go(screen) { st.screen = screen; render(); window.scrollTo(0, 0); }
 
-  // Rough fuel burn when the captain taps "Not sure": by length, engines and
-  // boat type. Shown in amber as an estimate to check after the first trip.
-  function estimateBurn(f) {
-    var len = +f.length;
-    if (!len) return null;
-    var e = (f.engines || '').toLowerCase(), k = 1;
-    if (/single|one\b/.test(e)) k = 0.7;
-    if (/triple|three/.test(e)) k = 1.35;
-    if (/quad|four/.test(e)) k = 1.7;
-    if (/diesel/.test(e)) k *= 0.75;
-    if (/catamaran/i.test(f.type || '')) k *= 0.9;
-    return Math.max(3, Math.round(len * 0.55 * k));
+  // ---------- Unsaved typing (review fix, Dec 18) ----------
+  // What the page holds is kept for this tab only (sessionStorage), so going
+  // Back, the route map, or iOS reloading the tab never loses it. It is used
+  // only while the saved setup is the one it started from, and cleared on Save
+  // or when the captain chooses to leave without saving.
+  var DRAFT = 'cx:beta:setupDraft';
+  var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'followers', 'myRoute'];
+  function pick(v) { var o = {}; DRAFT_KEYS.forEach(function (k) { o[k] = v[k] === undefined ? null : v[k]; }); return o; }
+  function baseOf() { var s = S.load(); return (s && s.savedAt) || 0; }
+  function readDraft() {
+    try {
+      var d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null');
+      if (d && d.v && typeof d.v === 'object' && d.base === baseOf()) return d;
+    } catch (e) {}
+    return null;
+  }
+  function clearDraft() { try { sessionStorage.removeItem(DRAFT); } catch (e) {} }
+  function unsaved() { return st.formEl && st.dirty ? st.dirty() : !!readDraft(); }
+  // Leaving Setup (Menu, Skip): ask only when something changed.
+  function leaveGuard(e) {
+    if (!unsaved()) return;
+    if (!window.confirm('Leave without saving?')) { e.preventDefault(); return; }
+    clearDraft(); st.formEl = null;
   }
 
-  // Turns the answers into form values (strings, as the form shows them).
-  // Chips are read exactly; typed answers go in as written, for the captain
-  // to check on the next screens.
-  function fromAnswers(a) {
-    var f = { name: '', type: '', length: '', engines: '', cruise: '', tank: '', burn: '', burnEstimate: false, routeText: '', followers: [] };
-    function A(i) { return a[i] && !a[i].skip ? a[i] : null; }
-    var m;
-    if (A(0)) f.name = A(0).chip && A(0).text === 'No name yet' ? '' : A(0).text;
-    if (A(1)) f.type = A(1).text;
-    if (A(2)) {
-      if (A(2).chip && (m = /^(\d+) ft · (.+)$/.exec(A(2).text))) { f.length = m[1]; f.engines = cap(m[2]); }
-      else f.engines = A(2).text;
-    }
-    if (A(3)) {
-      if (A(3).chip && (m = /^(\d+) kt · (\d+) gal$/.exec(A(3).text))) { f.cruise = m[1]; f.tank = m[2]; }
-      else f.cruise = A(3).text;
-    }
-    if (A(4)) {
-      if (A(4).chip && A(4).text === 'Not sure') {
-        var est = estimateBurn(f);
-        if (est) { f.burn = String(est); f.burnEstimate = true; }
-      } else if (A(4).chip && (m = /^(\d+) gph$/.exec(A(4).text))) f.burn = m[1];
-      else f.burn = A(4).text;
-    }
-    if (A(5)) f.routeText = A(5).text;
-    if (A(6)) {
-      var t = A(6).text;
-      if (A(6).chip && t === 'Set up later') f.followers = [];
-      else if (A(6).chip && t === 'Just one person') f.followers = [''];
-      else f.followers = t.split(/\s*(?:,|\+|&|\band\b)\s*/i).map(function (n) { return clip(n, 40); }).filter(Boolean).slice(0, 6);
-    }
-    return f;
-  }
-
-  function saveAnswers() { S.save({ answers: st.answers, answersAt: Date.now() }); }
-
-  // ---------- screens ----------
   function previewBanner() {
     var bar = h('div', { class: 'preview', text: 'BETA · trying new features, not the crossing copy' });
     // Inside a panel over Live the Live page already shows the bar.
@@ -108,27 +64,40 @@
   function planningAid() {
     return h('div', { class: 'nfn' }, [h('b', { text: 'Planning aid, not for navigation.' }), ' The captain decides.']);
   }
+  // A plain screen with a navy header (the route map; the form uses it too).
+  function frame(title, onBack, body, foot, sub) {
+    return h('div', { class: 'ob' }, [
+      previewBanner(),
+      h('header', { class: 'ob-head' }, [h('div', { class: 'ob-in' }, [
+        h('div', { class: 'row' }, [
+          h('button', { type: 'button', class: 'ob-back', text: 'Back', onclick: onBack }),
+          h('span', { class: 'ob-count', text: sub || 'Saved on this phone only' })
+        ]),
+        h('h1', { text: title })
+      ])]),
+      h('main', { class: 'ob-body' }, [h('div', { class: 'ob-in' }, body)]),
+      h('footer', { class: 'ob-foot' }, [h('div', { class: 'ob-in' }, [foot])])
+    ]);
+  }
 
+  // ---------- Welcome ----------
   function welcome() {
-    var started = st.answers.length > 0 || st.agree, finished = !!(S.load() || {}).doneAt;
+    var s = S.load() || {}, finished = !!s.doneAt;
+    var started = !!(s.agreedAt || (s.boat && Object.keys(s.boat).length));
     var fromLive = /[?&]from=live(&|$)/.test(location.search);
     return h('div', { class: 'welcome' }, [h('div', { class: 'ob-in' }, [
       h('div', { class: 'top' }, [
-        h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu' }),
+        h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu', onclick: leaveGuard }),
         h('span', { class: 'appname', text: 'Crossing' }),     // working name until the real one is picked
         h('h1', { text: 'Know when to go.' }),
         h('p', { class: 'lede', text: 'Seas, wind and tides along your whole route, checked against your limits. And the people who worry about you can watch you cross, live, from one link.' })
       ]),
       art(),
       h('div', { class: 'acts' }, [
-        h('button', { type: 'button', class: 'bigwhite', id: 'obStart', text: finished ? 'Change my setup' : started ? 'Carry on setting up' : 'Set up my boat', onclick: function () { go('safety'); } }),
-        started ? h('button', { type: 'button', class: 'linkbtn', style: 'color:#A9C3D3;align-self:center', text: 'Start the questions over', onclick: function () {
-          if (!confirm('Clear your answers to the questions and start over?')) return;
-          st.answers = []; saveAnswers(); go('safety');
-        } }) : null,
-        h('span', { class: 'small', text: 'About 2 minutes. Free while we test it with friends.' }),
-        // First open (sent here once by the Plan page): a way straight to the plan.
-        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan' }) : null,
+        h('button', { type: 'button', class: 'bigwhite', id: 'obStart', text: unsaved() ? 'Carry on setting up' : finished ? 'Change my setup' : started ? 'Carry on setting up' : 'Set up my boat', onclick: function () { go('form'); } }),
+        h('span', { class: 'small', text: 'One page. About 2 minutes. Free while we test it with friends.' }),
+        // First open (sent here once by the Plan page or Live): a way straight there.
+        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', id: 'obSkip', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan', onclick: leaveGuard }) : null,
         planningAid()
       ])
     ])]);
@@ -152,126 +121,285 @@
     return wrap;
   }
 
-  function stepFrame(n, title, onBack, body, foot) {
-    var bars = h('div', { class: 'ob-bars', style: '--n:' + STEPS });
-    for (var i = 1; i <= STEPS; i++) bars.appendChild(h('span', { class: i <= n ? 'on' : '' }));
-    return h('div', { class: 'ob' }, [
-      previewBanner(),
-      h('header', { class: 'ob-head' }, [h('div', { class: 'ob-in' }, [
-        h('div', { class: 'row' }, [
-          h('button', { type: 'button', class: 'ob-back', text: 'Back', onclick: onBack }),
-          h('span', { class: 'ob-count', text: 'Step ' + n + ' of ' + STEPS })
-        ]),
-        bars,
-        h('h1', { text: title })
-      ])]),
-      h('main', { class: 'ob-body' }, [h('div', { class: 'ob-in' }, body)]),
-      h('footer', { class: 'ob-foot' }, [h('div', { class: 'ob-in' }, [foot, planningAid()])])
-    ]);
-  }
+  // ---------- The one page ----------
+  // Built once and kept while Setup is open, so going to the route map and
+  // back keeps every box as typed and the page where it was. Nothing here
+  // redraws the page while typing; parts change in place.
+  function formPage() {
+    var s0 = S.load() || {};
+    var v = F.fromSaved(s0);
+    var start = JSON.stringify(pick(v));
+    var draft = readDraft(), restored = false;
+    if (draft) { Object.assign(v, JSON.parse(JSON.stringify(draft.v))); restored = JSON.stringify(pick(v)) !== start; }
+    if (!restored) clearDraft();
+    st.v = v;
+    st.dirty = function () { return JSON.stringify(pick(v)) !== start; };
+    function saveDraft() {
+      if (st.formEl !== page) return;   // saved (or left) since
+      try {
+        if (st.dirty()) sessionStorage.setItem(DRAFT, JSON.stringify({ base: baseOf(), at: Date.now(), v: pick(v) }));
+        else sessionStorage.removeItem(DRAFT);
+      } catch (e) {}
+    }
+    st.saveDraft = saveDraft;
+    var errs = {};   // field -> its error line
+    var msg = h('div', { class: 'obresult', id: 'obMsg', 'aria-live': 'polite' });
 
-  function safety() {
-    var input = h('input', { type: 'checkbox', id: 'obAgree', checked: st.agree, onchange: function () {
-      st.agree = input.checked;
-      S.save({ agreedAt: st.agree ? Date.now() : null });
-      render();
+    function tag(text, cls) { return h('span', { class: 'ftag ' + (cls || ''), text: text }); }
+    // Only what the friend's link carried is marked (share.js lists it; older links: what is filled in).
+    function friendHas(k) { return v.friend && (v.friendKeys ? v.friendKeys.indexOf(k) >= 0 : v[k] !== ''); }
+    // One box: label, input, a short hint, and the place for its problem.
+    function field(k, label, o) {
+      o = o || {};
+      var hintId = 'h_' + k, errId = 'e_' + k;
+      var inp = h('input', { id: 'f_' + k, type: 'text', value: v[k] || '', maxlength: String(o.max || 24), autocomplete: o.auto || 'off',
+        placeholder: o.ph || '', inputmode: o.num ? 'decimal' : null, enterkeyhint: 'next', 'aria-describedby': hintId + ' ' + errId,
+        'aria-required': o.need ? 'true' : null });
+      var hint = h('small', { class: 'fhint', id: hintId, text: o.hint || '' });
+      var err = h('p', { class: 'ferr', id: errId });
+      var wrap = h('div', { class: 'obfield' + (o.est ? ' est' : ''), id: 'w_' + k }, [
+        h('label', { for: 'f_' + k }, [h('span', { text: label }), o.need ? tag('Needed', 'need') : null, friendHas(k) && o.num ? tag('From your friend', 'friend') : null]),
+        inp, hint, err, o.extra || null
+      ]);
+      inp.addEventListener('input', function () {
+        v[k] = inp.value;
+        if (wrap.classList.contains('bad')) setErr(k, '');
+        if (o.oninput) o.oninput();
+      });
+      errs[k] = { wrap: wrap, err: err, inp: inp, hint: hint };
+      return wrap;
+    }
+    function setErr(k, text) {
+      var e = errs[k]; if (!e) return;
+      // The "!" is drawn, not read out ("exclamation") by screen readers.
+      e.err.replaceChildren.apply(e.err, text ? [h('span', { class: 'bang', 'aria-hidden': 'true', text: '! ' }), text] : []);
+      e.wrap.classList.toggle('bad', !!text);
+      if (text) e.inp.setAttribute('aria-invalid', 'true'); else e.inp.removeAttribute('aria-invalid');
+    }
+
+    // --- Your boat ---
+    var BURN_HINT = 'At cruise. Not sure? Leave it empty, or tap Estimate.';
+    var burnEst = h('button', { type: 'button', class: 'linkbtn', id: 'obEstimate', text: 'Estimate from the length', onclick: function () {
+      var r = F.readNum(v.length), len = r.n != null && r.n >= 10 && r.n <= 200 ? r.n : null;
+      if (!len) { setErr('length', 'Add the length first, then I can estimate the burn.'); errs.length.inp.focus({ preventScroll: true }); return; }
+      var e = F.estimateBurn(len, v.engines, v.type);
+      v.burn = String(e); v.burnEstimate = true;
+      errs.burn.inp.value = v.burn; setErr('burn', '');
+      showEstimate();
     } });
-    var box = h('label', { class: 'agree' + (st.agree ? ' on' : ''), for: 'obAgree' }, [
-      input,
-      h('span', { class: 'box', 'aria-hidden': 'true', text: st.agree ? '✓' : '' }),
-      h('span', {}, ['I understand. I’m the captain and I make the call. I’ve read the ',
-        h('a', { href: '../privacy.html', target: '_blank', rel: 'noopener', text: 'Privacy statement' }), '.'])
-    ]);
-    return stepFrame(1, 'Safety first', function () { go('welcome'); }, [
+    var burnField = field('burn', 'Fuel burn (gallons an hour)', { num: true, ph: 'e.g. 28', hint: BURN_HINT, extra: burnEst,
+      oninput: function () { v.burnEstimate = false; showEstimate(); } });
+    function showEstimate() {
+      burnField.classList.toggle('est', !!v.burnEstimate);
+      errs.burn.hint.textContent = v.burnEstimate ? 'A rough estimate for a boat this long. Check it after your first trip.' : BURN_HINT;
+    }
+    showEstimate();
+    var boatSec = h('section', { class: 'ob-sec', id: 'secBoat', 'aria-labelledby': 'hBoat' }, [
+      h('h2', { id: 'hBoat', text: 'Your boat' }),
       h('div', { class: 'ob-card' }, [
-        h('p', {}, [h('b', { text: 'This is a planning aid, not a navigation tool.' })]),
-        h('p', { text: 'Forecasts can be wrong. Use your charts, plotter, VHF and your own eyes. The captain always decides.' }),
-        h('p', { text: 'The tracking link is a courtesy. It never replaces a VHF radio, an EPIRB or calling the Coast Guard.' })
+        field('name', 'Boat name', { max: 40, ph: 'e.g. Sea Breeze', need: true, hint: 'Shown on your plan and to the people who follow you.' }),
+        field('length', 'Length (feet)', { num: true, ph: 'e.g. 31', hint: 'Just the number, like 31.' }),
+        field('cruise', 'Cruise speed (knots)', { num: true, need: true, ph: 'e.g. 26', hint: 'Your usual speed across. Plan uses it for times and fuel.' }),
+        field('tank', 'Fuel tank (gallons)', { num: true, ph: 'e.g. 215', hint: 'All tanks together. Leave it empty if you’re not sure.' }),
+        burnField
       ]),
-      box,
-      h('p', { class: 'ob-placeholder', text: 'Placeholder wording: to be reviewed by RJ’s attorney before launch. There is no Terms of use page yet.' })
-    ], h('button', { type: 'button', class: 'ob-next', id: 'obNext', disabled: !st.agree, text: 'Continue', onclick: function () { if (st.agree) go(fromFriend() ? 'boat' : 'tell'); } }));
-  }
+      photoCard()
+    ]);
 
-  function tell() {
-    var a = st.answers, done = a.length >= Q.length, f = fromAnswers(a);
-    var msgs = h('div', { class: 'msgs', 'aria-live': 'polite' });
-    for (var i = 0; i < Q.length && i <= a.length; i++) {
-      msgs.appendChild(h('div', { class: 'msg', text: Q[i].ask }));
-      if (i >= a.length) break;
-      var ans = a[i];
-      if (ans.skip) { msgs.appendChild(h('div', { class: 'msg me skip', text: 'Skipped' })); continue; }
-      msgs.appendChild(h('div', { class: 'msg me', text: ans.text }));
-      if (i === 4 && ans.chip && ans.text === 'Not sure') {
-        msgs.appendChild(h('div', { class: 'msg est', text: f.burnEstimate
-          ? 'No problem. I’ll estimate about ' + f.burn + ' gph for a boat like yours. Check it after your first trip.'
-          : 'No problem. Add the length on the next screen and fill in the burn when you know it.' }));
+    // --- Your limits ---
+    var limBox = h('div', { class: 'limits' });
+    function drawLimits() {
+      var L = v.limits;
+      function stepper(label, key, unit) {
+        var r = F.LIMITS[key];
+        function nudge(d) { L[key] = Math.max(r[0], Math.min(r[1], L[key] + d)); L.preset = 'custom'; drawLimits(); }
+        return h('div', { class: 'stepper' }, [
+          h('div', {}, [h('span', { text: label }), h('b', { id: 'v_' + key, 'aria-live': 'polite', text: L[key] + ' ' + unit })]),
+          h('div', { class: 'pm' }, [
+            h('button', { type: 'button', id: 'less_' + key, 'aria-label': 'Less ' + label.toLowerCase(), text: '−', disabled: L[key] <= r[0], onclick: function () { nudge(-1); } }),
+            h('button', { type: 'button', id: 'more_' + key, 'aria-label': 'More ' + label.toLowerCase(), text: '+', disabled: L[key] >= r[1], onclick: function () { nudge(1); } })
+          ])
+        ]);
       }
-      if (i === 5 && !(ans.chip && ans.text === 'West Palm → Green Turtle')) {
-        msgs.appendChild(h('div', { class: 'msg est', text: 'For now, plans use West Palm → Abaco via Green Turtle. More routes are being added.' }));
+      var focused = document.activeElement && limBox.contains(document.activeElement) ? document.activeElement.id : null;
+      limBox.replaceChildren(
+        h('div', { class: 'presets' }, F.PRESETS.map(function (p) {
+          var on = L.preset === p[0];
+          return h('button', { type: 'button', id: 'pre_' + p[0], class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: function () { L.preset = p[0]; L.seasFt = p[2]; L.windKt = p[3]; drawLimits(); } },
+            [h('b', { text: p[1] }), h('small', { text: p[2] + ' ft · ' + p[3] + ' kt' })]);
+        })),
+        stepper('Max seas', 'seasFt', 'ft'),
+        stepper('Max wind', 'windKt', 'kt'),
+        h('button', { type: 'button', class: 'switchrow', role: 'switch', 'aria-checked': L.noNorthInStream ? 'true' : 'false', id: 'obNorth', onclick: function () { L.noNorthInStream = !L.noNorthInStream; drawLimits(); } }, [
+          h('span', {}, [h('b', { text: 'No north wind in the Gulf Stream' }), h('small', { text: 'Wind against the current stacks up steep waves' })]),
+          h('span', { class: 'sw' + (L.noNorthInStream ? ' on' : ''), 'aria-hidden': 'true' })
+        ])
+      );
+      // Keep the finger's place: the tapped button keeps focus, with no scroll.
+      if (focused && document.getElementById(focused)) document.getElementById(focused).focus({ preventScroll: true });
+    }
+    drawLimits();
+    var limSec = h('section', { class: 'ob-sec', id: 'secLimits', 'aria-labelledby': 'hLimits' }, [
+      h('h2', { id: 'hLimits' }, ['Your limits', friendHas('limits') ? tag('From your friend', 'friend') : null]),
+      h('p', { class: 'ob-help', text: 'Your limits decide GO or NO-GO. Standard is a good start; change it any time.' }),
+      limBox,
+      h('p', { class: 'ob-help', text: 'Seas over your max, or north wind at your max in the Stream, is NO-GO. Wind over your max anywhere else is CROSSABLE, not comfortable.' })
+    ]);
+
+    // --- Your route ---
+    var routeBox = h('div', { class: 'routes' });
+    // A route tapped on the map waits on the page until Save (v.myRoute).
+    function withMine() { var s = S.load() || {}; return v.myRoute ? Object.assign({}, s, { myRoute: v.myRoute }) : s; }
+    function drawRoutes() {
+      var list = readyRoutes(withMine());
+      if (!list.some(function (r) { return r.id === v.routeId; })) v.routeId = routeById(v.routeId, withMine()).id;
+      var focused = document.activeElement && routeBox.contains(document.activeElement) ? document.activeElement.id : null;
+      var cards = list.map(function (r) {
+        var on = v.routeId === r.id;
+        return h('button', { type: 'button', class: 'routecard' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', id: 'rt_' + r.id,
+          onclick: function () { v.routeId = r.id; drawRoutes(); } }, [
+          h('b', { text: r.name }),
+          h('small', { text: 'About ' + Math.round(routeNm(r)) + ' nm \u00b7 ' + r.sub }),
+          on ? h('ol', { class: 'ptlist' }, r.points.map(function (p) { return h('li', {}, [p.name, p.stream ? h('span', { class: 'stag', text: 'Stream' }) : null]); })) : null,
+          on ? h('small', { text: r.home.from ? 'Crossing home: the same route reversed, starting at ' + r.home.from + '.' : 'Crossing home: the same route reversed.' }) : null
+        ]);
+      });
+      var hasMine = list.some(function (r) { return r.mine; });
+      cards.push(h('button', { type: 'button', class: 'routecard add', id: 'rtMine', onclick: openMap }, [
+        h('b', { text: hasMine ? 'Change my own route' : 'Tap my own points on the map' }),
+        h('small', { text: 'Anywhere. Name each point and mark which are in the Gulf Stream.' })
+      ]));
+      routeBox.replaceChildren.apply(routeBox, cards);
+      if (focused && document.getElementById(focused)) document.getElementById(focused).focus({ preventScroll: true });
+    }
+    st.drawRoutes = drawRoutes;
+    drawRoutes();
+    var routeSec = h('section', { class: 'ob-sec', id: 'secRoute', 'aria-labelledby': 'hRoute' }, [
+      h('h2', { id: 'hRoute' }, ['Your route', friendHas('route') ? tag('From your friend', 'friend') : null]),
+      h('p', { class: 'ob-help', text: 'Pick your usual crossing. The crossing home flips it. \u201cStream\u201d marks where the no-north-wind rule applies.' }),
+      routeBox
+    ]);
+
+    // --- Who follows you ---
+    var fList = h('div', { class: 'followers', id: 'obFollowers' });
+    var rowN = 0;
+    function followerRow(fo) {
+      var id = 'fn_' + (rowN++);
+      var nm = h('input', { type: 'text', id: id, value: fo.name, maxlength: '40', autocomplete: 'off', autocapitalize: 'words', placeholder: 'First name', 'aria-label': 'Follower’s first name' });
+      var ini = h('span', { class: 'ini', 'aria-hidden': 'true', text: (clip(fo.name, 1) || '?').toUpperCase() });
+      var rm = h('button', { type: 'button', class: 'rm', 'aria-label': 'Remove ' + (clip(fo.name, 40) || 'this follower'), text: '×' });
+      var row = h('div', { class: 'follower' }, [ini, h('div', { class: 'fins' }, [nm]), rm]);
+      // A saved phone number belongs to the name it was saved with: change the
+      // name and the number is dropped, so it never moves to someone else.
+      var name0 = clip(fo.name, 40), phone0 = fo.phone || '';
+      nm.addEventListener('input', function () { fo.name = nm.value; fo.phone = clip(nm.value, 40) === name0 ? phone0 : ''; ini.textContent = (clip(nm.value, 1) || '?').toUpperCase(); rm.setAttribute('aria-label', 'Remove ' + (clip(nm.value, 40) || 'this follower')); });
+      rm.addEventListener('click', function () {
+        var i = v.followers.indexOf(fo); if (i >= 0) v.followers.splice(i, 1);
+        // Focus moves to the next row, or the Add button, without scrolling.
+        var next = row.nextElementSibling ? row.nextElementSibling.querySelector('input') : addBtn;
+        row.remove(); syncAdd();
+        if (next) next.focus({ preventScroll: true });
+      });
+      return row;
+    }
+    var addBtn = h('button', { type: 'button', class: 'addrow', id: 'obAdd', text: '+ Add a follower', onclick: function () {
+      if (v.followers.length >= F.MAX_FOLLOWERS) return;
+      var fo = { name: '', phone: '' }; v.followers.push(fo);
+      var row = followerRow(fo); fList.appendChild(row); syncAdd();
+      row.querySelector('input').focus({ preventScroll: true });
+    } });
+    function syncAdd() { addBtn.hidden = v.followers.length >= F.MAX_FOLLOWERS; }
+    v.followers.forEach(function (fo) { fList.appendChild(followerRow(fo)); });
+    syncAdd();
+    var followSec = h('section', { class: 'ob-sec', id: 'secFollow', 'aria-labelledby': 'hFollow' }, [
+      h('h2', { id: 'hFollow', text: 'Who follows you' }),
+      h('p', { class: 'ob-help', text: 'Who should get the tracking link when you cross? First names only. They don’t need the app.' }),
+      fList, addBtn,
+      h('div', { class: 'ob-card' }, [field('captain', 'Your first name', { max: 30, ph: 'e.g. Nick', auto: 'given-name', hint: 'Optional. Your followers see it on the tracking page.' })]),
+      h('p', { class: 'ob-help', text: 'When you start a trip you send them one text with the link. The app never sends texts itself.' })
+    ]);
+
+    // --- Save ---
+    function save() {
+      var r = F.validate(v);
+      F.ORDER.forEach(function (k) { setErr(k, r.errors[k] || ''); });
+      if (!r.ok) {
+        var n = Object.keys(r.errors).length;
+        msg.textContent = n === 1 ? 'One box needs a look. It’s marked below.' : n + ' boxes need a look. They’re marked.';
+        var el = errs[r.first].inp;
+        // The only time the page moves by itself: to the first problem.
+        errs[r.first].wrap.scrollIntoView({ block: 'center' });
+        el.focus({ preventScroll: true });
+        return;
       }
+      msg.textContent = '';
+      var p = r.parts, now = Date.now();
+      // Keep what this page doesn't show (type, engines, My Boat's details) by merging the boat.
+      var parts = { boat: p.boat, limits: p.limits, route: p.route, followers: p.followers,
+        boatCheckedAt: now, followersCheckedAt: now, agreedAt: (S.load() || {}).agreedAt || now, doneAt: now };
+      // A friend's setup is now the captain's own: drop the marks.
+      if ((S.load() || {}).prefilled) parts.prefilled = null;
+      if ((S.load() || {}).prefilledKeys) parts.prefilledKeys = null;
+      if (v.myRoute) parts.myRoute = v.myRoute;
+      var ok = S.save(parts);
+      if (!ok) { msg.textContent = 'Couldn’t save on this device. Check that private browsing is off.'; return; }
+      clearDraft();
+      st.formEl = null;
+      go('done');
     }
-    if (done) msgs.appendChild(h('div', { class: 'msg done', text: 'Got it. Next, check your boat.' }));
 
-    var body = [h('p', { class: 'ob-help', text: 'A few quick questions. Tap or type an answer. I’ll fill in the forms and you check them.' }), msgs];
-
-    function answer(text, chip) {
-      text = clip(text, 80);
-      if (!text) return;
-      st.answers = a.concat([{ text: text, chip: !!chip }]);
-      saveAnswers();
-      render(chip ? 'scroll' : 'type');
+    // Back keeps the page as typed (and the tab keeps a copy, above).
+    var page = frame('Your setup', function () { go('welcome'); }, [
+      h('p', { class: 'ob-lede', text: 'Fill in what you know. Only the boat name and cruise speed are needed to start; the rest can wait.' }),
+      restored ? h('p', { class: 'ob-ok', id: 'obDraft', text: 'What you typed last time is back. It isn’t saved until you tap Save my setup.' }) : null,
+      v.friend ? h('p', { class: 'ob-ok', id: 'obFriend', text: 'Pre-filled from your friend’s setup (marked below). Add your boat’s name and change anything that’s different.' }) : null,
+      !s0.doneAt && !v.friend ? h('p', { class: 'ob-help', text: 'Moving from another phone? Open your backup link (Menu \u2192 Share or back up) and it fills this page.' }) : null,
+      boatSec, limSec, routeSec, followSec,
+      h('div', { class: 'ob-card ob-help', id: 'obAgreeNote' }, [
+        h('p', {}, [h('b', { text: 'This is a planning aid, not a navigation tool.' }), ' Forecasts can be wrong. Use your charts, plotter, VHF and your own eyes. The tracking link never replaces a VHF radio, an EPIRB or calling the Coast Guard.']),
+        h('p', {}, ['By saving you confirm: I’m the captain and I make the call. See the ', h('a', { href: '../privacy.html', target: '_blank', rel: 'noopener', text: 'Privacy statement' }), '.'])
+      ]),
+      planningAid()
+    ], h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obSave', text: 'Save my setup', onclick: save })]), 'Saved on this phone only');
+    page.classList.add('obform');
+    var foot = page.querySelector('.ob-foot');
+    // The Save bar stays at the bottom of the screen: a box that gets focus is
+    // moved up just enough to sit above it (and above the keyboard), never more.
+    function clearBar(el) {
+      if (!el || !foot || !page.contains(el) || foot.contains(el)) return;
+      var r = el.getBoundingClientRect(), f = foot.getBoundingClientRect(), vv = window.visualViewport;
+      var limit = Math.min(f.top, vv ? vv.offsetTop + vv.height : window.innerHeight) - 12;
+      if (r.bottom > limit) window.scrollBy(0, Math.ceil(r.bottom - limit));
     }
-
-    if (!done) {
-      var q = Q[a.length];
-      var field = h('input', { type: 'text', id: 'obType', maxlength: '80', autocomplete: 'off', enterkeyhint: 'send', placeholder: q.ph, 'aria-label': 'Type an answer' });
-      var send = h('button', { type: 'submit', text: 'Add' });
-      body.push(h('div', { class: 'qcount', text: 'Question ' + (a.length + 1) + ' of ' + Q.length }));
-      body.push(h('div', { class: 'chips' }, q.chips.map(function (c) {
-        return h('button', { type: 'button', class: 'chip', text: c, onclick: function () { answer(c, true); } });
-      })));
-      body.push(h('form', { class: 'typed', onsubmit: function (e) { e.preventDefault(); answer(field.value, false); } }, [field, send]));
-      body.push(h('button', { type: 'button', class: 'linkbtn', text: 'Skip this question', onclick: function () {
-        st.answers = a.concat([{ skip: true }]); saveAnswers(); render('scroll');
-      } }));
-      body.push(h('p', { class: 'ob-help', text: 'No signal? Tap the answers or use the keyboard. You can skip and fill the forms yourself.' }));
-    }
-    if (a.length) body.push(h('button', { type: 'button', class: 'linkbtn', text: 'Change my last answer', onclick: function () {
-      st.answers = a.slice(0, -1); saveAnswers(); render('scroll');
-    } }));
-
-    return stepFrame(2, 'Tell me about your boat', function () { go('safety'); }, body,
-      h('button', { type: 'button', class: 'ob-next' + (done ? '' : ' quiet'), id: 'obNext', text: done ? 'Check my boat' : 'Skip, I’ll fill the forms', onclick: function () { startForm(); go('boat'); } }));
+    function sizeBar() { page.style.setProperty('--obfoot', Math.ceil(foot.getBoundingClientRect().height) + 'px'); }
+    if (window.ResizeObserver) new ResizeObserver(sizeBar).observe(foot);
+    page.addEventListener('focusin', function (e) {
+      var t = e.target;
+      if (!t || t.tagName !== 'INPUT') return;
+      sizeBar();
+      requestAnimationFrame(function () { if (document.activeElement === t) clearBar(t); });
+    });
+    // Enter in a box moves on, like a paper form; it never saves by surprise.
+    page.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || !e.target || e.target.tagName !== 'INPUT' || e.target.type === 'checkbox') return;
+      e.preventDefault();
+      var ins = Array.prototype.slice.call(page.querySelectorAll('main input[type=text]'));
+      var nx = ins[ins.indexOf(e.target) + 1];
+      if (nx) { nx.focus(); clearBar(nx); } else e.target.blur();
+    });
+    // Every change is kept for this tab until Save (see DRAFT above).
+    page.addEventListener('input', saveDraft);
+    page.addEventListener('click', function () { setTimeout(saveDraft, 0); });
+    return page;
   }
 
-  // ---------- Step 3: your boat ----------
-  // The form starts from the answers when they are newer than the last check
-  // of this screen; otherwise from what was saved here.
-  var NUMS = {
-    length: { label: 'Length (feet)', min: 10, max: 200, ph: 'e.g. 39' },
-    cruise: { label: 'Cruise speed (knots)', min: 5, max: 60, ph: 'e.g. 26', key: 'cruiseKt' },
-    tank:   { label: 'Fuel tank (gallons)', min: 10, max: 2000, ph: 'e.g. 215', key: 'tankGal' },
-    burn:   { label: 'Fuel burn at cruise (gallons an hour)', min: 1, max: 200, ph: 'e.g. 28', key: 'burnGph' }
-  };
-  function startForm() {
-    var s = S.load() || {}, b = s.boat || {}, f = fromAnswers(st.answers);
-    var useAnswers = st.answers.length && (s.answersAt || 0) > (s.boatCheckedAt || 0);
-    function pick(k, savedV) { var a = f[k]; return useAnswers && a ? a : (savedV != null && savedV !== '' ? String(savedV) : a); }
-    st.form = {
-      captain: b.captain || '', name: pick('name', b.name), type: pick('type', b.type), length: pick('length', b.length), engines: pick('engines', b.engines),
-      cruise: pick('cruise', b.cruiseKt), tank: pick('tank', b.tankGal), burn: pick('burn', b.burnGph),
-      burnEstimate: useAnswers && f.burn ? f.burnEstimate : !!b.burnEstimate
-    };
-    var savedF = Array.isArray(s.followers) ? s.followers.map(function (x) { return { name: x.name || '', phone: x.phone || '' }; }) : null;
-    var useAnsF = st.answers[6] && !st.answers[6].skip && (s.answersAt || 0) > (s.followersCheckedAt || 0);
-    st.followers = useAnsF || !savedF ? f.followers.map(function (n) { return { name: n, phone: '' }; }) : savedF;
-    // Route (row 9): the saved pick, else Abaco. Only ready routes are offered (routes.js).
-    st.routeId = routeById(s.route && s.route.id, s).id;
-    var L = s.limits || {};
-    st.limits = { preset: L.preset || 'standard', seasFt: L.seasFt || 4, windKt: L.windKt || 15, noNorthInStream: L.noNorthInStream !== false };
+  // The route map is its own screen; Back or Use my route returns to the page as it was.
+  function openMap() { st.formScroll = window.scrollY; st.screen = 'mymap'; render(); window.scrollTo(0, 0); }
+  function backToForm() {
+    st.screen = 'form'; render();
+    if (st.drawRoutes) st.drawRoutes();
+    window.scrollTo(0, st.formScroll || 0);
   }
-  function numOK(k, v) { var n = Number(String(v).replace(',', '.')); return isFinite(n) && n >= NUMS[k].min && n <= NUMS[k].max ? Math.round(n * 10) / 10 : null; }
 
   // The boat photo (photo.js): picked from the phone's photos or camera, made
   // smaller and saved on this device only. Replaces the outline (RJ, Nov 27).
@@ -326,133 +454,6 @@
     return card;
   }
 
-  function field(id, label, value, opts) {
-    opts = opts || {};
-    var inp = h('input', { id: 'f_' + id, type: 'text', value: value || '', maxlength: opts.max || '60', autocomplete: 'off', placeholder: opts.ph || '', inputmode: opts.num ? 'decimal' : null });
-    inp.addEventListener('input', function () { st.form[id] = inp.value; if (id === 'burn') { st.form.burnEstimate = false; wrap.classList.remove('est'); } if (opts.oninput) opts.oninput(); });
-    var wrap = h('label', { class: 'obfield' + (opts.est ? ' est' : '') }, [h('span', { text: label }), inp, opts.extra || null]);
-    return wrap;
-  }
-
-  function boat() {
-    var f = st.form;
-    var typeChips = h('div', { class: 'chips small' }, HULLS.map(function (t) {
-      return h('button', { type: 'button', class: 'chip' + (f.type === t ? ' on' : ''), 'aria-pressed': f.type === t ? 'true' : 'false', text: t, onclick: function () { f.type = t; document.getElementById('f_type').value = t; render(); } });
-    }));
-    var msg = h('div', { class: 'obresult', 'aria-live': 'polite' });
-    var body = [
-      photoCard(),
-      h('p', { class: 'ob-help', text: 'The photo is optional. No photo? Skip it; you can add one later in Menu \u2192 Setup.' }),
-      fromFriend() ? h('p', { class: 'ob-ok', text: 'Pre-filled from your friend’s setup. Check it over, add your boat’s name, and change anything that’s different.' })
-        : st.answers.length ? h('p', { class: 'ob-ok', text: 'Filled in from your answers. Check it over and change anything that’s wrong.' }) : null,
-      h('div', { class: 'ob-card' }, [
-        field('captain', 'Your first name (your followers see it)', f.captain, { max: 30, ph: 'e.g. Nick' }),
-        field('name', 'Boat name', f.name, { max: 40, ph: 'e.g. Sea Breeze' }),
-        field('type', 'Type of boat', f.type, { max: 40, ph: 'e.g. Center console', extra: typeChips }),
-        field('length', NUMS.length.label, f.length, { num: true, max: 6, ph: NUMS.length.ph }),
-        field('engines', 'Engines', f.engines, { max: 60, ph: 'e.g. Triple 300 hp outboards' }),
-        field('cruise', NUMS.cruise.label, f.cruise, { num: true, max: 6, ph: NUMS.cruise.ph }),
-        field('tank', NUMS.tank.label, f.tank, { num: true, max: 6, ph: NUMS.tank.ph }),
-        field('burn', NUMS.burn.label + (f.burnEstimate ? ' · estimate' : ''), f.burn, { num: true, max: 6, ph: NUMS.burn.ph, est: f.burnEstimate,
-          extra: f.burnEstimate ? h('small', { text: 'A rough estimate for a boat like yours. Check it after your first trip.' }) : null })
-      ]),
-      !f.burn ? h('div', { class: 'ob-ask' }, [
-        h('p', { text: 'One thing missing: about how much fuel do you burn at cruise?' }),
-        h('div', { class: 'chips small' }, ['9', '14'].map(function (g) {
-          return h('button', { type: 'button', class: 'chip', text: g + ' gph', onclick: function () { f.burn = g; f.burnEstimate = false; render(); } });
-        }).concat([h('button', { type: 'button', class: 'chip', text: 'Estimate for me', onclick: function () {
-          var e = estimateBurn({ length: numOK('length', f.length) || '', engines: f.engines, type: f.type });
-          if (!e) { msg.textContent = 'Add the length first, then I can estimate.'; return; }
-          f.burn = String(e); f.burnEstimate = true; render();
-        } })]))
-      ]) : null
-    ];
-    function save() {
-      var out = { captain: clip(f.captain, 30), name: clip(f.name, 40), type: clip(f.type, 40), engines: clip(f.engines, 60), burnEstimate: !!f.burnEstimate };
-      var bad = null;
-      ['length', 'cruise', 'tank', 'burn'].forEach(function (k) {
-        var raw = clip(f[k], 20), v = raw === '' ? '' : numOK(k, raw);
-        if (v === null) { bad = bad || k; return; }
-        if (k === 'length') out.length = v === '' ? '' : String(Math.round(v)); else out[NUMS[k].key] = v === '' ? null : v;
-      });
-      if (bad) {
-        msg.textContent = NUMS[bad].label + ': enter a number from ' + NUMS[bad].min + ' to ' + NUMS[bad].max + '.';
-        var el = document.getElementById('f_' + bad); el.focus(); el.scrollIntoView({ block: 'center' });
-        return;
-      }
-      if (!S.save({ boat: out, boatCheckedAt: Date.now() })) { msg.textContent = 'Couldn’t save on this device. Check that private browsing is off.'; return; }
-      go('limits');
-    }
-    return stepFrame(3, 'Your boat', function () { go('tell'); }, body, h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Looks right', onclick: save })]));
-  }
-
-  // ---------- Step 4: limits ----------
-  var PRESETS = [['cautious', 'Cautious', 3, 12], ['standard', 'Standard', 4, 15], ['experienced', 'Experienced', 5, 18]];
-  function limits() {
-    var L = st.limits;
-    function stepper(label, key, unit, min, max) {
-      function nudge(d) { L[key] = Math.max(min, Math.min(max, L[key] + d)); L.preset = 'custom'; render(); }
-      return h('div', { class: 'stepper' }, [
-        h('div', {}, [h('span', { text: label }), h('b', { id: 'v_' + key, text: L[key] + ' ' + unit })]),
-        h('div', { class: 'pm' }, [
-          h('button', { type: 'button', 'aria-label': 'Less ' + label.toLowerCase(), text: '−', disabled: L[key] <= min, onclick: function () { nudge(-1); } }),
-          h('button', { type: 'button', 'aria-label': 'More ' + label.toLowerCase(), text: '+', disabled: L[key] >= max, onclick: function () { nudge(1); } })
-        ])
-      ]);
-    }
-    var sw = h('button', { type: 'button', class: 'switchrow', role: 'switch', 'aria-checked': L.noNorthInStream ? 'true' : 'false', id: 'obNorth', onclick: function () { L.noNorthInStream = !L.noNorthInStream; render(); } }, [
-      h('span', {}, [h('b', { text: 'No north wind in the Gulf Stream' }), h('small', { text: 'Wind against the current stacks up steep waves' })]),
-      h('span', { class: 'sw' + (L.noNorthInStream ? ' on' : ''), 'aria-hidden': 'true' })
-    ]);
-    return stepFrame(4, 'Your limits', function () { go('boat'); }, [
-      h('p', { class: 'ob-lede', text: 'Your limits decide GO or NO-GO. Start from a preset, then adjust.' }),
-      h('div', { class: 'presets' }, PRESETS.map(function (p) {
-        var on = L.preset === p[0];
-        return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: function () { L.preset = p[0]; L.seasFt = p[2]; L.windKt = p[3]; render(); } },
-          [h('b', { text: p[1] }), h('small', { text: p[2] + ' ft · ' + p[3] + ' kt' })]);
-      })),
-      stepper('Max seas', 'seasFt', 'ft', 1, 8),
-      stepper('Max wind', 'windKt', 'kt', 5, 30),
-      sw,
-      h('p', { class: 'ob-help', text: 'Seas over your max, or north wind at your max in the Stream, is NO-GO. Wind over your max anywhere else is CROSSABLE, not comfortable. Standard uses the same seas and north-wind numbers as the Plan page today.' })
-    ], h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Save my limits', onclick: function () {
-      S.save({ limits: { preset: L.preset, seasFt: L.seasFt, windKt: L.windKt, noNorthInStream: L.noNorthInStream } });
-      go('route');
-    } }));
-  }
-
-  // ---------- Step 5: your route (MVP row 9) ----------
-  function route() {
-    var list = readyRoutes(S.load());
-    var cards = list.map(function (r) {
-      var on = st.routeId === r.id;
-      var pts = h('ol', { class: 'ptlist' }, r.points.map(function (p) {
-        return h('li', {}, [p.name, p.stream ? h('span', { class: 'stag', text: 'Stream' }) : null]);
-      }));
-      return h('button', { type: 'button', class: 'routecard' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', id: 'rt_' + r.id,
-        onclick: function () { st.routeId = r.id; render(); } }, [
-        h('b', { text: r.name }),
-        h('small', { text: 'About ' + Math.round(routeNm(r)) + ' nm \u00b7 ' + r.sub }),
-        on ? pts : null,
-        on && r.home.from ? h('small', { text: 'Crossing home: the same route reversed, starting at ' + r.home.from + '.' }) : null,
-        on && r.mine ? h('small', { text: 'Crossing home: the same route reversed.' }) : null
-      ]);
-    });
-    var hasMine = list.some(function (r) { return r.mine; });
-    cards.push(h('button', { type: 'button', class: 'routecard add', id: 'rtMine', onclick: function () { go('mymap'); } }, [
-      h('b', { text: hasMine ? 'Change my own route' : 'Tap my own points on the map' }),
-      h('small', { text: 'Anywhere. Name each point and mark which are in the Gulf Stream.' })
-    ]));
-    return stepFrame(5, 'Your route', function () { go('limits'); }, [
-      h('p', { class: 'ob-lede', text: 'Pick your usual crossing. The crossing home flips it.' }),
-      h('div', { class: 'routes' }, cards),
-      h('p', { class: 'ob-help', text: '\u201cStream\u201d marks where the no-north-wind rule applies. Fort Lauderdale and Miami to Bimini are being added.' })
-    ], h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Use this route', onclick: function () {
-      S.save({ route: { id: st.routeId } });
-      go('followers');
-    } }));
-  }
-
   // ---------- Step 5b: my own route on the map (MVP row 9) ----------
   // A fixed crosshair, as in the home port picker: move the map until the
   // crosshair is on the spot, then "Add point here". A tap on the map moves
@@ -478,7 +479,7 @@
     return 2 * R * Math.asin(Math.sqrt(x));
   }
   function mymap() {
-    var saved = (S.load() || {}).myRoute || {};
+    var saved = (st.v && st.v.myRoute) || (S.load() || {}).myRoute || {};
     if (!st.myPts) st.myPts = Array.isArray(saved.points) ? saved.points.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }) : [];
     if (st.myName == null) st.myName = saved.name || 'My route';
     var pts = st.myPts, msg = h('div', { class: 'obresult', 'aria-live': 'polite' });
@@ -526,7 +527,7 @@
     var nameIn = h('input', { type: 'text', id: 'obRouteName', value: st.myName, maxlength: '40', autocomplete: 'off' });
     nameIn.addEventListener('input', function () { st.myName = nameIn.value; });
 
-    var screen = stepFrame(5, 'Your own route', function () { st.myPts = null; st.myName = null; go('route'); }, [
+    var screen = frame('Your own route', function () { st.myPts = null; st.myName = null; backToForm(); }, [
       h('p', { class: 'ob-lede', text: 'Move the map until the crosshair is on a point, then tap Add point here. Start to finish, in order.' }),
       wrap, mapNote, addBtn, total, listEl,
       h('label', { class: 'obfield' }, [h('span', { text: 'Route name' }), nameIn]),
@@ -534,9 +535,11 @@
     ], h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Use my route', onclick: function () {
       if (pts.length < 2) { msg.textContent = 'Add at least 2 points: a start and a finish.'; return; }
       var out = pts.map(function (p, i) { return { name: clip(p.name, 30) || 'Point ' + (i + 1), lat: p.lat, lon: p.lon, stream: !!p.stream }; });
-      if (!S.save({ myRoute: { name: clip(st.myName, 40) || 'My route', points: out }, route: { id: 'mine' } })) { msg.textContent = 'Couldn\u2019t save on this device. Check that private browsing is off.'; return; }
-      st.routeId = 'mine'; st.myPts = null; st.myName = null;
-      go('route');
+      // Held on the page with everything else until Save my setup.
+      st.v.myRoute = { name: clip(st.myName, 40) || 'My route', points: out };
+      st.v.routeId = 'mine'; st.myPts = null; st.myName = null;
+      backToForm();
+      if (st.saveDraft) st.saveDraft();
     } })]));
 
     drawList();
@@ -562,84 +565,6 @@
       mapNote.className = 'ob-placeholder';
     });
     return screen;
-  }
-
-  // ---------- Step 6: who follows you ----------
-  function phoneOK(p) { p = clip(p, 24); return p === '' || (/^[+()\d\s.-]+$/.test(p) && p.replace(/\D/g, '').length >= 7 && p.replace(/\D/g, '').length <= 15); }
-  function followers() {
-    var list = st.followers, msg = h('div', { class: 'obresult', 'aria-live': 'polite' });
-    var rows = list.map(function (fo, i) {
-      var nm = h('input', { type: 'text', id: 'fn_' + i, value: fo.name, maxlength: '40', autocomplete: 'off', placeholder: 'First name', 'aria-label': 'Follower ' + (i + 1) + ' first name' });
-      nm.addEventListener('input', function () { fo.name = nm.value; ini.textContent = (clip(nm.value, 1) || '?').toUpperCase(); rm.setAttribute('aria-label', 'Remove ' + (clip(nm.value, 40) || 'this follower')); });
-      var ph = h('input', { type: 'tel', id: 'fp_' + i, value: fo.phone, maxlength: '24', autocomplete: 'off', placeholder: 'Phone (optional)', 'aria-label': 'Follower ' + (i + 1) + ' phone, optional' });
-      ph.addEventListener('input', function () { fo.phone = ph.value; });
-      var ini = h('span', { class: 'ini', 'aria-hidden': 'true', text: (clip(fo.name, 1) || '?').toUpperCase() });
-      var rm = h('button', { type: 'button', class: 'rm', 'aria-label': 'Remove ' + (clip(fo.name, 40) || 'this follower'), text: '×', onclick: function () { list.splice(i, 1); render(); } });
-      return h('div', { class: 'follower' }, [ini, h('div', { class: 'fins' }, [nm, ph]), rm]);
-    });
-    return stepFrame(6, 'Who follows you', function () { go('route'); }, [
-      h('p', { class: 'ob-lede', text: 'Who should get the link to follow you? They don’t need the app.' }),
-      h('div', { class: 'followers' }, rows),
-      list.length < 6 ? h('button', { type: 'button', class: 'addrow', id: 'obAdd', text: '+ Add a follower', onclick: function () {
-        list.push({ name: '', phone: '' }); render(); var el = document.getElementById('fn_' + (list.length - 1)); if (el) el.focus();
-      } }) : null,
-      h('div', { class: 'ob-card ob-help' }, [
-        h('p', { text: 'When you start a trip, you send them one text with the link. The family page shows the rest: where you are, when you arrive, and if you’re overdue.' }),
-        h('p', { text: 'The app never sends texts itself. A phone number is optional and is kept on this device to fill in that text.' })
-      ])
-    ], h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: list.length ? 'Continue' : 'Skip for now', onclick: function () {
-      var out = [], bad = -1;
-      list.forEach(function (fo, i) {
-        var n = clip(fo.name, 40), p = clip(fo.phone, 24);
-        if (!n && !p) return;
-        if (!n && bad < 0) { bad = i; msg.textContent = 'Add a first name, or remove that row.'; document.getElementById('fn_' + i).focus(); return; }
-        if (!phoneOK(p) && bad < 0) { bad = i; msg.textContent = n + '’s phone: use digits only, like (561) 555-0123, or leave it empty.'; document.getElementById('fp_' + i).focus(); return; }
-        out.push({ name: n, phone: p });
-      });
-      if (bad >= 0) return;
-      st.followers = out.map(function (x) { return { name: x.name, phone: x.phone }; });
-      S.save({ followers: out, followersCheckedAt: Date.now() });
-      go('tracking');
-    } })]));
-  }
-
-  // ---------- Step 7: tracking on the water ----------
-  // Location: asks the phone once so the question doesn't pop up at the dock.
-  // The position it returns is not kept or sent. Keep screen on: the same
-  // choice as Settings (cx:beta:prefs.keepAwake), which the Live screen reads
-  // after the crossing (Dec 1).
-  var PREFS = 'cx:beta:prefs';
-  function readPrefs() { try { var v = JSON.parse(localStorage.getItem(PREFS) || 'null'); if (v && typeof v === 'object') return v; } catch (e) {} return {}; }
-  function tracking() {
-    var p = readPrefs(), awake = p.keepAwake !== false;
-    var loc = st.loc || 'ask';
-    var locTxt = { ask: 'Allow', asking: 'Asking…', ok: 'Allowed ✓', no: 'Not allowed', none: 'Not on this device' }[loc];
-    var locBtn = h('button', { type: 'button', class: 'permrow', id: 'obLoc', disabled: loc === 'asking' || loc === 'ok', onclick: function () {
-      if (!navigator.geolocation) { st.loc = 'none'; render(); return; }
-      st.loc = 'asking'; render();
-      navigator.geolocation.getCurrentPosition(function () { st.loc = 'ok'; render(); }, function (e) { st.loc = e && e.code === 1 ? 'no' : 'ok'; render(); }, { maximumAge: 600000, timeout: 20000 });
-    } }, [
-      h('span', {}, [h('b', { text: 'Location while a trip is on' }), h('small', { text: 'Sends your position to your private tracker, only during a trip' })]),
-      h('span', { class: 'pill' + (loc === 'ok' ? ' on' : loc === 'no' ? ' no' : '') , text: locTxt })
-    ]);
-    var awakeBtn = h('button', { type: 'button', class: 'switchrow', role: 'switch', id: 'obAwake', 'aria-checked': awake ? 'true' : 'false', onclick: function () {
-      var q = readPrefs(); q.keepAwake = !awake; q.savedAt = Date.now();
-      try { localStorage.setItem(PREFS, JSON.stringify(q)); } catch (e) {}
-      render();
-    } }, [
-      h('span', {}, [h('b', { text: 'Keep screen on while sharing' }), h('small', { text: 'Stops the phone or iPad pausing tracking when it locks' })]),
-      h('span', { class: 'sw' + (awake ? ' on' : ''), 'aria-hidden': 'true' })
-    ]);
-    return stepFrame(7, 'Tracking on the water', function () { go('followers'); }, [
-      h('p', { class: 'ob-lede', text: 'Two quick things so tracking works on the water.' }),
-      locBtn,
-      loc === 'no' ? h('p', { class: 'ob-placeholder', text: 'To turn it on: iPhone Settings → Privacy & Security → Location Services → Safari Websites → While Using the App.' }) : null,
-      awakeBtn,
-      h('p', { class: 'ob-help', text: 'Your location is only shared while a trip is running, and stops when you arrive. Tapping Allow now shares nothing.' })
-    ], h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Finish', onclick: function () {
-      S.save({ doneAt: Date.now() });
-      go('done');
-    } }));
   }
 
   // ---------- Done: the first verdict ----------
@@ -698,17 +623,12 @@
     ])])]);
   }
 
-  var SCREENS = { welcome: welcome, safety: safety, tell: tell, boat: boat, limits: limits, route: route, mymap: mymap, followers: followers, tracking: tracking, done: done };
-  // after: 'type' keeps the keyboard up for the next answer; 'scroll' shows the newest message.
-  function render(after) {
-    app.replaceChildren(st.screen === 'welcome' ? h('div', { class: 'ob' }, [previewBanner(), welcome()]) : SCREENS[st.screen]());
+  var SCREENS = { mymap: mymap, done: done };
+  function render() {
+    if (st.screen === 'welcome') app.replaceChildren(h('div', { class: 'ob' }, [previewBanner(), welcome()]));
+    else if (st.screen === 'form') { if (!st.formEl) st.formEl = formPage(); app.replaceChildren(st.formEl); }
+    else app.replaceChildren(SCREENS[st.screen]());
     if (st.screen === 'welcome') document.title = (location.pathname.indexOf('/beta/') !== -1 ? 'BETA · ' : '') + 'Setup · Crossing';
-    if (after) {
-      var t = document.getElementById('obType');
-      if (t && after === 'type') t.focus({ preventScroll: true });
-      var foot = document.querySelector('.ob-foot');
-      window.scrollTo(0, document.body.scrollHeight - (foot ? foot.offsetHeight : 0));
-    }
   }
   render();
 })();

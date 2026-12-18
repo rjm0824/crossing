@@ -7,9 +7,9 @@
 #
 # Crossing freeze (RJ, Nov 27): next/ is what the helm iPad runs for the
 # crossing home (Nov 29 to 30), so it is protected too. New work goes in beta/.
-# To lift the freeze after the crossing (RJ's call), change the next line to
-# FREEZE_NEXT=0 in a pull request.
-FREEZE_NEXT=1
+# Lifted after the crossing (RJ, Dec 18). Set back to 1 in a pull request to
+# freeze next/ again (for example before another crossing).
+FREEZE_NEXT=0
 # Exit 2 = block (the message goes back to Claude). Exit 0 = allow.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(pwd)}"
