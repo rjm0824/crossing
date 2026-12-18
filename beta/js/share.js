@@ -103,7 +103,7 @@
     Object.assign(backup.boat, pick(b, ['name', 'make', 'colour', 'marina', 'papers']));
     if (s.myRoute) backup.myRoute = s.myRoute;
     backup.followers = (Array.isArray(s.followers) ? s.followers : []).map(function (f) { return String((f && f.name) || '').trim(); }).filter(Boolean);
-    try { var pr = JSON.parse(localStorage.getItem('cx:beta:prefs') || 'null'); if (pr) backup.prefs = pick(pr, ['intervalMin', 'overdueMin', 'keepAwake']); } catch (e) {}
+    try { var pr = JSON.parse(localStorage.getItem('cx:beta:prefs') || 'null'); if (pr) backup.prefs = pick(pr, ['intervalMin', 'overdueMin', 'keepAwake', 'wavePeriod']); } catch (e) {}
     backup.trips = MyTrips.upcoming().map(function (t) { return { id: t.id, name: t.name, route: t.route, home: t.home, date: t.date, followers: t.followers }; });
     return { s: s, share: share, backup: backup };
   }

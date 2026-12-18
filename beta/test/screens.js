@@ -327,6 +327,7 @@ function scrollPage(page, where) {
   }, where);
 }
 function ok(v, msg) { if (!v) throw new Error(msg); }
+function eq(a, b, msg) { if (a !== b) throw new Error((msg || "values differ") + ": got " + JSON.stringify(a) + ", want " + JSON.stringify(b)); }
 function px(n) { return Math.round(n * 10) / 10 + ' px'; }
 
 var FALLBACK = 'On your other device: open Crossing, go to Live, tap "Already tracking on another device? Pick it up", and type this code. Or point its camera at the square.';
@@ -1681,7 +1682,7 @@ function fakeHours() {
   for (var i = 0; i < 120; i++) out.push(new Date(base + i * 3600e3).toISOString().slice(0, 16));
   return out;
 }
-function fakeOne(kind, models, add) {
+function fakeOne(kind, models, add, per) {
   var T = fakeHours(), w = function (i) { return Math.sin(i / 7); };
   var wave = T.map(function (_, i) { return +(1.4 + (add || 0) + 0.4 * w(i)).toFixed(1); });
   if (models) {   // the three wave models: the US one runs 1.5 ft higher, so they differ by more than 1 ft
@@ -1690,7 +1691,7 @@ function fakeOne(kind, models, add) {
       wave_height_meteofrance_wave: wave.map(function (v) { return +(v + 0.2).toFixed(1); }) } };
   }
   if (kind === 'marine') return { utc_offset_seconds: -18000, hourly: { time: T,
-    wave_height: wave, wave_period: T.map(function () { return 6; }), wave_direction: T.map(function () { return 95; }),
+    wave_height: wave, wave_period: T.map(function () { return per || 6; }), wave_direction: T.map(function () { return 95; }),
     swell_wave_height: T.map(function () { return 1; }), swell_wave_direction: T.map(function () { return 90; }),
     sea_level_height_msl: T.map(function (_, i) { return +(1.2 * Math.sin(i * 2 * Math.PI / 12.4)).toFixed(2); }),
     sea_surface_temperature: T.map(function () { return 77; }) } };
@@ -1700,10 +1701,10 @@ function fakeOne(kind, models, add) {
     precipitation_probability: T.map(function () { return 10; }), weather_code: T.map(function () { return 1; }), temperature_2m: T.map(function () { return 76; }) },
     daily: { time: days, sunrise: days.map(function (d) { return d + 'T07:05'; }), sunset: days.map(function (d) { return d + 'T17:32'; }) } };
 }
-function fakeForecast(url, add) {
+function fakeForecast(url, add, per) {
   var u = new URL(url), kind = u.hostname.indexOf('marine') === 0 ? 'marine' : 'wind';
   var n = (u.searchParams.get('latitude') || '').split(',').length, models = !!u.searchParams.get('models');
-  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add));
+  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add, per));
   return n > 1 ? arr : arr[0];
 }
 // NOAA high and low tides every ~6 h 12 min from the day asked for, for 3 days.
@@ -1729,6 +1730,7 @@ function planSeed(opts) {
     'cx:beta:setupOffered': String(now)
   };
   if (!opts.freshTips) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
+  if (opts.prefs) data['cx:beta:prefs'] = JSON.stringify(opts.prefs);
   var look = lookFor(opts);
   if (look) data['cx:beta:look'] = look;
   if (opts.trip === 'ended') data['cx:beta:trip'] = JSON.stringify({ tripKey: 'old-trip', familyKey: 'old-family', dir: 'over',
@@ -1748,7 +1750,7 @@ async function openPlan(browser, base, sizeName, opts) {
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
-    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd));
+    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd, opts.wavePeriod));
     if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: opts.alerts || [] });
     if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(opts.noTides ? { predictions: [] } : fakeTides(url));
     return route.abort();      // tiles, radar, anything else
@@ -2504,6 +2506,97 @@ PLAN_SCENARIOS.push({ name: 'Night fixes: a map pop-up (close button included) s
   if (!made) { console.log('(no Leaflet: map pop-up check skipped)'); return; }
   await page.waitForSelector('.leaflet-popup', { timeout: 3000 });
   await nightOk(page, 'map pop-up', '.leaflet-popup');
+} });
+
+// ---- Wave period in the GO call (Batch 8): Settings switch, off by default ----
+// Short-period seas: 5 s apart, 2.0 to 2.8 ft (under the 3 ft "within a foot of 4 ft"), light east wind: GO with it off.
+var SHORT_SEAS = { waveAdd: 1, wavePeriod: 5 };
+async function planAgain(page) {   // reload Plan and pick tomorrow again, as openPlan does
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(function () { return document.querySelectorAll('#days button').length > 1 && /^Updated/.test(document.getElementById('upd').textContent); }, null, { timeout: 10000 });
+  await page.click('#days button:nth-child(2)');
+  await page.waitForFunction(function () { return document.querySelector('#call .badge:not(.na)'); }, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+}
+function periodState(page) {
+  return page.evaluate(function () {
+    var b = document.querySelector('#call .badge'), pw = document.querySelector('#call .pwhy');
+    return { badge: b.className, why: pw ? pw.textContent : '', how: document.getElementById('periodHow').textContent,
+      flags: Array.prototype.map.call(document.querySelectorAll('#flags li'), function (l) { return l.textContent; }) };
+  });
+}
+function setPeriod(page, on) {
+  return page.evaluate(function (on) { var p = JSON.parse(localStorage.getItem('cx:beta:prefs') || '{}'); p.wavePeriod = on; localStorage.setItem('cx:beta:prefs', JSON.stringify(p)); }, on);
+}
+PLAN_SCENARIOS.push({ name: 'Wave period: off by default; on lowers GO to Crossable and says why; off again restores', size: 'phone', opts: SHORT_SEAS, shot: 'wave-period-on', run: async function (h) {
+  var page = h.page, st = await periodState(page);
+  ok(/\bgo\b/.test(st.badge), 'off by default: the call is "' + st.badge + '", want GO');
+  ok(!st.why, 'off: no wave period line in the call: ' + st.why);
+  ok(!st.flags.some(function (f) { return /Short, steep seas/.test(f); }), 'off: no wave period flag');
+  ok(/is off/.test(st.how) && /Settings/.test(st.how), 'How the call works, off: ' + st.how);
+  await setPeriod(page, true); await planAgain(page);
+  st = await periodState(page);
+  ok(/\bmaybe\b/.test(st.badge), 'on: the call is "' + st.badge + '", want Crossable');
+  ok(/^Lowered one step: short, steep seas at .+: 5 s apart|^Lowered one step: short, steep seas at .+, 5 s apart/.test(st.why), 'on: call line says why: "' + st.why + '"');
+  ok(st.flags.some(function (f) { return /^Short, steep seas at the Gulf Stream: 5 s apart \(\d\.\d ft\)$/.test(f); }), 'on: flag at the Gulf Stream: ' + st.flags.join(' | '));
+  ok(/is on/.test(st.how), 'How the call works, on: ' + st.how);
+  ok(!new RegExp('\\bsa' + 'fe', 'i').test(st.why + st.flags.join(' ') + st.how), 'no house-banned wording');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-wave-period-on-top.png') });
+  await setPeriod(page, false); await planAgain(page);
+  st = await periodState(page);
+  ok(/\bgo\b/.test(st.badge) && !st.why && !st.flags.some(function (f) { return /Short, steep/.test(f); }), 'off again: back to GO with no period words (' + st.badge + ')');
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+PLAN_SCENARIOS.push({ name: 'Wave period: on, Crossable seas with short period become No-go', size: 'phone', opts: { waveAdd: 2.2, wavePeriod: 5, prefs: { wavePeriod: true } }, run: async function (h) {
+  var st = await periodState(h.page);
+  ok(/\bno\b/.test(st.badge), 'the call is "' + st.badge + '", want No-go');
+  ok(/short, steep seas/.test(st.why), 'says why: ' + st.why);
+} });
+PLAN_SCENARIOS.push({ name: 'Wave period: on, seas 6 s apart (not short) leave the call alone', size: 'phone', opts: { waveAdd: 1, wavePeriod: 6, prefs: { wavePeriod: true } }, run: async function (h) {
+  var st = await periodState(h.page);
+  ok(/\bgo\b/.test(st.badge) && !st.why, 'the call is "' + st.badge + '" ' + st.why);
+} });
+PLAN_SCENARIOS.push({ name: 'Night: Plan with the wave period line in the call shows only reds', size: 'phone', opts: { look: 'night', waveAdd: 1, wavePeriod: 5, prefs: { wavePeriod: true } }, run: async function (h) {
+  ok(await h.page.$('#call .pwhy'), 'the wave period line is not showing');
+  await nightOk(h.page, 'Plan, wave period on');
+} });
+
+function periodSwitch(page) {
+  return page.evaluate(function () {
+    var b = document.getElementById('wavePeriodSw'); if (!b) return null;
+    var r = b.getBoundingClientRect(), lbl = document.getElementById(b.getAttribute('aria-labelledby'));
+    var p = null; try { p = JSON.parse(localStorage.getItem('cx:beta:prefs') || 'null'); } catch (e) {}
+    return { role: b.getAttribute('role'), checked: b.getAttribute('aria-checked'), h: r.height, w: r.width, name: lbl ? lbl.textContent : '',
+      state: document.getElementById('wavePeriodState').textContent, help: document.getElementById(b.getAttribute('aria-describedby')).textContent, prefs: p };
+  });
+}
+SCENARIOS.push({ name: 'Settings: "Count wave period in the GO call" switch, off by default, 44 px, labelled; saves with the other settings', size: 'phone',
+  opts: { noTrip: true, file: 'settings.html', waitFor: '#wavePeriodSw', seed: { 'cx:beta:prefs': { intervalMin: 10, overdueMin: 60, keepAwake: false } } }, shot: 'settings-wave-period', run: async function (page) {
+  var s = await periodSwitch(page);
+  ok(s, 'no switch on Settings');
+  eq(s.role, 'switch', 'role'); eq(s.checked, 'false', 'off by default'); eq(s.state, 'Off', 'shows the word Off');
+  eq(s.name, 'Count wave period in the GO call', 'label');
+  ok(s.h >= 44 && s.w >= 44, 'tap target ' + s.w + 'x' + s.h);
+  ok(/6 s/.test(s.help) && /2 ft/.test(s.help), 'help says the limits: ' + s.help);
+  var named = await page.getByRole('switch', { name: 'Count wave period in the GO call' }).count();
+  eq(named, 1, 'found by its role and name');
+  await page.click('#wavePeriodSw'); s = await periodSwitch(page);
+  eq(s.checked, 'true', 'on after a tap'); eq(s.state, 'On', 'shows the word On');
+  ok(s.prefs && s.prefs.wavePeriod === true && s.prefs.intervalMin === 10 && s.prefs.overdueMin === 60 && s.prefs.keepAwake === false, 'saved with the others: ' + JSON.stringify(s.prefs));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-settings-wave-period-on.png') });
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#wavePeriodSw');
+  eq((await periodSwitch(page)).checked, 'true', 'still on after reopening');
+  await page.focus('#wavePeriodSw'); await page.keyboard.press('Space'); s = await periodSwitch(page);
+  eq(s.checked, 'false', 'off again with the keyboard'); eq(s.prefs.wavePeriod, false, 'saved off');
+  // Choosing a tracking interval keeps the switch as it is.
+  await page.click('#wavePeriodSw');
+  await page.click('#prefsBox .seg button:first-child');
+  eq((await periodSwitch(page)).prefs.wavePeriod, true, 'interval choice kept the switch on');
+} });
+SCENARIOS.push({ name: 'Night: Settings with the wave period switch on shows only reds', size: 'phone',
+  opts: { noTrip: true, file: 'settings.html', waitFor: '#wavePeriodSw', look: 'night', seed: { 'cx:beta:prefs': { wavePeriod: true } } }, run: async function (page) {
+  eq((await periodSwitch(page)).checked, 'true', 'seeded on');
+  await nightOk(page, 'Settings');
 } });
 
 async function runPlan(browser, base, report, shot) {
