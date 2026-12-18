@@ -2,65 +2,184 @@
 <html lang="en" class="tp-html">
 <head>
 <meta charset="utf-8">
+<script src="js/migrate.js?v=20261218n1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Crossing">
-<meta name="theme-color" content="#F3F6F8">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark">
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
-<title>Crossing · Live · Goof n' Off</title>
+<title>PREVIEW · Crossing · Live</title>
+<link rel="stylesheet" href="css/look.css?v=20261218n1">
+<script src="js/sun.js?v=20261218n1"></script>
+<script src="js/look.js?v=20261218n1"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=20261130">
+<link rel="stylesheet" href="css/app.css?v=20261218n1">
+<link rel="stylesheet" href="css/tips.css?v=20261218n1">
+<link rel="stylesheet" href="css/views.css?v=20261218n1">
+<style>
+.tp .seg.segsm{flex:none}
+.tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
+.tp .addr{display:flex;gap:8px;align-items:stretch}
+.tp .addr input{flex:1;min-width:0}
+.tp .addr .bigbtn{width:auto;flex:none;padding:0 16px;margin:0}
+.tp .destSheet{max-height:calc(100vh - 40px);overflow:auto}
+.tp .destPlaces{display:flex;flex-direction:column;gap:8px}
+.tp .destPlaces button{min-height:48px;text-align:left;padding:0 14px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);font-size:16px;color:var(--ink)}
+.tp .destPlaces button[aria-pressed="true"]{background:var(--sel);color:var(--onsel);border-color:var(--sel)}
+.tp #destMap{height:260px;border-radius:12px;border:1px solid var(--mapline);background:var(--mapbg)}
+.tp .seg{display:flex;border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.tp .seg button{flex:1;min-height:48px;border:0;background:var(--panel);font-size:16px;font-weight:600;color:var(--ink)}
+.tp .seg button[aria-checked="true"]{background:var(--sel);color:var(--onsel);font-weight:700}
+</style>
 </head>
 <body class="tp" data-tab="live">
 <div class="preview">PREVIEW · test copy, not the live page</div>
 <header>
-  <h1>⚓ Live · Goof n' Off</h1>
+  <h1><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M7.5 11h9M4 14a8 7 0 0 0 16 0"/></svg> Live · <span id="liveBoat">My boat</span></h1>
   <span class="tag" id="practiceTag" hidden>PRACTICE</span>
 </header>
 <main>
 
 <!-- Ready screen: no trip in progress -->
 <section id="ready" hidden>
-  <div class="card">
+  <div class="card" id="handedNote" hidden role="status">
+    <b>✓ This iPhone stopped tracking.</b>
+    <span id="handedText">Your trip keeps going on your other device, with the same tracking link. Nothing was sent to your followers.</span>
+  </div>
+  <div class="card" id="contIn" hidden>
+    <h2>Continue a trip</h2>
+    <span id="contInText"></span>
+    <button type="button" class="bigbtn go" id="contInYes">Continue this trip here</button>
+    <button type="button" class="bigbtn plain" id="contInNo">Not now</button>
+    <div class="result" id="contInResult" aria-live="polite"></div>
+  </div>
+  <div class="card startCard">
     <h2>Start a trip</h2>
-    <b id="rRoute"></b>
-    <div class="row"><span>Planned arrival</span><b id="rPlanned">–</b></div>
-    <div class="row">
-      <span>Overdue time</span>
-      <span class="stepper">
-        <button type="button" id="odMinus" aria-label="30 minutes earlier">−</button>
-        <b id="rOverdue">–</b>
-        <button type="button" id="odPlus" aria-label="30 minutes later">+</button>
-      </span>
+    <div class="seg" role="radiogroup" aria-label="Trip type">
+      <button type="button" id="typeCross" role="radio" aria-checked="true">Crossing</button>
+      <button type="button" id="typeTrack" role="radio" aria-checked="false">Just tracking</button>
     </div>
-    <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
-    <label class="switch"><input type="checkbox" id="hideStart" checked> Hide my start</label>
-    <span class="small" id="hideHelp"></span>
-    <div class="row"><span>Home port</span><b id="hpState">not set</b></div>
-    <span class="small" id="hpHelp"></span>
-    <button type="button" class="bigbtn plain" id="hpBtn">Set home port</button>
-    <div id="hpBox" hidden>
-      <span class="small">Move the map until the red crosshair is on where the boat is kept, then tap Save. Zoom in with + for accuracy. It is saved on this device only: never sent to the tracker and never in a link.</span>
-      <div class="hpWrap"><div id="hpMap" aria-label="Map for choosing the home port"></div><div class="hpCross" aria-hidden="true"></div></div>
-      <button type="button" class="bigbtn" id="hpSave">Save as home port</button>
-      <button type="button" class="bigbtn plain" id="hpRemove" hidden>Remove home port</button>
-      <button type="button" class="bigbtn plain" id="hpCancel">Cancel</button>
+    <!-- Where to (Crossing) or Back by (Just tracking), with Change -->
+    <div class="where">
+      <div class="whereText">
+        <span class="whereLabel" id="whereLabel">Where to</span>
+        <b class="whereVal" id="whereVal"></b>
+        <span class="small" id="whereSub"></span>
+      </div>
+      <button type="button" class="linkbtn" id="whereChange" aria-describedby="whereLabel">Change</button>
     </div>
-    <div id="inviteBox" hidden>
-      <label for="invite"><b>Invite code</b></label>
-      <input type="password" id="invite" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <span class="small">Typed once on this device. It is in your password manager.</span>
+    <div id="dirBox" class="dirBox" hidden>
+      <span class="small">Which way? The page opens on that route.</span>
+      <div class="destPlaces">
+        <button type="button" id="dirOver" aria-pressed="false"></button>
+        <button type="button" id="dirHome" aria-pressed="false"></button>
+      </div>
     </div>
-    <a href="#" id="inviteChange" class="small" hidden>Use a different invite code</a>
-    <button type="button" class="bigbtn" id="startBtn">Start trip</button>
+    <!-- First trip on this device: only what is missing shows here (RJ, Dec 17) -->
+    <div id="firstSlot" class="firstSlot">
+      <div id="nameWrap" class="field">
+        <label for="capName"><b>Your first name</b> <span class="small">(your followers see it)</span></label>
+        <input type="text" id="capName" maxlength="30" autocomplete="given-name" placeholder="e.g. Nick">
+      </div>
+      <div id="inviteBox" class="field" hidden>
+        <label for="invite"><b>Invite code</b> <span class="small">(once on this device; it is in your password manager)</span></label>
+        <input type="password" id="invite" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div id="hpWrap" class="hpWrapBox">
+        <div class="row"><span>Home port</span><b id="hpState">not set</b></div>
+        <span class="small" id="hpHelp"></span>
+        <button type="button" class="bigbtn plain" id="hpHere">Use my location (I'm at the dock)</button>
+        <div class="result" id="hpHereResult" aria-live="polite"></div>
+        <button type="button" class="bigbtn plain" id="hpBtn">Set home port</button>
+        <div id="hpBox" hidden>
+          <label for="hpAddr"><b>Type an address</b> <span class="small">(or move the map)</span></label>
+          <div class="addr"><input type="text" id="hpAddr" maxlength="120" autocomplete="street-address" placeholder="e.g. 200 E 13th St, Riviera Beach"><button type="button" class="bigbtn plain" id="hpFind">Find</button></div>
+          <div class="result" id="hpAddrResult" aria-live="polite"></div>
+          <span class="small"><b>Is this where you tie up?</b> Move the map until the red crosshair is right on your slip or dock, then tap Save. Pinch to zoom in for accuracy. Only the pin is saved, on this device: never sent to the tracker and never in a link.</span>
+          <div class="hpWrap"><div id="hpMap" aria-label="Map for choosing the home port"></div><div class="hpCross" aria-hidden="true"></div></div>
+          <button type="button" class="bigbtn" id="hpSave">Save as home port</button>
+          <button type="button" class="bigbtn plain" id="hpRemove" hidden>Remove home port</button>
+          <button type="button" class="bigbtn plain" id="hpCancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="bigbtn startBtn" id="startBtn">Start trip</button>
+    <span class="small startSays">Starts sharing your position. Send the tracking link once you're under way.</span>
     <div class="result" id="startResult" role="status" aria-live="polite"></div>
     <div class="small" id="startHelp" hidden></div>
+    <!-- Adjust this trip (F2): closed by default, one line says what it is set to -->
+    <div class="adj">
+      <button type="button" class="adjBtn" id="adjBtn" aria-expanded="false" aria-controls="adjPanel" aria-describedby="adjSum">
+        <span>Adjust this trip</span><span class="chev" aria-hidden="true"></span>
+      </button>
+      <p class="adjSum" id="adjSum"></p>
+      <div id="adjPanel" class="adjPanel" hidden>
+        <span class="small" id="typeHelp"></span>
+        <b id="rRoute" hidden></b>
+        <div class="row">
+          <span>Left at</span>
+          <span class="stepper">
+            <button type="button" id="laMinus" aria-label="15 minutes earlier">−</button>
+            <b id="rLeftAt">now</b>
+            <button type="button" id="laPlus" aria-label="15 minutes later">+</button>
+          </span>
+        </div>
+        <span class="small">Already underway, or starting again? Set when you really left, so your followers see true times.</span>
+        <div class="row" id="plannedRow"><span>Planned arrival</span><b id="rPlanned">–</b></div>
+        <div class="row" id="backByRow" hidden>
+          <span>Back by</span>
+          <span class="stepper">
+            <button type="button" id="bbMinus" aria-label="30 minutes earlier">−</button>
+            <b id="rBackBy">–</b>
+            <button type="button" id="bbPlus" aria-label="30 minutes later">+</button>
+          </span>
+        </div>
+        <div class="row">
+          <span>Overdue time</span>
+          <span class="stepper">
+            <button type="button" id="odMinus" aria-label="30 minutes earlier">−</button>
+            <b id="rOverdue">–</b>
+            <button type="button" id="odPlus" aria-label="30 minutes later">+</button>
+          </span>
+        </div>
+        <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
+        <label class="switch"><input type="checkbox" id="hideStart"> Hide my home</label>
+        <span class="small" id="hideHelp"></span>
+        <div id="hideTrailBox" hidden>
+          <label class="switch"><input type="checkbox" id="hideTrail"> Hide my trail</label>
+          <span class="small">On: family see only where the boat is now, not where it has been (keeps your spots private).</span>
+        </div>
+        <div id="hpSlot"></div>
+        <div class="row"><span>Arrival circle</span>
+          <span class="seg segsm" id="circleSeg" role="radiogroup" aria-label="Arrival circle">
+            <button type="button" role="radio" data-yd="250">250 yd</button><button type="button" role="radio" data-yd="500">500 yd</button><button type="button" role="radio" data-yd="1000">1,000 yd</button>
+          </span>
+        </div>
+        <span class="small" id="circleHelp"></span>
+        <div id="nameSlot"></div>
+        <a href="#" id="inviteChange" class="small linkrow" hidden>Use a different invite code</a>
+        <div id="inviteSlot"></div>
+        <span class="small" id="doorNote" role="note"></span>
+        <button type="button" class="bigbtn plain" id="adjDone">Done</button>
+      </div>
+    </div>
+    <!-- Pick up a trip from another device (piece 2) -->
+    <div id="pickCard" class="pickRow">
+      <button type="button" class="linkbtn" id="pickBtn">Already tracking on another device? Pick it up</button>
+      <div id="pickBox" hidden>
+        <span class="small">On the device that is tracking, open <b>Trip tools</b> and tap <b>Continue on another device</b> to see a 6-digit code.</span>
+        <input type="text" id="pickCode" class="linkbox codein" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code">
+        <button type="button" class="bigbtn go" id="pickGo">Pick up the trip</button>
+        <div class="result" id="pickResult" aria-live="polite"></div>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- Live screen: trip underway -->
+<!-- Live screen: trip underway (F3, Dec 17): lock line, status, map, numbers,
+     Trip tools, log. Stop sharing and Copy tracking link sit in the thumb bar. -->
 <section id="live" hidden>
   <div class="note" id="awake" role="status">Keep this page open in front while sharing.</div>
   <div class="alert" id="odAlert" hidden role="alert">
@@ -69,50 +188,124 @@
     <div class="result odResult" aria-live="polite"></div>
   </div>
   <div class="sub" id="started"></div>
-  <div id="map" aria-label="Map of the route and the boat"></div>
-  <div class="card">
-    <div class="stats">
-      <div><span>Speed</span><b id="sSpeed">–</b><em id="sMotion" hidden></em></div>
-      <div><span>Left to go</span><b id="sLeft">–</b></div>
-      <div><span>Live arrival estimate</span><b id="sEta">–</b></div>
-      <div><span>Underway</span><b id="sUnder">–</b></div>
+  <!-- The one status line: sharing, overdue time, where it stops, the last action's result, sending -->
+  <div class="tripStatus" id="tripStatus">
+    <div class="tsLine"><span class="tsDot" aria-hidden="true"></span><b>Sharing on</b> · <span id="stopsAt"></span></div>
+    <div class="tsLine" id="odLine"></div>
+    <div class="tsAct">
+      <div class="result" id="okResult" aria-live="polite"></div>
+      <div class="result odResult" aria-live="polite"></div>
+      <div class="result" id="destResult" aria-live="polite"></div>
+      <div class="result" id="shareResult" aria-live="polite"></div>
+      <textarea id="shareBox" class="linkbox" rows="5" readonly hidden aria-label="Message for family"></textarea>
+      <div class="result" id="copyResult" aria-live="polite"></div>
+      <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Tracking link">
     </div>
-    <span class="small" id="sAcc">Waiting for GPS…</span>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
   </div>
-  <div class="status" id="status" role="status" aria-live="polite"></div>
-  <button type="button" class="bigbtn go" id="okBtn">Send "All good" to family</button>
-  <div class="result" id="okResult" aria-live="polite"></div>
-  <div class="card">
-    <span>Sharing: <b style="color:var(--go)">on</b> · <span id="every">every 5 min</span></span>
-    <span id="odLine"></span>
-    <button type="button" class="bigbtn plain odAdd">I'm fine, add 1 hour</button>
-    <div class="result odResult" aria-live="polite"></div>
-    <span class="small" id="stopsAt"></span>
-    <button type="button" class="bigbtn" id="shareBtn">Send link to family</button>
-    <div class="result" id="shareResult" aria-live="polite"></div>
-    <textarea id="shareBox" class="linkbox" rows="5" readonly hidden aria-label="Message for family"></textarea>
-    <button type="button" class="bigbtn plain" id="copyBtn">Copy family link</button>
-    <div class="result" id="copyResult" aria-live="polite"></div>
-    <input type="text" id="linkBox" class="linkbox" readonly hidden aria-label="Family link">
+  <div id="map" aria-label="Map of the route and the boat"></div>
+  <!-- Two views below the map (Batch 9): Live (the numbers and Trip tools) and
+       Route weather. Swipe sideways here, or tap a tab; the map never swipes.
+       On a wide screen (760 px and up) both show side by side. -->
+  <div class="views" id="views">
+    <div class="viewTabs" role="tablist" aria-label="Trip views">
+      <button type="button" role="tab" id="vtLive" aria-selected="true" aria-controls="vpLive" tabindex="0">Live</button>
+      <span class="vDots" aria-hidden="true"><i class="on"></i><i></i></span>
+      <button type="button" role="tab" id="vtWx" aria-selected="false" aria-controls="vpWx" tabindex="-1">Route weather</button>
+    </div>
+    <div class="viewWin" id="viewWin">
+      <div class="viewTrack" id="viewTrack">
+        <div class="pane" id="vpLive" role="tabpanel" aria-labelledby="vtLive">
+          <div class="card statsCard" id="statsCard">
+            <div class="stats">
+              <div><span>Speed</span><b id="sSpeed">–</b><em id="sMotion" hidden></em></div>
+              <div><span id="lLeft">Left to go</span><b id="sLeft">–</b></div>
+              <div><span id="lEta">Live arrival estimate</span><b id="sEta">–</b></div>
+              <div><span>Underway</span><b id="sUnder">–</b></div>
+            </div>
+          </div>
+          <button type="button" class="toolsBtn" id="toolsBtn" aria-haspopup="dialog" aria-controls="toolsSheet"><span>Trip tools</span><span class="chev" aria-hidden="true"></span></button>
+        </div>
+        <div class="pane" id="vpWx" role="tabpanel" aria-labelledby="vtWx">
+          <div class="card rw">
+            <h2 class="rwTitle">Route weather</h2>
+            <p class="rwHead" id="rwHead">For the rest of the route, at your current speed.</p>
+            <p class="rwFrom" id="rwFrom">Getting the forecast…</p>
+            <ol class="rwList" id="rwList"></ol>
+            <button type="button" class="bigbtn plain" id="rwAgain" hidden>Get the forecast again</button>
+            <p class="rwNote">Hour by hour from the forecast, not a promise. Planning aid, not for navigation.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Continue on another device: opens here on the page, from Trip tools -->
+  <div class="card contCard" id="contBox" hidden>
+    <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same tracking link, to your other device. Don't give it to family: it hands over control of the trip.</span>
+    <div id="contLinkBox">
+      <div class="hcode" id="contCode" aria-live="polite">…</div>
+      <div class="small" id="contCodeNote"></div>
+      <div id="contQr" hidden aria-label="QR code for the same code"></div>
+      <div class="small nightOnly" id="contQrBright">Raise your screen brightness if the other camera can't read it.</div>
+      <div class="small" id="contWatch" aria-live="polite"></div>
+      <div class="contBtns">
+        <button type="button" class="bigbtn plain" id="contNewCode" hidden>Get a new code</button>
+        <button type="button" class="bigbtn plain" id="contHand">Stop this device now</button>
+      </div>
+      <div class="result" id="contResult" aria-live="polite"></div>
+      <div class="small" id="contQrNote" hidden>On your other device: open Crossing, go to Live, tap "Already tracking on another device? Pick it up", and type this code.<span id="contQrCam" hidden> Or point its camera at the square.</span></div>
+    </div>
   </div>
   <div class="card" id="logCard" hidden>
     <h2>Check-ins and changes</h2>
     <ul class="log" id="log"></ul>
   </div>
-  <button type="button" class="bigbtn stop" id="stopBtn">Stop sharing now</button>
+  <!-- Thumb bar: fixed right above the tab bar -->
+  <div class="thumbbar" id="thumbBar">
+    <div class="tbIn">
+      <button type="button" class="tbStop" id="stopBtn">Stop sharing</button>
+      <button type="button" class="tbCopy" id="copyBtn">Copy tracking link</button>
+    </div>
+  </div>
 </section>
+
+<!-- Trip tools (F3): every row the same weight; any action closes the sheet
+     and its result shows in the status line. -->
+<dialog class="toolsSheet" id="toolsSheet" aria-labelledby="toolsQ">
+  <div class="tsHead">
+    <h2 id="toolsQ">Trip tools</h2>
+    <button type="button" class="tsClose" id="toolsClose">Close</button>
+  </div>
+  <div class="toolRows">
+    <button type="button" class="bigbtn" id="okBtn">Send "All good" to family</button>
+    <button type="button" class="bigbtn" id="arrBtn">I've arrived</button>
+    <button type="button" class="bigbtn odAdd">I'm fine, add 1 hour</button>
+    <button type="button" class="bigbtn" id="destBtn">Change destination</button>
+    <button type="button" class="bigbtn" id="shareBtn">Send tracking link (text or email)</button>
+    <button type="button" class="bigbtn" id="contBtn">Continue on another device</button>
+  </div>
+  <div class="tsInfo">
+    <span class="small">Position sent <span id="every">every 5 min</span>.</span>
+    <span class="small" id="sAcc">Waiting for GPS…</span>
+    <span class="small" id="doorLive"></span>
+  </div>
+</dialog>
 
 <!-- Ended screen -->
 <section id="ended" hidden>
-  <div class="card">
+  <div class="card endCard">
     <h2>Trip ended</h2>
-    <b id="eHow"></b>
+    <div class="endHead">
+      <span class="endIcon" id="eIcon" aria-hidden="true"></span>
+      <b id="eHow"></b>
+    </div>
     <span class="sub" id="eUnder"></span>
+    <div class="status" id="eStatus" role="status" aria-live="polite"></div>
+    <button type="button" class="bigbtn go" id="resumeBtn" hidden>Not in yet? Resume sharing</button>
+    <button type="button" class="bigbtn startBtn" id="newBtn" hidden>Start a new trip</button>
+    <button type="button" class="bigbtn stop" id="delBtn" hidden>Delete this trip from the tracker</button>
+    <div class="result" id="delResult" aria-live="polite"></div>
   </div>
-  <div class="status" id="eStatus" role="status" aria-live="polite"></div>
-  <button type="button" class="bigbtn" id="newBtn" hidden>Start a new trip</button>
-  <button type="button" class="bigbtn stop" id="delBtn" hidden>Delete this trip from the tracker</button>
-  <div class="result" id="delResult" aria-live="polite"></div>
 </section>
 
 <div class="dialog" id="delDialog" hidden role="dialog" aria-modal="true" aria-labelledby="delQ">
@@ -124,10 +317,60 @@
   </div>
 </div>
 
+<div class="dialog" id="destDialog" hidden role="dialog" aria-modal="true" aria-labelledby="destQ">
+  <div class="destSheet">
+    <b id="destQ">Where to now?</b>
+    <div id="destPlaces" class="destPlaces"></div>
+    <button type="button" class="bigbtn plain" id="destMapBtn">Somewhere else: pick on the map</button>
+    <div id="destMapBox" hidden>
+      <span class="small">Move the map until the red crosshair is on the new place.</span>
+      <div class="hpWrap"><div id="destMap" aria-label="Map for choosing the new destination"></div><div class="hpCross" aria-hidden="true"></div></div>
+      <label for="destName"><b>Name of the place</b></label>
+      <input type="text" id="destName" maxlength="40" placeholder="e.g. Riviera Beach Marina">
+    </div>
+    <div class="row"><span>New overdue time</span>
+      <span class="stepper"><button type="button" id="dOdMinus" aria-label="30 minutes earlier">−</button><b id="dOd">–</b><button type="button" id="dOdPlus" aria-label="30 minutes later">+</button></span>
+    </div>
+    <span class="small" id="destNote">Your followers will see this exact spot and your new estimate.</span>
+    <button type="button" class="bigbtn go" id="destSave" disabled>Send new destination</button>
+    <div class="result" id="destSaveResult" aria-live="polite"></div>
+    <button type="button" class="bigbtn plain" id="destCancel">Cancel</button>
+  </div>
+</div>
+
+<div class="dialog" id="arrDialog" hidden role="dialog" aria-modal="true" aria-labelledby="arrQ">
+  <div>
+    <b id="arrQ">You're in?</b>
+    <span id="arrText">Your followers will see that you arrived, and sharing stops.</span>
+    <button type="button" class="bigbtn go" id="arrYes">Yes, I'm in</button>
+    <button type="button" class="bigbtn plain" id="arrNo">Not yet</button>
+  </div>
+</div>
+
+<div class="dialog" id="tookDialog" hidden role="dialog" aria-modal="true" aria-labelledby="tookQ">
+  <div>
+    <b id="tookQ">Your other device took over this trip.</b>
+    <span>Stop tracking on this device? Your followers won't notice: the trip and tracking link carry on from the other device.</span>
+    <button type="button" class="bigbtn" id="tookStop">Stop tracking here</button>
+    <button type="button" class="bigbtn plain" id="tookKeep">Keep both running</button>
+  </div>
+</div>
+
+<div class="dialog" id="handAskDialog" hidden role="dialog" aria-modal="true" aria-labelledby="handAskQ">
+  <div>
+    <b id="handAskQ">Your other device hasn't picked up the trip yet.</b>
+    <span>Stop this one anyway? Your followers would stop seeing the boat.</span>
+    <button type="button" class="bigbtn" id="handAskKeep">Keep tracking here</button>
+    <button type="button" class="bigbtn plain" id="handAskStop">Stop this device</button>
+  </div>
+</div>
+
 <div class="dialog" id="stopDialog" hidden role="dialog" aria-modal="true" aria-labelledby="stopQ">
   <div>
     <b id="stopQ">Stop sharing?</b>
-    <span>Your followers will no longer see the boat. To share again you would start a new trip.</span>
+    <span id="stopText">Your followers will no longer see the boat. To share again you would start a new trip.</span>
+    <button type="button" class="bigbtn go" id="stopArr">I've arrived</button>
+    <button type="button" class="bigbtn" id="stopHere" hidden>Stop only this device (trip keeps going)</button>
     <button type="button" class="bigbtn danger" id="stopYes">Stop sharing</button>
     <button type="button" class="bigbtn plain" id="stopNo">Keep sharing</button>
   </div>
@@ -135,15 +378,27 @@
 
 </main>
 <p class="nfn"><b>Planning aid, not for navigation.</b> The captain decides.</p>
+<script src="js/first-open.js?v=20261218n1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="js/settings.js?v=20261120"></script>
-<script src="js/helpers.js?v=20261120"></script>
-<script src="js/trip-math.js?v=20261129"></script>
-<script src="js/tracker-api.js?v=20261127"></script>
-<script src="js/queue.js?v=20261129"></script>
-<script src="js/tripmap.js?v=20261127"></script>
-<script src="js/live.js?v=20261130"></script>
-<script src="js/livemenu.js?v=20261126b"></script>
-<script src="js/frame.js?v=20261202"></script>
+<script src="js/settings.js?v=20261218n1"></script>
+<script src="js/helpers.js?v=20261218n1"></script>
+<script src="js/trip-math.js?v=20261218n1"></script>
+<script src="js/tracker-api.js?v=20261218n1"></script>
+<script src="js/queue.js?v=20261218n1"></script>
+<script src="js/radar.js?v=20261218n1"></script>
+<script src="js/tripmap.js?v=20261218n1"></script>
+<script src="js/qrcode.js?v=20261218n1"></script>
+<script src="js/trip-events.js?v=20261218n1"></script>
+<script src="js/forecast.js?v=20261218n1"></script>
+<script src="js/period.js?v=20261218n1"></script>
+<script src="js/route-weather.js?v=20261218n1"></script>
+<script src="js/views.js?v=20261218n1"></script>
+<script src="js/live.js?v=20261218n1"></script>
+<script src="js/livemenu.js?v=20261218n1"></script>
+<script src="js/mytrips.js?v=20261218n1"></script>
+<script src="js/frame.js?v=20261218n1"></script>
+<script src="js/tips.js?v=20261218n1"></script>
+<script src="js/offline.js?v=20261218n1"></script>
+<script src="js/self-update.js?v=20261218n1"></script>
 </body>
 </html>

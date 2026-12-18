@@ -45,7 +45,7 @@ for d in next beta; do
   loadfail=0
   for f in $d/js/*.js; do node --check "$f" 2>/dev/null || { bad "$f does not load"; loadfail=1; }; done
   [ $loadfail -eq 0 ] && pass "every $d/js file loads"
-  if out=$(node --test $d/test/trip.test.js 2>&1); then
+  if out=$(node --test $d/test/*.test.js 2>&1); then
     pass "$d trip checks: $(printf '%s' "$out" | grep -E '^# pass' | sed 's/# //')"
   else bad "$d trip checks failed: $(printf '%s' "$out" | grep -E '^not ok' | head -5 | tr '\n' ' ')"; fi
 done
@@ -53,32 +53,41 @@ done
 if [ -d beta ] && grep -rn "cx:next:" beta --include=*.js --include=*.html | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|<!--|\*)' | grep -q .; then
   bad "beta/ code names cx:next: (beta must save under cx:beta: only)"
 elif [ -d beta ]; then pass "beta/ saves under its own names (no cx:next: in code)"; fi
+# Next keeps the preview's own names (beta replaces next, Dec 18): no code line in next/
+# may name beta's saved names, cache or photo store, or beta's folder.
+if [ -d next ] && grep -rnE "cx:beta:|cx-beta|/beta/|\\/beta\\/" next --include=*.js --include=*.html | grep -q .; then
+  bad "next/ names cx:beta:, cx-beta or /beta/ (next must save under cx:next: only; rebuild with tools/promote-beta-to-next.sh)"
+elif [ -d next ]; then pass "next/ saves under its own names (no cx:beta:, cx-beta or /beta/)"; fi
 if printf '%s\n' "$changed" | grep -q '^tracker-service/'; then
   if [ -d tracker-service/node_modules ]; then
     (cd tracker-service && npm test >/dev/null 2>&1) && pass "tracker-service checks" || bad "tracker-service checks failed"
   else echo "NOTE  tracker-service changed: run npm ci and npm test in tracker-service/"; fi
 fi
 
-# 4b. Beta's saved copy for no signal (row 17): every beta page, script and
-# style is listed in beta/sw.js, and any change to beta bumps its VERSION so
-# phones replace the whole saved copy instead of mixing old and new files.
-if [ -f beta/sw.js ]; then
+# 4b. The saved copy for no signal (row 17), in beta/ and (from Dec 18) next/:
+# every page, script and style is listed in <dir>/sw.js, and any change to the
+# folder bumps its VERSION so phones replace the whole saved copy instead of
+# mixing old and new files.
+for d in beta next; do
+  [ -f $d/sw.js ] || continue
   missing=""
-  for f in $(cd beta && ls *.html js/*.js css/*.css); do
+  for f in $(cd $d && ls *.html js/*.js css/*.css); do
     case "$f" in family.html|tracker-test.html|trip-test.html|js/family.js) continue;; esac  # the followers' page and test pages are left alone
-    grep -q "'$f'" beta/sw.js || missing="$missing $f"
+    grep -q "'$f'" $d/sw.js || missing="$missing $f"
   done
-  if [ -n "$missing" ]; then bad "beta/sw.js does not list:$missing (add them so beta opens with no signal)"; else pass "beta/sw.js lists every beta page, script and style"; fi
-  # Open pages compare beta/version.json with the version they opened with (F10).
-  swv=$(grep -o "^var VERSION = '[^']*'" beta/sw.js | sed "s/^var VERSION = '//; s/'$//")
-  jsv=$(node -e "try{process.stdout.write(String(require('./beta/version.json').version))}catch(e){}" 2>/dev/null)
-  if [ -n "$swv" ] && [ "$swv" = "$jsv" ]; then pass "beta/version.json matches VERSION in beta/sw.js ($swv)"
-  else bad "beta/version.json says \"$jsv\" but VERSION in beta/sw.js is \"$swv\" (set both to the same; open pages would miss the update)"; fi
-  if printf '%s\n' "$changed" | grep -E '^beta/' | grep -vq '^beta/sw\.js$'; then
-    nowv=$(grep -o "^var VERSION = '[^']*'" beta/sw.js); oldv=$(git show "$base:beta/sw.js" 2>/dev/null | grep -o "^var VERSION = '[^']*'")
-    if [ -n "$oldv" ] && [ "$nowv" = "$oldv" ]; then bad "beta/ changed but VERSION in beta/sw.js did not (phones would keep a mixed saved copy)"; else pass "beta/sw.js VERSION is new for this change"; fi
+  if [ -n "$missing" ]; then bad "$d/sw.js does not list:$missing (add them so $d opens with no signal)"; else pass "$d/sw.js lists every $d page, script and style"; fi
+  # Open pages compare <dir>/version.json with the version they opened with (F10).
+  swv=$(grep -o "^var VERSION = '[^']*'" $d/sw.js | sed "s/^var VERSION = '//; s/'$//")
+  jsv=$(node -e "try{process.stdout.write(String(require('./$d/version.json').version))}catch(e){}" 2>/dev/null)
+  if [ -n "$swv" ] && [ "$swv" = "$jsv" ]; then pass "$d/version.json matches VERSION in $d/sw.js ($swv)"
+  else bad "$d/version.json says \"$jsv\" but VERSION in $d/sw.js is \"$swv\" (set both to the same; open pages would miss the update)"; fi
+  if grep -q "^var CACHE = 'cx-$d-app-' + VERSION;" $d/sw.js; then pass "$d/sw.js cache name is cx-$d-app-…"
+  else bad "$d/sw.js cache name is not cx-$d-app-… (it would mix with the other copy's saved files)"; fi
+  if printf '%s\n' "$changed" | grep -E "^$d/" | grep -vq "^$d/sw\.js$"; then
+    nowv=$(grep -o "^var VERSION = '[^']*'" $d/sw.js); oldv=$(git show "$base:$d/sw.js" 2>/dev/null | grep -o "^var VERSION = '[^']*'")
+    if [ -n "$oldv" ] && [ "$nowv" = "$oldv" ]; then bad "$d/ changed but VERSION in $d/sw.js did not (phones would keep a mixed saved copy)"; else pass "$d/sw.js VERSION is new for this change"; fi
   fi
-fi
+done
 
 # 5. Version tags: a changed next/ or beta/ js or css file should carry a new ?v= tag.
 for f in $(printf '%s\n' "$changed" | grep -E '^(next|beta)/(js|css)/'); do
