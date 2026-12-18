@@ -141,7 +141,11 @@
 
     // The bar under the map.
     var bar = doc.createElement('div');
-    bar.className = 'rbar';
+    // opts.compact (Live and the tracking page, whose maps are small on a phone): one row, the
+    // picture's time on the left ("4:10 PM EST" over "Radar · 18 min ago" or "forecast") and the
+    // slider filling the rest; no "2 hr ago / Now / Forecast" row (the "Now" tick and the dashed
+    // forecast part of the track stay). At large text it wraps to two rows.
+    bar.className = 'rbar' + (opts.compact ? ' rbar-compact' : '');
     bar.hidden = true;
     bar.innerHTML =
       '<p class="rbar-msg" role="status"></p>' +
@@ -172,7 +176,7 @@
     // Large text on a narrow map: when "2 hr ago", "Now" and "Forecast" do not fit in one line,
     // only "Now" stays (the label above gives each picture's time and says "forecast").
     function fitScale() {
-      if (scale.hidden || !scale.clientWidth) return;
+      if (opts.compact || scale.hidden || !scale.clientWidth) return;
       scale.classList.remove('is-tight');
       var o = oldLbl.getBoundingClientRect(), n = nowLbl.getBoundingClientRect();
       if (scale.scrollWidth > scale.clientWidth + 1 || o.right > n.left - 4) scale.classList.add('is-tight');
@@ -194,8 +198,16 @@
     }
     function showLabel() {
       if (!data || idx < 0) return;
-      var now = Date.now(), t = label(data.list[idx], now, idx === data.nowIdx, opts.zone);
-      timeEl.textContent = t;
+      var now = Date.now(), f = data.list[idx], latest = idx === data.nowIdx, t = label(f, now, latest, opts.zone);
+      // The same words as the slider's value text, in parts, so the compact bar can put the clock
+      // time on its own line (the separator and "latest, " are hidden there; the "Now" tick shows it).
+      var clk = clock(f.time, opts.zone);
+      timeEl.textContent = '';
+      [['rt-clock', clk], ['rt-sep', ' \u00b7 '], ['rt-latest', f.forecast || !latest ? '' : 'latest, '],
+        ['rt-rest', f.forecast ? 'forecast' : ago(f.time, now)]].forEach(function (p) {
+        if (!p[1]) return;
+        var sp = doc.createElement('span'); sp.className = p[0]; sp.textContent = p[1]; timeEl.appendChild(sp);
+      });
       oldLbl.textContent = ago(data.list[0].time, now);
       fitScale();
       range.setAttribute('aria-valuetext', t);
