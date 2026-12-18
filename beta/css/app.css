@@ -34,13 +34,17 @@ body.mapfull #mapwrap{position:fixed;inset:0;z-index:2000;background:var(--bg);p
 body.mapfull #map{flex:1;height:auto;border-radius:0;border:0}
 body.mapfull .maprow{padding:8px 12px}
 .maprow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:14px;color:var(--soft);flex-wrap:wrap}
-/* The route coloured by leg (Batch 7, js/map.js): strokes from the look's names; red is also dashed,
-   so colour is never the only sign. Night's own lines (solid, dotted, dashed) are in css/look.css. */
+/* The route coloured by leg (Batch 7, js/map.js): strokes from the look's names, all solid (RJ, Dec 18:
+   the colour and the legend words tell them apart); dotted white is kept for "no forecast".
+   Night's own lines (thin, dashed, thick, dotted) are in css/look.css. */
 .leg{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:5px}
 .leg-go{stroke:var(--go)}
 .leg-maybe{stroke:var(--maybefill)}
-.leg-no{stroke:var(--no);stroke-width:6px;stroke-dasharray:10 7;stroke-linecap:butt}
-.leg-none{stroke:#5cc8ff;stroke-width:3px;stroke-dasharray:6 6}
+.leg-no{stroke:var(--no)}
+.leg-none{stroke:#FFFFFF;stroke-dasharray:0.1 9}
+/* The dark casing under each leg (fix round): 2 px wider than its leg and solid, so every leg (amber
+   and the white dots too) stands at least 3:1 against the pale chart. */
+.leg-case{fill:none;stroke:#0B1D2C;stroke-opacity:.55;stroke-width:7px;stroke-linecap:round;stroke-linejoin:round}
 .leglegend{margin-top:8px;font-size:14px;line-height:1.35;color:var(--soft)}
 #mapCard:not(.legs) .leglegend{display:none}
 .leglegend ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
@@ -98,7 +102,12 @@ input[type=password]{background:var(--field);color:var(--ink);border:1px solid v
 .tm-hasbtns .leaflet-top.leaflet-right{left:0}
 .tm-btns.leaflet-control{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;max-width:calc(100% - 12px);margin:6px 6px 0 0}
 .tm-btn{min-height:44px;padding:0 10px;border-radius:999px;border:1px solid var(--edge);background:var(--mapbtn);color:var(--onmapbtn);font:600 14.5px/1.1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
-.tm-btn.on{background:var(--sel);border-color:var(--sel);color:var(--onsel)}
+/* The Chart | Satellite switch (RJ, Dec 18): two buttons joined in one pill; the side that is on is filled. */
+.tm-seg{display:flex;border-radius:999px;border:1px solid var(--edge);background:var(--mapbtn);box-shadow:0 1px 4px rgba(0,0,0,.25);overflow:hidden}
+.tm-seg .tm-btn{border:0;border-radius:0;box-shadow:none;padding:0 10px}
+.tm-seg .tm-btn+.tm-btn{border-left:1px solid var(--edge)}
+.tm-seg .tm-btn[aria-pressed="true"]{background:var(--sel);color:var(--onsel)}
+.tm-seg .tm-btn:focus-visible{outline-offset:-4px}
 .tm-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .tm-btn[hidden]{display:none}
 /* Find boat keeps its place while it is hidden, so the row never shifts when it appears (fix wave 7). */

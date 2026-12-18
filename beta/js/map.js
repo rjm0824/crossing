@@ -5,7 +5,7 @@ function initMap(){
   // and pinch it (F13). Full screen gives one-finger moving back. No + and −.
   const touch=window.matchMedia&&matchMedia('(pointer: coarse)').matches;
   map=L.map('map',{zoomControl:false,attributionControl:true,dragging:!touch});
-  const chart=addChartLayers(map);   // tripmap.js (row 239: satellite up close; Satellite button)
+  const chart=addChartLayers(map);   // tripmap.js (row 239: satellite up close; Chart | Satellite switch)
   const whole=()=>map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   chart.addButton('Whole route',whole);
   if(touch){
@@ -21,7 +21,9 @@ function initMap(){
    {color:'#5cc8ff',weight:3,dashArray:'6 6'}).addTo(map);
   legGroup=L.layerGroup().addTo(map);
   if(LEG_PICK)drawLegs(LEG_PICK);
-  RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:'#fff',weight:1,fillColor:p.ocean?'#f2b33d':'#5cc8ff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
+  // Route points: never a leg colour (green, amber, red), so a dot never reads as a forecast level.
+  // Gulf Stream (ocean) points dark with a white edge; the others white with a dark edge.
+  RT.wp.forEach((p,i)=>L.circleMarker([p.lat,p.lon],{radius:5,color:p.ocean?'#fff':'#0B1D2C',weight:2,fillColor:p.ocean?'#0B1D2C':'#fff',fillOpacity:1}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`));
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   $('fullBtn').onclick=()=>{const on=document.body.classList.toggle('mapfull');$('fullBtn').textContent=on?'✕ Close':'⛶ Full screen';
     if(touch)on?map.dragging.enable():map.dragging.disable();
@@ -32,9 +34,13 @@ function initMap(){
 // ---------- The route coloured by leg (Batch 7) ----------
 // Each leg between two route points takes the colour of the picked departure's forecast at the
 // hours the boat passes its ends, against the captain's limits (TripMath.legLevels: the GO call's
-// own rules). Light and Dark: green within the limits, amber crossable not comfortable, red (also
-// dashed) over a limit. Night: all red, told apart by the line (solid, dotted, dashed); see the
-// .leg rules in css/app.css and css/look.css. With no departure or no forecast: the plain route.
+// own rules). Light and Dark (RJ, Dec 18): solid green within the limits, solid amber crossable not
+// comfortable, solid red over a limit; dotted white where there is no forecast. Night: all red, told
+// apart by the line (thin, dashed, thick, dotted); see the .leg rules in css/app.css and css/look.css.
+// A departure the forecast does not fully cover (the call says No data), or none at all (Past, or
+// the forecast doesn't reach the day): the whole route dotted, never part coloured. Each leg sits on
+// a dark casing (.leg-case, a little wider) so the amber and the white dots show on the pale chart.
+// Until the first call is made the plain route shows.
 // The colours describe the forecast against the captain's limits, nothing more. The captain decides.
 let legGroup=null,LEG_PICK=null;
 function legTrackIdx(){   // where each route point sits on the drawn line
@@ -52,16 +58,17 @@ function drawLegs(o){
   LEG_PICK=o||null;
   if(!legGroup)return;   // the map is not up yet: drawn when it is
   legGroup.clearLayers();
-  const lv=o&&o.rows?TripMath.legLevels(o.rows):[];
-  const show=lv.some(l=>l!=='none');
-  if(show&&map.hasLayer(routeLine))map.removeLayer(routeLine);
-  if(!show){if(!map.hasLayer(routeLine))routeLine.addTo(map);$('mapCard').classList.remove('legs');return;}
+  const lv=o&&o.rows&&o.level>=0?TripMath.legLevels(o.rows):RT.wp.slice(1).map(()=>'none');
+  if(map.hasLayer(routeLine))map.removeLayer(routeLine);
   const idx=legTrackIdx(),T=RT.track;
-  lv.forEach((l,i)=>{
+  const lines=lv.map((l,i)=>{
     const pts=T.slice(idx[i],idx[i+1]+1).map(p=>[p.lat,p.lon]);
     if(pts.length<2)pts.push([RT.wp[i+1].lat,RT.wp[i+1].lon]);
-    L.polyline(pts,{className:'leg leg-'+l,interactive:false,weight:5,lineCap:'round'}).addTo(legGroup);
+    return pts;
   });
+  // All the casings first, then the legs on top, so no casing covers the end of the leg before it.
+  lines.forEach((pts,i)=>L.polyline(pts,{className:'leg-case leg-case-'+lv[i],interactive:false,weight:7,lineCap:'round'}).addTo(legGroup));
+  lines.forEach((pts,i)=>L.polyline(pts,{className:'leg leg-'+lv[i],interactive:false,weight:5,lineCap:'round'}).addTo(legGroup));
   $('mapCard').classList.add('legs');
 }
 let radarFrames=[],radarIdx=0,radarTimer=null,radarLayers=[];

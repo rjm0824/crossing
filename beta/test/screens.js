@@ -234,29 +234,50 @@ async function checkMapButtons(page, mapSel, want) {
   r.buttons.forEach(function (b) {
     ok(b.h >= 44, b.text + ' is ' + px(b.h) + ' tall');
     ok(b.inside, b.text + ' is not fully inside the ' + px(r.mapH) + ' map');
-    ok(!b.pressed, b.text + ' has aria-pressed');
+    // The Chart | Satellite switch (RJ, Dec 18): its two sides carry aria-pressed; no other map button does.
+    if (b.text === 'Chart' || b.text === 'Satellite') ok(b.pressed, b.text + ' (switch side) has no aria-pressed');
+    else ok(!b.pressed, b.text + ' has aria-pressed');
   });
+  if (want.indexOf('Chart') >= 0) {
+    var g = await page.evaluate(function (mapSel) {
+      var s = document.querySelector(mapSel + ' .tm-seg');
+      return s && { role: s.getAttribute('role'), label: s.getAttribute('aria-label'), n: s.querySelectorAll('button').length };
+    }, mapSel);
+    ok(g && g.role === 'group' && g.label && g.n === 2, 'Chart | Satellite is not one labelled group of two buttons: ' + JSON.stringify(g));
+  }
 }
 function mapBtn(mapSel, text) { return mapSel + ' .leaflet-control-container button:text-is("' + text + '")'; }
+// The Chart | Satellite switch: which side is pressed, and is it filled (the selected colour, like Crossing / Just tracking).
 async function btnState(page, mapSel) {
   return page.evaluate(function (mapSel) {
-    var b = document.querySelector(mapSel + ' .leaflet-control-container button');
-    return { text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label'), pressed: b.hasAttribute('aria-pressed'), saved: localStorage.getItem('cx:beta:mapSat') };
+    var probe = document.createElement('div'); probe.style.background = 'var(--sel)'; document.body.appendChild(probe);
+    var sel = getComputedStyle(probe).backgroundColor; probe.remove();
+    var side = function (t) {
+      var b = Array.prototype.filter.call(document.querySelectorAll(mapSel + ' .tm-seg button'), function (x) { return x.textContent.trim() === t; })[0];
+      return b ? { pressed: b.getAttribute('aria-pressed'), filled: getComputedStyle(b).backgroundColor === sel } : null;
+    };
+    return { chart: side('Chart'), sat: side('Satellite'), saved: localStorage.getItem('cx:beta:mapSat') };
   }, mapSel);
 }
-// Tap Satellite: it reads Chart ("Show chart"); tap again: back to Satellite.
+function sideOn(s, which) {
+  var on = which === 'sat' ? s.sat : s.chart, off = which === 'sat' ? s.chart : s.sat;
+  return !!(on && off && on.pressed === 'true' && on.filled && off.pressed === 'false' && !off.filled);
+}
+// Chart | Satellite: Chart is on (filled) at first; tap Satellite: that side fills; tap Chart: back.
 // remembered: whether cx:beta:mapSat is saved (captain's phone yes, family page no).
 async function checkSatToggle(page, mapSel, remembered) {
   var a = await btnState(page, mapSel);
-  ok(a.text === 'Satellite' && a.name === 'Show satellite', 'before: "' + a.text + '" / "' + a.name + '"');
+  ok(sideOn(a, 'chart'), 'before: Chart is not the filled, pressed side: ' + JSON.stringify(a));
   await page.click(mapBtn(mapSel, 'Satellite')); await page.waitForTimeout(100);
   var b = await btnState(page, mapSel);
-  ok(b.text === 'Chart' && b.name === 'Show chart', 'after a tap: "' + b.text + '" / "' + b.name + '"');
-  ok(!b.pressed, 'has aria-pressed');
+  ok(sideOn(b, 'sat'), 'after tapping Satellite: ' + JSON.stringify(b));
   ok(remembered ? b.saved === '1' : b.saved === null, 'cx:beta:mapSat is ' + b.saved);
+  await page.click(mapBtn(mapSel, 'Satellite')); await page.waitForTimeout(100);
+  ok(sideOn(await btnState(page, mapSel), 'sat'), 'tapping Satellite again turned it off (a switch side stays on)');
   await page.click(mapBtn(mapSel, 'Chart')); await page.waitForTimeout(100);
   var c = await btnState(page, mapSel);
-  ok(c.text === 'Satellite' && c.name === 'Show satellite', 'after a second tap: "' + c.text + '" / "' + c.name + '"');
+  ok(sideOn(c, 'chart'), 'after tapping Chart: ' + JSON.stringify(c));
+  ok(remembered ? c.saved === '0' : c.saved === null, 'cx:beta:mapSat is ' + c.saved + ' after Chart');
 }
 // Whole route: the dashed route line is all inside the map.
 async function checkWholeRoute(page, mapSel) {
@@ -290,7 +311,7 @@ async function checkFindBoat(page, mapSel) {
   ok(d !== null, 'no boat on the map');
   ok(d <= 4, 'boat is ' + px(d) + ' from the middle of the map');
 }
-var TRIP_BUTTONS = ['Satellite', 'Find boat', 'Whole route'];
+var TRIP_BUTTONS = ['Chart', 'Satellite', 'Find boat', 'Whole route'];
 
 // ---- Helpers run in the page ----
 function rect(page, sel) {
@@ -528,7 +549,7 @@ var CHECKS = [
   { name: 'Live map: no + and −; Satellite, Find boat, Whole route buttons (44 px, inside the map); pinch zoom on (F8, F13)', sizes: ['phone', 'ipad'], shot: 'map-buttons', run: async function (page) {
     await checkMapButtons(page, '#map', TRIP_BUTTONS);
   } },
-  { name: 'Live map at its smallest (120 px tall): all three buttons fit inside, in one row', sizes: ['phone', 'small', 'text200'], run: async function (page, size) {
+  { name: 'Live map at its smallest (120 px tall): the Chart | Satellite switch and the buttons fit inside (one row from 360 px wide)', sizes: ['phone', 'small', 'text200'], run: async function (page, size) {
     if (size === 'text200') {
       // 200 % text: the buttons wrap, so the map keeps at least their height + 60 px (fix wave 5).
       if (SHOTS) {
@@ -547,11 +568,21 @@ var CHECKS = [
       } finally { await page.setViewportSize({ width: 195, height: 422 }); await page.waitForTimeout(400); }
       return;
     }
+    if (page.viewportSize().width < 360) {
+      var nat = await page.evaluate(function () { var m = document.getElementById('map'); return { mapH: m.getBoundingClientRect().height, barH: m.querySelector('.tm-btns').getBoundingClientRect().height }; });
+      ok(nat.mapH >= nat.barH + 60 - 1, 'narrow phone: map ' + px(nat.mapH) + ' tall with ' + px(nat.barH) + ' of buttons');
+    }
     await page.evaluate(function () { document.getElementById('map').style.height = '120px'; });
     await page.waitForTimeout(100);
     if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-120px-' + page.viewportSize().width + '.png') });
     var tops = await page.$$eval('#map .tm-btn', function (l) { return l.filter(function (b) { return !b.hidden; }).map(function (b) { return Math.round(b.getBoundingClientRect().top); }); });
-    ok(tops.every(function (t) { return Math.abs(t - tops[0]) <= 1; }), 'buttons are not in one row on a 120 px map (tops ' + tops.join(', ') + ')');
+    var widths = await page.$$eval('#map .tm-btn', function (l) { return l.map(function (b) { return Math.round(b.getBoundingClientRect().width); }).join('+') + ' in a ' + Math.round(document.getElementById('map').getBoundingClientRect().width) + ' px map'; });
+    // One row on a phone 360 px wide or more. On a narrower phone (320 px) the Chart | Satellite switch,
+    // Find boat and Whole route need about 330 px, so Whole route goes to a second row (still inside a
+    // 120 px map; live.js keeps the map at least the buttons' height + 60 px). The switch never splits.
+    var narrow = page.viewportSize().width < 360;
+    if (!narrow) ok(tops.every(function (t) { return Math.abs(t - tops[0]) <= 1; }), 'buttons are not in one row on a 120 px map (tops ' + tops.join(', ') + '; widths ' + widths + ')');
+    else ok(Math.abs(tops[0] - tops[1]) <= 1 && new Set(tops.map(function (t) { return Math.round(t / 10); })).size <= 2, 'the switch splits or the buttons take more than two rows (tops ' + tops.join(', ') + '; widths ' + widths + ')');
     try { await checkMapButtons(page, '#map', TRIP_BUTTONS); }
     finally { await page.evaluate(function () { document.getElementById('map').style.height = ''; window.dispatchEvent(new Event('resize')); }); await page.waitForTimeout(300); }
   } },
@@ -567,7 +598,7 @@ var CHECKS = [
     ok(Math.abs(r.a - r.b) < 0.5, 'Satellite moved ' + px(r.b - r.a) + ' when Find boat hid');
     ok(r.seen === 'hidden', 'Find boat still seen with no boat (' + r.seen + ')');
   } },
-  { name: 'Live map: Satellite reads Chart ("Show chart") while on, remembered on this phone', sizes: ['phone'], run: async function (page) {
+  { name: 'Live map: Chart | Satellite switch, the on side filled, remembered on this phone', sizes: ['phone'], run: async function (page) {
     await checkSatToggle(page, '#map', true);
   } },
   { name: 'Live map: Whole route shows the full route; Find boat puts the boat in the middle', sizes: ['phone'], run: async function (page) {
@@ -735,7 +766,7 @@ var SCENARIOS = [
     var got = rows.map(function (b) { return b.text; });
     ok(JSON.stringify(got) === JSON.stringify(SHEET_ROWS), rows.length + ' rows: ' + got.join(' | '));
   } },
-  { name: 'family page map: no + and −; Satellite / Chart (not saved), Find boat, Whole route', size: 'phone', shot: 'family-map',
+  { name: 'family page map: no + and −; Chart | Satellite (not saved), Find boat, Whole route', size: 'phone', shot: 'family-map',
     opts: { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
     await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
     await checkMapButtons(page, '#map', TRIP_BUTTONS);
@@ -751,7 +782,7 @@ var SCENARIOS = [
   { name: 'Plan map: no + and −; Satellite and Whole route; one finger scrolls the page, two fingers move the map', size: 'phone', shot: 'plan-map',
     opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
     await page.locator('#map').scrollIntoViewIfNeeded();
-    await checkMapButtons(page, '#map', ['Satellite', 'Whole route']);
+    await checkMapButtons(page, '#map', ['Chart', 'Satellite', 'Whole route']);
     await checkSatToggle(page, '#map', true);
     await checkWholeRoute(page, '#map');
     var d = await page.evaluate(function () { return { drag: map.dragging.enabled(), pinch: map.touchZoom.enabled(), ta: getComputedStyle(document.getElementById('map')).touchAction }; });
@@ -1107,7 +1138,7 @@ SCENARIOS.push({ name: 'home-port picker map: Satellite only (no Whole route), n
   await page.click('#adjBtn'); await page.waitForTimeout(200);
   await page.locator('#hpBtn').scrollIntoViewIfNeeded();
   await page.click('#hpBtn'); await page.waitForSelector('#hpMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
-  await checkMapButtons(page, '#hpMap', ['Satellite']);
+  await checkMapButtons(page, '#hpMap', ['Chart', 'Satellite']);
 } });
 var PAST = { 'cx:beta:pasttrips': [{ id: 'p1', startedAt: Date.now() - 86400e3, endedAt: Date.now() - 80000e3, durationMin: 160, distanceNm: 60, positions: 4,
   track: [[26.77, -80.03], [26.85, -79.6], [26.9, -79.1], [26.77, -77.33]], route: 'abaco', home: false, endedHow: 'arrived' }] };
@@ -1117,7 +1148,7 @@ SCENARIOS.push({ name: 'My Trips past-trip map: no + and \u2212; Satellite and W
   await page.waitForSelector('.pmap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
   await page.locator('.pmap').scrollIntoViewIfNeeded();
   if (SHOTS) await page.locator('.pmap').screenshot({ path: path.join(SHOTS, 'mytrips-past-map.png') });
-  await checkMapButtons(page, '.pmap', ['Satellite', 'Whole route']);
+  await checkMapButtons(page, '.pmap', ['Chart', 'Satellite', 'Whole route']);
   await page.click(mapBtn('.pmap', 'Whole route')); await page.waitForTimeout(300);
 } });
 var MYROUTE = { 'cx:beta:setup': { prefilled: 'friend', agreedAt: Date.now(), boat: { name: 'My boat', type: 'Center console', length: '30', engines: 'twin outboards', cruiseKt: 26, tankGal: 300, burnGph: 30 },
@@ -1135,7 +1166,7 @@ SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Who
   await page.click('#rtMine');
   await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
   if (SHOTS) await page.locator('#obMap').screenshot({ path: path.join(SHOTS, 'onboard-route-map.png') });
-  await checkMapButtons(page, '#obMap', ['Satellite', 'Whole route']);
+  await checkMapButtons(page, '#obMap', ['Chart', 'Satellite', 'Whole route']);
   await checkWholeRoute(page, '#obMap');
 } });
 
@@ -2394,7 +2425,15 @@ function legState(page) {
     });
     var lg = document.getElementById('legLegend'), r = lg.getBoundingClientRect();
     var probe = function (v) { var d = document.createElement('div'); d.style.color = 'var(' + v + ')'; document.body.appendChild(d); var c = getComputedStyle(d).color; d.remove(); return c; };
-    return { want: want, got: got, dep: o ? o.dep.getTime() : null, plain: !!document.querySelector('#map path[stroke-dasharray="6 6"]'),
+    // The dark casing under each leg (fix round): one per leg, wider than its leg.
+    var cases = Array.prototype.map.call(document.querySelectorAll('#map path.leg-case'), function (p) {
+      var cs = getComputedStyle(p); return { stroke: cs.stroke, op: parseFloat(cs.strokeOpacity), width: parseFloat(cs.strokeWidth), dash: cs.strokeDasharray };
+    });
+    // The route-point dots (circle markers): their fill and edge.
+    var dots = Array.prototype.map.call(document.querySelectorAll('#map .leaflet-overlay-pane path.leaflet-interactive'), function (p) {
+      var cs = getComputedStyle(p); return { fill: cs.fill, stroke: cs.stroke };
+    });
+    return { want: want, got: got, cases: cases, dots: dots, maybeCol: probe('--maybe'), dep: o ? o.dep.getTime() : null, plain: !!document.querySelector('#map path[stroke-dasharray="6 6"]'),
       legend: { shown: lg.checkVisibility() && r.height > 0, text: lg.innerText.replace(/\s+/g, ' ').trim(),
         sizes: Array.prototype.map.call(lg.querySelectorAll('li span, p'), function (e) { return e.checkVisibility() ? parseFloat(getComputedStyle(e).fontSize) : 99; }) },
       colours: { go: probe('--go'), maybe: probe('--maybefill'), no: probe('--no') } };
@@ -2405,6 +2444,37 @@ function legsMatch(st, where) {
   var got = st.got.map(function (g) { return g.lv; }).join(',');
   ok(got === st.want.join(','), where + ': map legs ' + got + ', the departure says ' + st.want.join(','));
   ok(!st.plain, where + ': the plain dashed route still shows under the legs');
+}
+// Contrast of a casing (colour at an opacity) laid over a map colour, against that map colour.
+function rgbOf(c) { var m = /rgba?\(([^)]+)\)/.exec(c); var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return v.slice(0, 3); }
+function lumOf(v) { return v.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }).reduce(function (a, x, i) { return a + x * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+function casingContrast(cs, mapRgb) {
+  var c = rgbOf(cs.stroke), a = isNaN(cs.op) ? 1 : cs.op;
+  var mix = c.map(function (x, i) { return x * a + mapRgb[i] * (1 - a); });
+  var l1 = lumOf(mix), l2 = lumOf(mapRgb);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+// Light and Dark: a casing under every leg, 2 px or so wider, at least 3:1 against the pale chart
+// sea (Esri ocean, about #D4E6F1), the paler shallows (#E8F1F6) and land (white).
+function casingsOk(st, where) {
+  ok(st.cases.length === st.got.length, where + ': ' + st.cases.length + ' casings for ' + st.got.length + ' legs');
+  st.cases.forEach(function (c, i) {
+    var g = st.got[i];
+    ok(g && c.width >= g.width + 1.5, where + ': casing ' + c.width + ' px under a ' + (g && g.width) + ' px leg');
+    ok(c.dash === 'none', where + ': casing is dashed');
+    [[212, 230, 241], [232, 241, 246], [255, 255, 255]].forEach(function (m) {
+      var k = casingContrast(c, m);
+      ok(k >= 3, where + ': casing ' + c.stroke + ' at ' + c.op + ' is ' + k.toFixed(2) + ':1 on rgb(' + m.join(',') + ')');
+    });
+  });
+}
+// The route-point dots never take a leg colour (green, amber, red).
+function dotsOk(st, where) {
+  ok(st.dots.length >= 2, where + ': no route-point dots');
+  var legCols = [st.colours.go, st.colours.maybe, st.colours.no, st.maybeCol, 'rgb(242, 179, 61)'];
+  st.dots.forEach(function (d) {
+    ok(legCols.indexOf(d.fill) < 0, where + ': a route-point dot is filled ' + d.fill + ' (a leg colour)');
+  });
 }
 async function toMap(page) { await page.$eval('#mapCard', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(300); }
 // Tap other departure times (Show all) until the legs change; the map follows each tap.
@@ -2422,7 +2492,7 @@ async function tapUntilLegsChange(page, first) {
   throw new Error('no departure time changed the legs (' + n + ' tried)');
 }
 ['light', 'dark'].forEach(function (lk) {
-  PLAN_SCENARIOS.push({ name: 'Route by leg (' + lk + '): legs in green, amber and red (red dashed), the legend in words, recoloured with the departure and the day', size: 'phone',
+  PLAN_SCENARIOS.push({ name: 'Route by leg (' + lk + '): solid green, amber and red legs on a dark casing, the legend in words, recoloured with the departure and the day', size: 'phone',
     opts: { look: lk, scheme: lk, pointWave: MIXED }, run: async function (h) {
     var page = h.page;
     if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: route-by-leg check skipped)'); return; }
@@ -2430,16 +2500,19 @@ async function tapUntilLegsChange(page, first) {
     legsMatch(st, 'first view');
     var lvs = st.got.map(function (g) { return g.lv; });
     ok(lvs.indexOf('no') >= 0 && lvs.indexOf('go') >= 0, 'want a mix of legs, got ' + lvs.join(','));
+    // All three solid (RJ, Dec 18: colour plus the legend words); dotted is kept for no forecast.
     st.got.forEach(function (g) {
-      if (g.lv !== 'none') ok(g.stroke === st.colours[g.lv], g.lv + ' leg is ' + g.stroke + ', want ' + st.colours[g.lv]);
-      if (g.lv === 'no') ok(g.dash !== 'none' && g.cap === 'butt', 'a red leg is not dashed: ' + g.dash + ' ' + g.cap);
-      if (g.lv === 'go' || g.lv === 'maybe') ok(g.dash === 'none', g.lv + ' leg is dashed');
+      ok(g.lv !== 'none', 'a no-forecast leg on a departure with a full forecast');
+      ok(g.stroke === st.colours[g.lv], g.lv + ' leg is ' + g.stroke + ', want ' + st.colours[g.lv]);
+      ok(g.dash === 'none', g.lv + ' leg is not solid: ' + g.dash);
     });
     ok(st.legend.shown, 'no legend under the map');
-    ['Green: within your limits', 'Amber: crossable, not comfortable', 'Red: over your limits', 'For the departure you picked.'].forEach(function (w) {
+    ['Green: within your limits', 'Amber: crossable, not comfortable', 'Red: over your limits', 'Dotted white: no forecast', 'For the departure you picked.'].forEach(function (w) {
       ok(st.legend.text.indexOf(w) >= 0, 'legend lacks "' + w + '": ' + st.legend.text);
     });
     ok(st.legend.sizes.every(function (z) { return z >= 14; }), 'legend text under 14 px: ' + st.legend.sizes.join(','));
+    casingsOk(st, lk);
+    dotsOk(st, lk);
     var shotNow = async function () { await toMap(page); await nshot(page, 'b7-legs-' + lk); };
     if (lvs.indexOf('maybe') >= 0) await shotNow();
     var after = await tapUntilLegsChange(page, st);
@@ -2452,7 +2525,7 @@ async function tapUntilLegsChange(page, first) {
     legsMatch(await legState(page), 'another day');
   } });
 });
-PLAN_SCENARIOS.push({ name: 'Route by leg (night): all red, told apart by line (solid, dotted, dashed thicker); legend says so; Night scan passes', size: 'phone',
+PLAN_SCENARIOS.push({ name: 'Route by leg (night): all red, told apart by line (thin, dashed, thick); legend says so; Night scan passes', size: 'phone',
   opts: { look: 'night', pointWave: MIXED }, run: async function (h) {
   var page = h.page;
   if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: route-by-leg check skipped)'); return; }
@@ -2461,17 +2534,58 @@ PLAN_SCENARIOS.push({ name: 'Route by leg (night): all red, told apart by line (
   var by = {}; st.got.forEach(function (g) { by[g.lv] = g; });
   ok(by.go && by.no, 'want go and no legs in Night: ' + Object.keys(by).join(','));
   ok(by.go.dash === 'none', 'Night go leg is not solid: ' + by.go.dash);
-  ok(by.no.dash !== 'none' && by.no.width > by.go.width, 'Night no leg is not dashed and thicker: ' + by.no.dash + ' ' + by.no.width);
+  ok(by.no.dash === 'none' && by.no.width >= by.go.width + 3, 'Night no leg is not solid and thick: ' + by.no.dash + ' ' + by.no.width + ' (thin ' + by.go.width + ')');
   var after = by.maybe ? st : await tapUntilLegsChange(page, st);
   after.got.forEach(function (g) { by[g.lv] = by[g.lv] || g; });
-  ok(by.maybe && /^0\.1/.test(by.maybe.dash) && by.maybe.cap === 'round', 'Night crossable leg is not dotted: ' + JSON.stringify(by.maybe));
-  ['Solid: within your limits', 'Dotted: crossable, not comfortable', 'Dashed: over your limits', 'For the departure you picked.'].forEach(function (w) {
+  ok(by.maybe && by.maybe.dash !== 'none' && !/^0\.1/.test(by.maybe.dash) && by.maybe.cap === 'butt', 'Night crossable leg is not dashed: ' + JSON.stringify(by.maybe));
+  ['Thin: within your limits', 'Dashed: crossable, not comfortable', 'Thick: over your limits', 'Dotted: no forecast', 'For the departure you picked.'].forEach(function (w) {
     ok(st.legend.text.indexOf(w) >= 0, 'Night legend lacks "' + w + '": ' + st.legend.text);
   });
-  ok(!/Green|Amber|Red/.test(st.legend.text), 'Night legend names colours: ' + st.legend.text);
+  ok(!/Green|Amber|Red|white/.test(st.legend.text), 'Night legend names colours: ' + st.legend.text);
+  ok(st.cases.length === st.got.length, 'Night: ' + st.cases.length + ' casings for ' + st.got.length + ' legs');
+  st.cases.forEach(function (c) { var v = rgbOf(c.stroke); ok(Math.max.apply(null, v) <= 48, 'Night casing is not near-black: ' + c.stroke); });
   await toMap(page); await nshot(page, 'b7-legs-night');     // the departure with a dotted leg
   await nightOk(page, 'Plan with coloured legs');
 } });
+
+// A departure the forecast does not fully cover (the call says No data): the whole route dotted white
+// (Night: faint red dots), no coloured legs, even where some route points have a forecast (fix round,
+// item 1; RJ, Dec 18). The legend shows, with its "no forecast" line.
+['light', 'night'].forEach(function (lk) {
+PLAN_SCENARIOS.push({ name: 'Route by leg (' + lk + '): a departure past the forecast shows the whole route dotted, no coloured legs', size: 'phone',
+  opts: { look: lk, scheme: lk === 'night' ? 'dark' : lk, pointWave: MIXED }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: route-by-leg check skipped)'); return; }
+  ok((await legState(page)).got.length > 0, 'no legs before the test');
+  // The forecast runs out at the last route point (Green Turtle) from noon tomorrow (the day shown):
+  // no seas and no wind there, so later departures say No data while their first legs have a forecast.
+  await page.evaluate(function () {
+    var pt = FC.route[FC.route.length - 1], cut = function (v, i) { return i >= 36 ? null : v; };
+    pt.m.hourly.wave_height = pt.m.hourly.wave_height.map(cut);
+    pt.w.hourly.wind_speed_10m = pt.w.hourly.wind_speed_10m.map(cut);
+    render();
+  });
+  await page.waitForTimeout(200);
+  if (await page.$('#depsAll:not([hidden])')) { var t = await page.$eval('#depsAll', function (b) { return b.textContent; }); if (/Show all/.test(t)) await page.click('#depsAll'); await page.waitForTimeout(100); }
+  var nd = page.locator('#deps .dep', { hasText: 'no data' }).first();
+  ok(await nd.count(), 'no departure says no data');
+  await nd.click(); await page.waitForTimeout(150);
+  var st = await legState(page);
+  ok(/No data/.test(await page.$eval('#call', function (e) { return e.textContent; })), 'the call does not say No data');
+  var lvs = st.got.map(function (g) { return g.lv; });
+  ok(lvs.length === st.want.length && lvs.every(function (l) { return l === 'none'; }), 'coloured legs shown with no forecast for the whole route: ' + lvs.join(','));
+  ok(!st.plain, 'the plain dashed route still shows');
+  st.got.forEach(function (g) {
+    ok(/^0\.1/.test(g.dash) && g.cap === 'round', 'a no-forecast leg is not dotted: ' + g.dash + ' ' + g.cap);
+    if (lk === 'light') ok(g.stroke === 'rgb(255, 255, 255)', 'a no-forecast leg is not white: ' + g.stroke);
+  });
+  ok(st.cases.length === st.got.length, st.cases.length + ' casings for ' + st.got.length + ' dotted legs');
+  ok(st.legend.shown && st.legend.text.indexOf(lk === 'night' ? 'Dotted: no forecast' : 'Dotted white: no forecast') >= 0, 'legend lacks the no-forecast line: ' + st.legend.text);
+  if (lk === 'light') casingsOk(st, 'no forecast');
+  await toMap(page); await nshot(page, 'b7-noforecast-' + lk);
+  if (lk === 'night') await nightOk(page, 'Plan with no forecast');
+} });
+});
 
 // ---- Night fix round (Batch 6b review) ----
 // The anchor in the page heading and on the Plan tab: a drawn icon (SVG) or a text-style symbol (U+FE0E).

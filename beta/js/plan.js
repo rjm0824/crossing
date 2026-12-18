@@ -62,7 +62,8 @@ function render(){
   const select=(o,tap)=>{cur=o;
     deps.querySelectorAll('.dep').forEach(x=>{const on=x._o===o;x.classList.toggle('sel',on);x.setAttribute('aria-pressed',on?'true':'false');});
     if(tap&&!(chosen&&chosen.actual))saveDep(o.dep.getTime(),false);
-    showCall(o,o===best);renderLegs(o.level<0?null:o);drawLegs(o);renderInside(o);renderTFF(o);};
+    showCall(o,o===best);renderLegs(o.level<0?null:o);drawLegs(o);   // map.js: No data dots the whole route
+renderInside(o);renderTFF(o);};
   const draw=()=>{
     const keep=[chosen,cur].filter(Boolean).map(o=>o.dep.getTime());
     const sv=savedDep();if(sv&&sv.day===DAY)keep.push(sv.ms);
