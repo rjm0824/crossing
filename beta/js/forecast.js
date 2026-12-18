@@ -50,7 +50,7 @@ const hourKey = d => etKey(new Date(Math.round(d.getTime()/3600e3)*3600e3));
 
 // ---------- Scoring ----------
 function scoreRun(dep){
-  const rows=[],flags=[];let worstWave=0,level=0,base=0,periodWhy=''; // 0 go,1 maybe,2 no
+  const rows=[],flags=[];let worstWave=0,level=0,base=0,periodWhy='',periodN=0; // 0 go,1 maybe,2 no
   // Batch 8: wave period option (period.js), off unless switched on in Settings.
   const pOpts={on:typeof WavePeriod!=='undefined'&&WavePeriod.isOn()};
   FC.route.forEach((pt,i)=>{
@@ -73,12 +73,12 @@ function scoreRun(dep){
     // ---- Batch 8: wave period (off = no change). Lowers this point one step. ----
     base=Math.max(base,lvl);
     if(pOpts.on&&v.wave!=null){const ps=WavePeriod.step({wave:v.wave,per:v.per,name:RT.wp[i].name},pOpts);
-      if(ps.step){const nl=WavePeriod.lower(lvl,{wave:v.wave,per:v.per},pOpts);flags.push(ps.why);if(nl>lvl&&nl>level&&nl>base)periodWhy=ps.why;lvl=nl;}}
+      if(ps.step){const nl=Math.min(2,lvl+ps.step);periodN++;flags.push(ps.why);if(nl>lvl&&nl>level&&nl>base)periodWhy=ps.why;lvl=nl;}}
     level=Math.max(level,lvl);
   });
   const missing=rows.some(r=>r.v.wave==null&&r.v.wind==null);
   const out={dep,rows,flags:[...new Set(flags)],worstWave,level:missing?-1:level};
-  if(pOpts.on&&level>base&&periodWhy)out.periodWhy=periodWhy;   // Batch 8: the period rule lowered the call
+  if(pOpts.on&&level>base&&periodWhy){out.periodWhy=periodWhy;out.periodMore=periodN-1;}   // Batch 8: the period rule lowered the call; periodMore = other points with short seas
   return out;
 }
 const LV=['go','maybe','no'], LVTXT=['GO','CROSS-<br>ABLE','NO-GO'];

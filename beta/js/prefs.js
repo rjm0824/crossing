@@ -2,9 +2,9 @@
 // Saved on this device only, as cx:beta:prefs = { intervalMin, overdueMin, keepAwake, wavePeriod }.
 // wavePeriod (Batch 8): "Count wave period in the GO call", off unless turned on;
 // the Plan page reads it at once (period.js).
-// NOT CONNECTED YET (RJ, Nov 26): the Live screen is in a code freeze until
-// after the crossing and still uses 5 min, 80 min and keep-awake on. After
-// the crossing, live.js reads these values and this screen joins the Menu.
+// Reached from Menu → Settings (Batch 8 review). The tracking settings are
+// NOT CONNECTED YET (RJ, Nov 26): the Live screen still uses 5 min, 80 min and
+// keep-awake on until live.js reads these values after the crossing.
 (function () {
   var KEY = 'cx:beta:prefs';
   function $(id) { return document.getElementById(id); }
@@ -55,7 +55,7 @@
   var sw = $('wavePeriodSw');
   if (sw) {
     if (typeof WavePeriod !== 'undefined') $('wavePeriodHelp').textContent = 'Seas under ' + WavePeriod.PERIOD_UNDER_S + ' s apart and ' +
-      WavePeriod.SEAS_FROM_FT + ' ft or more lower that point one step: GO to crossable, crossable to no-go. Off by default.';
+      WavePeriod.SEAS_FROM_FT + ' ft or more lower that point one step: GO to Crossable, Crossable to No-go. Off by default.';
     var drawSw = function () {
       sw.setAttribute('aria-checked', prefs.wavePeriod ? 'true' : 'false');
       $('wavePeriodState').textContent = prefs.wavePeriod ? 'On' : 'Off';

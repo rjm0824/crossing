@@ -1139,6 +1139,18 @@
     eq(WV.isOn({ getItem: function () { throw new Error('private'); } }), false, 'storage blocked');
     eq(WV.KEY, 'cx:beta:prefs');
   });
+  check('Wave period: seconds shown the same way everywhere (5.96 s reads 5.9, never 6)', function () {
+    eq(WV.secs(5.96), '5.9', '5.96'); eq(WV.secs(5.5), '5.5', '5.5'); eq(WV.secs(5), '5', '5');
+    eq(WV.secs(6), '6', '6'); eq(WV.secs(9.99), '9.9', '9.99'); eq(WV.secs(10.6), '11', '10 s and over: whole seconds');
+    eq(WV.secs(null), '', 'missing');
+  });
+  check('Wave period: the call line names one point and counts the others', function () {
+    var why = 'Short, steep seas at the Gulf Stream: 5 s apart (2.4 ft)';
+    eq(WV.callLine(why, 0), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft)', 'one point');
+    eq(WV.callLine(why), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft)', 'count left out');
+    eq(WV.callLine(why, 1), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft), and 1 more point (see the notes)', 'two points');
+    eq(WV.callLine(why, 3), 'short, steep seas at the Gulf Stream, 5 s apart (2.4 ft), and 3 more points (see the notes)', 'four points');
+  });
   check('Wave period: "How the call works" says whether the option is on', function () {
     ok(/is on/.test(WV.howText(true)) && /6 s/.test(WV.howText(true)) && /2 ft/.test(WV.howText(true)), WV.howText(true));
     ok(/is off/.test(WV.howText(false)) && /Settings/.test(WV.howText(false)), WV.howText(false));
@@ -1211,6 +1223,15 @@
       pts = WPS.map(function (w) { return w.id === 'stream' ? Object.assign({}, calm, { wave: 2.4, per: 5 }) : w.id === 'gtc' ? Object.assign({}, calm, { wind: 18 }) : calm; });
       eq(JSON.parse(score(sandbox(true, '{"wavePeriod":true}', my), pts)).level, 1, 'per point: Crossable, not No-go');
       eq(JSON.parse(score(sandbox(true, '{"wavePeriod":true}', my), pts)).why, null, 'call not lowered by period: no call-line reason');
+    });
+    check('Wave period: switched on, the call counts every other point with short seas', function () {
+      var my = { cruiseKt: 26, seasFt: 4, windKt: 15, noNorth: true, windRule: true };
+      var calm = { wave: 1.5, per: 8, wind: 8, dir: 100, gust: 12, rain: 10, code: 1 }, steep = Object.assign({}, calm, { wave: 2.4, per: 5 });
+      var more = function (pts) { var c = sandbox(true, '{"wavePeriod":true}', my); c.__fc = fcFor(pts); return vm.runInContext('FC=__fc;(function(o){return o.periodWhy?o.periodMore:null;})(scoreRun(new Date(0)))', c); };
+      eq(more(WPS.map(function (w) { return w.id === 'stream' ? steep : calm; })), 0, 'one point');
+      eq(more(WPS.map(function (w) { return w.id === 'stream' || w.id === 'memory' || w.id === 'gtc' ? steep : calm; })), 2, 'three points');
+      var c = sandbox(true, null, my); c.__fc = fcFor(WPS.map(function () { return steep; }));
+      eq(vm.runInContext('FC=__fc;"periodMore" in scoreRun(new Date(0))', c), false, 'off: no count at all');
     });
   }
 

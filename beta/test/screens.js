@@ -2599,6 +2599,68 @@ SCENARIOS.push({ name: 'Night: Settings with the wave period switch on shows onl
   await nightOk(page, 'Settings');
 } });
 
+// ---- Batch 8 review fixes ----
+// Hour-by-hour table: periods read as the call does (5.96 s is 5.9 s), and with the switch on a
+// point the rule lowers shows its Seas colour one step worse; the call line counts the other points.
+function legsSeas(page) {
+  return page.evaluate(function () {
+    return Array.prototype.map.call(document.querySelectorAll('#legs tr td:nth-child(3)'), function (td) { return { cls: td.className, txt: td.textContent }; });
+  });
+}
+PLAN_SCENARIOS.push({ name: 'Wave period: hour table shows 5.96 s as 5.9s; off: green seas cells', size: 'phone', opts: { waveAdd: 1, wavePeriod: 5.96 }, run: async function (h) {
+  var cells = await legsSeas(h.page);
+  ok(cells.length >= 3, 'table rows: ' + cells.length);
+  ok(cells.every(function (c) { return /5\.9s/.test(c.txt) && !/\b6s/.test(c.txt); }), 'period text: ' + cells.map(function (c) { return c.txt; }).join(' | '));
+  ok(cells.every(function (c) { return c.cls === 'g'; }), 'off: seas colours ' + cells.map(function (c) { return c.cls; }).join(','));
+} });
+['dark', 'night'].forEach(function (look) {
+  PLAN_SCENARIOS.push({ name: 'Wave period on (' + look + '): seas cells one step worse, call line counts the other points', size: 'phone',
+    opts: { look: look, waveAdd: 1, wavePeriod: 5.96, prefs: { wavePeriod: true } }, run: async function (h) {
+    var cells = await legsSeas(h.page), st = await periodState(h.page);
+    ok(cells.every(function (c) { return c.cls === 'm'; }), 'on: seas colours ' + cells.map(function (c) { return c.cls; }).join(','));
+    ok(/5\.9 s apart/.test(st.why) && /, and \d+ more points? \(see the notes\)\.$/.test(st.why), 'call line: ' + st.why);
+    var n = st.flags.filter(function (f) { return /^Short, steep seas at /.test(f); }).length;
+    ok(n >= 2, 'several notes: ' + n);
+    if (SHOTS) {
+      await h.page.evaluate(function () { document.getElementById('legsCard').scrollIntoView({ block: 'start' }); });
+      await h.page.waitForTimeout(200);
+      await h.page.screenshot({ path: path.join(SHOTS, 'phone-wave-period-table-' + look + '.png') });
+    }
+    if (look === 'night') await nightOk(h.page, 'Plan hour table, wave period on');
+  } });
+});
+// Menu → Settings (the only way in from the app).
+['dark', 'night'].forEach(function (look) {
+  SCENARIOS.push({ name: 'Menu (' + look + '): a Settings row opens Settings; tracking warning sits in the Tracking card', size: 'phone',
+    opts: { noTrip: true, file: 'menu.html', waitFor: '#menuSettings', look: look }, run: async function (page) {
+    var r = await page.evaluate(function () { var a = document.getElementById('menuSettings'); return { h: a.getBoundingClientRect().height, t: a.textContent }; });
+    ok(r.h >= 44 && /Settings/.test(r.t) && /the GO call/.test(r.t), 'Menu row: ' + JSON.stringify(r));
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-menu-settings-' + look + '.png') });
+    if (look === 'night') await nightOk(page, 'Menu');
+    await page.click('#menuSettings');
+    await page.waitForURL(/\/settings\.html/, { timeout: 5000 });
+    await page.waitForSelector('#wavePeriodSw');
+    var w = await page.evaluate(function () { var f = document.querySelector('.fwarn'); return { inCard: !!f.closest('section.card[aria-labelledby="trackTitle"]'), t: f.textContent }; });
+    ok(w.inCard && /^Tracking settings are not connected yet/.test(w.t), 'warning: ' + JSON.stringify(w));
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-settings-' + look + '.png'), fullPage: true });
+    if (look === 'night') await nightOk(page, 'Settings from Menu');
+  } });
+});
+// Backup link keeps the wave period choice.
+SCENARIOS.push({ name: 'Share: a backup link carries "Wave period counted in the GO call" and restores it', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#backupBtn', seed: { 'cx:beta:prefs': { intervalMin: 10, overdueMin: 60, keepAwake: false, wavePeriod: true } } }, run: async function (page) {
+  await page.click('#backupBtn');
+  var link = await page.inputValue('#linkText'), list = await page.textContent('#linkList');
+  ok(/Wave period counted in the GO call/.test(list), 'review list: ' + list);
+  await page.evaluate(function () { localStorage.setItem('cx:beta:prefs', JSON.stringify({ intervalMin: 5, wavePeriod: false })); });
+  await page.goto('about:blank'); await page.goto(link, { waitUntil: 'load' });
+  await page.waitForSelector('#openUse');
+  ok(/Wave period counted in the GO call/.test(await page.textContent('#openList')), 'opened list says it');
+  await page.click('#openUse');
+  var pr = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:prefs')); });
+  ok(pr.wavePeriod === true && pr.intervalMin === 10 && pr.overdueMin === 60 && pr.keepAwake === false, 'restored: ' + JSON.stringify(pr));
+} });
+
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {
     for (var trip of ['fresh', 'ended']) {

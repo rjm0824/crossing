@@ -87,12 +87,10 @@ function showCall(o,isBest){
   const lead=o.actual?'Left at':o.captain?'Captain\'s departure':isBest?'Best departure':'Departure';
   if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>The forecast doesn't cover this time.</div>`;$('flags').innerHTML='';return;}
   const txt=o.level===0?(o.dark?'Go, but arrives after dark':'Looks like a go'):o.level===1?'Crossable, not comfortable':'Not today';
-  $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}${o.periodWhy?`<span class="pwhy">Lowered one step: ${esc(periodLine(o.periodWhy))}.</span>`:''}</div>`;
+  $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}${o.periodWhy?`<span class="pwhy">Lowered one step: ${esc(WavePeriod.callLine(o.periodWhy,o.periodMore))}.</span>`:''}</div>`;
   $('flags').innerHTML=o.flags.map(f=>`<li>${esc(f)}</li>`).join('')||'<li>No wind-against-Stream, storm or gust flags.</li>';
   renderTiles(o,arr);
 }
-// Batch 8: the wave period reason, for the call line ("short, steep seas at the Gulf Stream, 5 s apart (2.4 ft)").
-function periodLine(why){return why.charAt(0).toLowerCase()+why.slice(1).replace(': ',', ');}
 // Seas · Wind · Arrive for the chosen departure (Plan page part A, row 11): the
 // worst seas and the strongest wind along the route, and the arrival time.
 function clearTiles(){$('tiles').innerHTML='';$('brief').textContent='';$('modelsDiffer').textContent='';if(typeof renderAlerts==='function')renderAlerts(null);if($('models'))$('models').textContent='';}
@@ -183,15 +181,21 @@ function cls(v,lo,hi){return v==null?'':v>hi?'n':v>=lo?'m':'g';}
 // Narrow phones (320 px): the table can still be wider than the card; then say so above it.
 function legsCue(){const t=$('legs'),c=$('legsCue');if(!t||!c)return;const b=t.parentElement;c.hidden=!t.rows.length||b.scrollWidth<=b.clientWidth+1;}
 if(typeof window!=='undefined')window.addEventListener('resize',legsCue);
+// Batch 8: wave period shown the same way as the call (5.96 s reads 5.9, not 6).
+function perTxt(p){return typeof WavePeriod!=='undefined'?WavePeriod.secs(p):p.toFixed(0);}
+// Seas cell colour; with the wave period switch on, a point the rule lowers shows one step worse (g to m, m to n), as the call does.
+function seasCls(v,wp,on){const c=cls(v.wave,MY.seasFt-1,MY.seasFt);
+  if(!on||!c||!WavePeriod.step({wave:v.wave,per:v.per,name:wp.name},{on:true}).step)return c;return c==='g'?'m':'n';}
 function renderLegs(o){
   const t=$('legs');
+  const pOn=typeof WavePeriod!=='undefined'&&WavePeriod.isOn();
   if(!o){t.innerHTML='';showAllBtn('legsAll',false,null);legsCue();return;}
   // F5: the first 3 points, with "Show all N points".
   const rows=LEGS_ALL?o.rows:o.rows.slice(0,3);
   showAllBtn('legsAll',LEGS_ALL,o.rows.length>3?o.rows.length:null,'points',()=>{LEGS_ALL=!LEGS_ALL;renderLegs(o);});
   t.innerHTML='<tr><th>Point</th><th>Pass</th><th>Seas</th><th>Wind</th><th>Rain</th></tr>'+rows.map(r=>{const v=r.v;
     const windCls=(MY.noNorth&&isNorthish(v.dir)&&(r.wp.ocean||r.wp.id==='inlet'))?cls(v.wind,MY.windKt-5,MY.windKt-0.1):cls(v.wind,MY.windKt,MY.windKt+5);
-    return `<tr><td>${esc(r.wp.name)}<br><small style="color:var(--soft)">${Math.round(RT.cum[RT.wp.indexOf(r.wp)])} nm${v.sst!=null||v.air!=null?'<br>Water '+(v.sst==null?'–':Math.round(v.sst)+'°')+' · Air '+(v.air==null?'–':Math.round(v.air)+'°'):''}</small></td><td>${fmtT(r.t)}</td><td class="${cls(v.wave,MY.seasFt-1,MY.seasFt)}">${v.wave==null?'–':v.wave.toFixed(1)+' ft'}<br><small>${v.per==null?'':v.per.toFixed(0)+'s '+dirName(v.wdir)}</small></td><td class="${windCls}">${v.wind==null?'–':Math.round(v.wind)+' kt '+dirName(v.dir)}<br><small>${v.gust==null?'':'gusts '+Math.round(v.gust)}</small></td><td>${v.rain==null?'–':v.rain+'%'}</td></tr>`;}).join('');
+    return `<tr><td>${esc(r.wp.name)}<br><small style="color:var(--soft)">${Math.round(RT.cum[RT.wp.indexOf(r.wp)])} nm${v.sst!=null||v.air!=null?'<br>Water '+(v.sst==null?'–':Math.round(v.sst)+'°')+' · Air '+(v.air==null?'–':Math.round(v.air)+'°'):''}</small></td><td>${fmtT(r.t)}</td><td class="${seasCls(v,r.wp,pOn)}">${v.wave==null?'–':v.wave.toFixed(1)+' ft'}<br><small>${v.per==null?'':perTxt(v.per)+'s '+dirName(v.wdir)}</small></td><td class="${windCls}">${v.wind==null?'–':Math.round(v.wind)+' kt '+dirName(v.dir)}<br><small>${v.gust==null?'':'gusts '+Math.round(v.gust)}</small></td><td>${v.rain==null?'–':v.rain+'%'}</td></tr>`;}).join('');
   legsCue();
 }
 function chop(w){if(w==null)return '–';if(w<10)return 'under 1 ft';if(w<15)return '1–2 ft';if(w<20)return '2–3 ft';return '3+ ft, sloppy';}
