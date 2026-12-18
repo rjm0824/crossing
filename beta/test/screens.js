@@ -2506,6 +2506,146 @@ PLAN_SCENARIOS.push({ name: 'Night fixes: a map pop-up (close button included) s
   await nightOk(page, 'map pop-up', '.leaflet-popup');
 } });
 
+// ---- Swipe between Live and Route weather (Batch 9) ----
+async function views(page) {
+  return page.evaluate(function () {
+    function r(id) { var e = document.getElementById(id); if (!e) return null; var b = e.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, w: b.width, h: b.height,
+        shown: b.width > 0 && e.checkVisibility({ visibilityProperty: true }) }; }
+    var tl = document.querySelector('#views [role=tablist]');
+    var tabs = Array.prototype.map.call(document.querySelectorAll('#views [role=tab]'), function (t) {
+      var b = t.getBoundingClientRect(), cs = getComputedStyle(t);
+      return { id: t.id, text: t.textContent.trim(), sel: t.getAttribute('aria-selected'), tab: t.getAttribute('tabindex'),
+        controls: t.getAttribute('aria-controls'), h: b.height, w: b.width, px: parseFloat(cs.fontSize), focus: document.activeElement === t };
+    });
+    return { tablist: tl ? tl.checkVisibility() : false, tabs: tabs, live: r('vpLive'), wx: r('vpWx'), vw: document.documentElement.clientWidth,
+      thumb: r('thumbBar'), stats: r('statsCard'), tools: r('toolsBtn') };
+  });
+}
+function selTab(v) { var t = v.tabs.filter(function (x) { return x.sel === 'true'; }); return t.length === 1 ? t[0].id : 'none (' + t.length + ')'; }
+async function wxRows(page) {
+  return page.evaluate(function () {
+    return { from: (document.getElementById('rwFrom') || {}).textContent || '', head: (document.getElementById('rwHead') || {}).textContent || '',
+      rows: Array.prototype.map.call(document.querySelectorAll('#rwList li'), function (li) {
+        return { name: li.querySelector('.rwName').textContent.trim(), t: +li.dataset.t, nm: +li.dataset.nm, lv: (li.querySelector('.lv') || {}).textContent || '', text: li.textContent.replace(/\s+/g, ' ').trim() };
+      }), wp: WP.map(function (p) { return p.name; }) };
+  });
+}
+SCENARIOS.push({ name: 'Views: Live and Route weather tabs by the dots; Live chosen first; 44 px, 14 px and up (Batch 9)', size: 'phone', opts: { forecast: true }, run: async function (page) {
+  var v = await views(page);
+  ok(v.tablist, 'no tab row');
+  ok(v.tabs.map(function (t) { return t.text; }).join(' / ') === 'Live / Route weather', 'tabs: ' + JSON.stringify(v.tabs));
+  ok(selTab(v) === 'vtLive', 'chosen first: ' + selTab(v));
+  ok(v.tabs[0].controls === 'vpLive' && v.tabs[1].controls === 'vpWx', 'aria-controls: ' + JSON.stringify(v.tabs));
+  ok(v.tabs[0].tab === '0' && v.tabs[1].tab === '-1', 'one tab stop: ' + JSON.stringify(v.tabs));
+  v.tabs.forEach(function (t) { ok(t.h >= 44 && t.w >= 44 && t.px >= 14, t.text + ': ' + px(t.w) + ' x ' + px(t.h) + ', ' + t.px + ' px text'); });
+  ok(await page.$$eval('#views .vDots i', function (l) { return l.length; }) === 2, 'two dots');
+  ok(v.live.shown && !v.wx.shown, 'Live showing, Route weather hidden: ' + JSON.stringify([v.live.shown, v.wx.shown]));
+  ok(v.live.left >= -1 && v.live.right <= v.vw + 1, 'Live pane on screen');
+} });
+SCENARIOS.push({ name: 'Views: a swipe left shows Route weather, a swipe right brings Live back; the thumb bar stays put and nothing covers it', size: 'phone', shot: 'b9-swipe-wx', opts: { forecast: true }, run: async function (page) {
+  var before = await views(page);
+  var y = before.stats.top + before.stats.h / 2;
+  await swipeXY(page, 330, y, -220, 6);
+  var v = await views(page);
+  ok(selTab(v) === 'vtWx', 'after a swipe left: ' + selTab(v));
+  ok(v.wx.shown && !v.live.shown, 'Route weather shown: ' + JSON.stringify([v.live.shown, v.wx.shown]));
+  ok(v.wx.left >= -1 && v.wx.right <= v.vw + 1, 'Route weather on screen: ' + JSON.stringify(v.wx));
+  ok(Math.abs(v.thumb.top - before.thumb.top) < 1 && Math.abs(v.thumb.h - before.thumb.h) < 1, 'thumb bar moved: ' + JSON.stringify([before.thumb, v.thumb]));
+  var top = await page.evaluate(function () {
+    return Array.prototype.map.call(document.querySelectorAll('#thumbBar button'), function (b) {
+      var r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return e && (e === b || b.contains(e));
+    });
+  });
+  ok(top.length === 2 && top[0] && top[1], 'something covers the thumb bar: ' + JSON.stringify(top));
+  await swipeXY(page, 60, y, 220, 6);
+  v = await views(page);
+  ok(selTab(v) === 'vtLive', 'after a swipe right: ' + selTab(v));
+} });
+SCENARIOS.push({ name: 'Views: a sideways swipe that starts on the map moves the map, not the views', size: 'phone', opts: { forecast: true }, run: async function (page) {
+  var m = await rect(page, '#map');
+  await swipeXY(page, m.left + m.width * 0.8, m.top + m.height / 2, -200, 4);
+  var v = await views(page);
+  ok(selTab(v) === 'vtLive', 'views switched from a swipe on the map: ' + selTab(v));
+} });
+SCENARIOS.push({ name: 'Views: the two tab buttons switch views; arrow keys move between them (tabs pattern)', size: 'phone', opts: { forecast: true }, run: async function (page) {
+  await page.click('#vtWx'); await page.waitForTimeout(400);
+  var v = await views(page);
+  ok(selTab(v) === 'vtWx' && v.wx.shown, 'Route weather button: ' + selTab(v));
+  await page.click('#vtLive'); await page.waitForTimeout(400);
+  v = await views(page);
+  ok(selTab(v) === 'vtLive' && v.live.shown, 'Live button: ' + selTab(v));
+  await page.focus('#vtLive'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(400);
+  v = await views(page);
+  ok(selTab(v) === 'vtWx' && v.tabs[1].focus && v.tabs[1].tab === '0', 'ArrowRight: ' + JSON.stringify(v.tabs));
+  await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(400);
+  v = await views(page);
+  ok(selTab(v) === 'vtLive' && v.tabs[0].focus, 'ArrowLeft: ' + JSON.stringify(v.tabs));
+  // Not remembered between trips: nothing saved for it, and a reload opens on Live.
+  await page.click('#vtWx'); await page.waitForTimeout(300);
+  var keys = await page.evaluate(function () { return Object.keys(localStorage).filter(function (k) { return /view/i.test(k); }); });
+  ok(!keys.length, 'saved: ' + keys);
+} });
+SCENARIOS.push({ name: 'Route weather: the rest of the route from the boat, next point first, with pass times, seas, period, wind and the Plan words; "Forecast from" time', size: 'phone', shot: 'b9-route-weather', opts: { forecast: true }, run: async function (page) {
+  await page.click('#vtWx');
+  await page.waitForFunction(function () { return document.querySelectorAll('#rwList li').length > 0; }, null, { timeout: 8000 });
+  var w = await wxRows(page);
+  var names = w.rows.map(function (r) { return r.name; });
+  ok(names.length >= 1 && names.length < w.wp.length, 'rows: ' + names.join(' | '));
+  ok(names.join('|') === w.wp.slice(w.wp.length - names.length).join('|'), 'not the rest of the route in order: ' + names.join(' | '));
+  ok(names[names.length - 1] === w.wp[w.wp.length - 1], 'does not end at the destination');
+  for (var i = 1; i < w.rows.length; i++) ok(w.rows[i].t > w.rows[i - 1].t && w.rows[i].nm > w.rows[i - 1].nm, 'times or distances out of order at ' + names[i]);
+  w.rows.forEach(function (r) {
+    ok(/Pass about \d{1,2}:\d\d [AP]M/.test(r.text), 'pass time: ' + r.text);
+    ok(/Seas \d+\.\d ft, \d+ s/.test(r.text) && /Wind \d+ kt/.test(r.text), 'seas, period, wind: ' + r.text);
+    ok(/^(GO|CROSSABLE|NO-GO)$/.test(r.lv), 'level word: ' + r.lv);
+  });
+  ok(/For the rest of the route, at your current speed/.test(w.head), 'heading: ' + w.head);
+  ok(/^Forecast from \d{1,2}:\d\d [AP]M\.$/.test(w.from), 'from line: ' + w.from);
+  ok(!new RegExp('\\bsa' + 'fe', 'i').test(await page.$eval('#vpWx', function (e) { return e.textContent; })), 'house word rule');
+} });
+SCENARIOS.push({ name: 'Route weather: no signal and nothing saved says so plainly; a saved forecast is marked as saved', size: 'phone', shot: 'b9-route-weather-none', run: async function (page) {
+  await page.click('#vtWx');
+  await page.waitForFunction(function () { return /No forecast/.test(document.getElementById('rwFrom').textContent); }, null, { timeout: 8000 });
+  var w = await wxRows(page);
+  ok(/^No forecast on this phone yet/.test(w.from), 'from line: ' + w.from);
+  ok(w.rows.length === 0 || w.rows.every(function (r) { return !/Seas \d/.test(r.text); }), 'made-up numbers with no forecast');
+  var b = await rect(page, '#rwAgain');
+  ok(b && b.shown && b.height >= 44, 'Try again button: ' + JSON.stringify(b));
+} });
+SCENARIOS.push({ name: 'Route weather: with no signal later, the forecast saved on this phone shows and says so', size: 'phone', opts: { forecast: true }, run: async function (page) {
+  await page.click('#vtWx');
+  await page.waitForFunction(function () { return /^Forecast from/.test(document.getElementById('rwFrom').textContent); }, null, { timeout: 8000 });
+  await page.context().route(/open-meteo\.com/, function (r) { return r.abort(); });
+  await page.click('#rwAgain');
+  await page.waitForFunction(function () { return /saved on this phone/.test(document.getElementById('rwFrom').textContent); }, null, { timeout: 8000 });
+  var w = await wxRows(page);
+  ok(w.rows.length && w.rows.every(function (r) { return /Seas \d/.test(r.text); }), 'rows from the saved forecast: ' + JSON.stringify(w.rows.slice(0, 1)));
+} });
+SCENARIOS.push({ name: 'Views: iPad shows Live and Route weather side by side, no tabs and no swipe', size: 'ipad', shot: 'b9-ipad-both', opts: { forecast: true }, run: async function (page) {
+  await page.waitForFunction(function () { return document.querySelectorAll('#rwList li').length > 0; }, null, { timeout: 8000 });
+  var v = await views(page);
+  ok(!v.tablist, 'tab row shows on iPad');
+  ok(v.live.shown && v.wx.shown, 'both panes: ' + JSON.stringify([v.live.shown, v.wx.shown]));
+  ok(v.live.right <= v.wx.left + 1 && Math.abs(v.live.top - v.wx.top) < 2, 'not side by side: ' + JSON.stringify([v.live, v.wx]));
+  ok(v.wx.right <= v.vw + 1, 'Route weather off screen');
+  await swipeXY(page, 600, v.wx.top + 40, -300, 4);
+  var v2 = await views(page);
+  ok(Math.abs(v2.wx.left - v.wx.left) < 1 && v2.live.shown, 'a swipe moved the panes');
+} });
+SCENARIOS.push({ name: 'Views: reduced motion: the views change with no slide', size: 'phone', opts: { forecast: true }, run: async function (page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  var d = await page.$eval('#viewTrack', function (e) { return getComputedStyle(e).transitionDuration; });
+  ok(/^0s(, 0s)*$/.test(d), 'transition ' + d);
+} });
+SCENARIOS.push({ name: 'Night: Route weather shows only reds', size: 'phone', shot: 'b9-night-wx', opts: { forecast: true, look: 'night', seed: { 'cx:beta:setup': { done: true, limits: { seasFt: 2, windKt: 10, noNorthInStream: true } } } }, run: async function (page) {
+  await page.click('#vtWx');
+  await page.waitForFunction(function () { return document.querySelectorAll('#rwList li').length > 0; }, null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+  await nightOk(page, 'Route weather');
+} });
+
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {
     for (var trip of ['fresh', 'ended']) {

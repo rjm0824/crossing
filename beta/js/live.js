@@ -665,6 +665,7 @@
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
       : trip.endRule && trip.endRule.kind === 'home'
       ? 'Stops by itself within about ' + ydText(tripYd()) + ' of your home port.' : 'Stops by itself at ' + DEST + '.');
+    if (window.CXViews) window.CXViews.reset();   // every trip opens on the Live view (Batch 9)
     ensureMap();
     var trail = store.get('trail') || [];
     if (trail.length) map.setTrail(trail);
@@ -731,7 +732,10 @@
     m.style.height = '';
     mapMax = m.offsetHeight;                            // the CSS height is the most it gets
     var sc = document.getElementById('scroller');      // the page scrolls in here (frame.js, F9)
-    var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + (sc ? sc.scrollTop : window.pageYOffset));
+    // The view tabs and dots sit under Trip tools (Batch 9): room for them too when there is any.
+    var vt = document.querySelector('#views .viewTabs');
+    var low = Math.max(tb.getBoundingClientRect().bottom, vt && vt.offsetHeight ? vt.getBoundingClientRect().bottom : 0);
+    var room = window.innerHeight - barsH - 8 - (low + (sc ? sc.scrollTop : window.pageYOffset));
     // Never shorter than its buttons plus 60 px of map (they wrap at 200 % text).
     var btns = m.querySelector('.tm-btns');
     var least = Math.max(120, btns ? Math.ceil(btns.getBoundingClientRect().height) + 60 : 0);
@@ -789,6 +793,8 @@
       text('sAcc', 'GPS accuracy ± ' + Math.round(cur.accM) + ' m' + (TripMath.isGood(cur) ? '' : ' · too rough to use'));
     }
     text('sUnder', dur(now - since(trip)));
+    // Route weather (Batch 9, views.js) works from the same position and speed.
+    if (window.CXViews) window.CXViews.update({ pos: cur, sog: cur ? sp : null, cruise: CRUISE_KT, trip: trip });
 
     // Overdue.
     var over = now > trip.overdueAt;

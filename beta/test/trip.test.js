@@ -12,6 +12,7 @@
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
   var TO = inNode ? require('../js/tour.js') : window.Tour;
   var TI = inNode ? require('../js/tips.js') : window.Tips;
+  var RW = inNode ? require('../js/route-weather.js') : window.RouteWeather;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
@@ -1084,6 +1085,73 @@
   check('Look.saved: old choices keep working; anything else is Auto', function () {
     eq(LK.norm('light'), 'light'); eq(LK.norm('dark'), 'dark'); eq(LK.norm('night'), 'night');
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
+  });
+
+  // ---- Route weather on Live (Batch 9): the rest of the route from the boat ----
+  var OVER_POINTS = HOME_POINTS.slice(2).reverse();   // Palm Beach Inlet ... Green Turtle Cay
+  check('RouteWeather.ahead: from a boat between the Gulf Stream and Memory Rock, the points still ahead, in order, the next first', function () {
+    var boat = { lat: 26.885, lon: -79.33 };
+    var a = RW.ahead(boat, OVER_POINTS);
+    eq(a.map(function (p) { return p.name; }).join(' | '),
+      'Memory Rock (outside) | Bank (Mangrove Cay) | Bank (north of Great Sale) | Crab Cay | Green Turtle Cay');
+    eq(a[0].i, 2, 'index into the route');
+    for (var i = 1; i < a.length; i++) ok(a[i].nm > a[i - 1].nm, 'distances grow: ' + a[i - 1].nm + ' then ' + a[i].nm);
+    near(a[a.length - 1].nm, TM.leftNm(boat, OVER_POINTS), 0.01, 'the last point is "left to go" away');
+    near(a[0].nm, TM.leftNm(boat, OVER_POINTS) - TM.lineLength(OVER_POINTS.slice(2)), 0.01, 'next point');
+  });
+  check('RouteWeather.ahead: no position yet means the whole route from the start; past the end means none', function () {
+    var a = RW.ahead(null, OVER_POINTS);
+    eq(a.length, OVER_POINTS.length); eq(a[0].nm, 0); eq(a[0].name, 'Palm Beach Inlet');
+    eq(RW.ahead({ lat: 26.77, lon: -77.30 }, OVER_POINTS).length, 0, 'beyond Green Turtle Cay');
+    eq(RW.ahead({ lat: 26.9, lon: -79.3 }, []).length, 0, 'no route');
+    // A point the boat is right on (within 0.1 nm) counts as passed.
+    eq(RW.ahead({ lat: 26.8575, lon: -79.5633 }, OVER_POINTS)[0].name, 'Memory Rock (outside)');
+  });
+  check('RouteWeather.speedFor: the current speed when moving; cruise speed when stopped or unknown, and says so', function () {
+    var s = RW.speedFor(21.6, 26); eq(s.kt, 21.6); eq(s.atCruise, false);
+    s = RW.speedFor(1.2, 26); eq(s.kt, 26); eq(s.atCruise, true);
+    s = RW.speedFor(null, 26); eq(s.kt, 26); eq(s.atCruise, true);
+  });
+  check('RouteWeather.withTimes: the time each point is passed at that speed', function () {
+    var now = Date.UTC(2026, 11, 18, 15, 0);
+    var r = RW.withTimes([{ name: 'A', nm: 13 }, { name: 'B', nm: 52 }], now, 26);
+    eq(r[0].t, now + 30 * 60e3, '13 nm at 26 kt is 30 min');
+    eq(r[1].t, now + 2 * 3600e3, '52 nm at 26 kt is 2 h');
+    eq(r[0].name, 'A');
+  });
+  check('RouteWeather.limits: the saved limits, else the Plan page\'s 4 ft and 15 kt with the north-wind rule', function () {
+    var d = RW.limits(null);
+    eq(d.seasFt, 4); eq(d.windKt, 15); eq(d.noNorth, true); eq(d.windRule, false);
+    d = RW.limits({ limits: { seasFt: 3, windKt: 18, noNorthInStream: false } });
+    eq(d.seasFt, 3); eq(d.windKt, 18); eq(d.noNorth, false); eq(d.windRule, true);
+    d = RW.limits({ limits: { seasFt: 'x', windKt: 99 } });
+    eq(d.seasFt, 4); eq(d.windKt, 15);
+  });
+  check('RouteWeather.levelOf: the same colours and words as the Plan page\'s route points', function () {
+    var L = RW.limits(null), sea = { name: 'Bank', ocean: false }, stream = { name: 'Gulf Stream', ocean: true };
+    var r = RW.levelOf({ wave: 2.1, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'g'); eq(r.wind, 'g'); eq(r.lv, 0); eq(RW.WORD[r.lv], 'GO'); eq(RW.LV[r.lv], 'go');
+    r = RW.levelOf({ wave: 3.2, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'm'); eq(r.lv, 1); eq(RW.WORD[r.lv], 'CROSSABLE');
+    r = RW.levelOf({ wave: 4.5, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'n'); eq(r.lv, 2); eq(RW.WORD[r.lv], 'NO-GO');
+    r = RW.levelOf({ wave: 2, wind: 11, dir: 10 }, stream, L);
+    eq(r.wind, 'm', 'north 11 kt in the Stream'); eq(r.lv, 1);
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, stream, L);
+    eq(r.wind, 'n', 'north 16 kt in the Stream'); eq(r.lv, 2);
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, sea, L);
+    eq(r.lv, 0, 'over 15 kt off the Stream is not rated until limits are saved');
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 200 }, sea, RW.limits({ limits: { seasFt: 4, windKt: 15 } }));
+    eq(r.lv, 1, 'with saved limits, wind over the max is CROSSABLE');
+    r = RW.levelOf({ wave: 2, wind: 9, dir: 100, gust: 26 }, sea, L); eq(r.lv, 1, 'gusts 25 kt and up');
+    r = RW.levelOf({ wave: 2, wind: 9, dir: 100, code: 95 }, sea, L); eq(r.lv, 1, 'thunderstorms');
+    r = RW.levelOf({ wave: null, wind: null }, sea, L); eq(r.lv, -1, 'no forecast for that hour');
+  });
+  check('RouteWeather.fromLine: says honestly how old the forecast is, or that there is none', function () {
+    var fmt = function (ms) { return 'T' + ms; };
+    eq(RW.fromLine({ at: 5, saved: false }, fmt), 'Forecast from T5.');
+    eq(RW.fromLine({ at: 5, saved: true }, fmt), 'Forecast from T5, saved on this phone (no signal for a newer one).');
+    ok(/^No forecast on this phone yet/.test(RW.fromLine(null, fmt)), RW.fromLine(null, fmt));
   });
 
   // ---- Run ----

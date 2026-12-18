@@ -62,6 +62,14 @@ var PAGES = [
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
   } },
   { name: 'Live trip', open: live({}) },
+  // Batch 9: the Route weather view (GO rows; then Crossable and No-go rows with tighter limits; then no forecast).
+  { name: 'Live trip, Route weather', open: live({ forecast: true }), prep: wxView },
+  { name: 'Live trip, Route weather, Crossable and No-go', open: live({ forecast: true, seed: { 'cx:beta:setup': { done: true, limits: { seasFt: 2, windKt: 10, noNorthInStream: true } } } }), prep: wxView },
+  { name: 'Live trip, Route weather, no forecast', open: live({}), prep: async function (page) {
+    await page.click('#vtWx');
+    await page.waitForFunction(function () { return /No forecast/.test(document.getElementById('rwFrom').textContent); }, null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+  } },
   { name: 'Live trip, Trip tools sheet open', open: live({}), only: '#toolsSheet', prep: async function (page) {
     await page.click('#toolsBtn'); await page.waitForTimeout(250);
   } },
@@ -117,6 +125,11 @@ var PAGES = [
   } }
 ];
 
+async function wxView(page) {
+  await page.click('#vtWx');
+  await page.waitForFunction(function () { return document.querySelectorAll('#rwList li .lv').length > 0; }, null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+}
 function needCall(level) {
   return async function (page) {
     var cls = await page.$eval('#call .badge', function (b) { return b.className; });

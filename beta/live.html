@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="css/app.css?v=n6c">
 <link rel="stylesheet" href="css/tips.css?v=w6d">
+<link rel="stylesheet" href="css/views.css?v=v9">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -202,15 +203,41 @@
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </div>
   <div id="map" aria-label="Map of the route and the boat"></div>
-  <div class="card statsCard" id="statsCard">
-    <div class="stats">
-      <div><span>Speed</span><b id="sSpeed">–</b><em id="sMotion" hidden></em></div>
-      <div><span id="lLeft">Left to go</span><b id="sLeft">–</b></div>
-      <div><span id="lEta">Live arrival estimate</span><b id="sEta">–</b></div>
-      <div><span>Underway</span><b id="sUnder">–</b></div>
+  <!-- Two views below the map (Batch 9): Live (the numbers and Trip tools) and
+       Route weather. Swipe sideways here, or tap a tab; the map never swipes.
+       On a wide screen (760 px and up) both show side by side. -->
+  <div class="views" id="views">
+    <div class="viewTabs" role="tablist" aria-label="Trip views">
+      <button type="button" role="tab" id="vtLive" aria-selected="true" aria-controls="vpLive" tabindex="0">Live</button>
+      <span class="vDots" aria-hidden="true"><i class="on"></i><i></i></span>
+      <button type="button" role="tab" id="vtWx" aria-selected="false" aria-controls="vpWx" tabindex="-1">Route weather</button>
+    </div>
+    <div class="viewWin" id="viewWin">
+      <div class="viewTrack" id="viewTrack">
+        <div class="pane" id="vpLive" role="tabpanel" aria-labelledby="vtLive">
+          <div class="card statsCard" id="statsCard">
+            <div class="stats">
+              <div><span>Speed</span><b id="sSpeed">–</b><em id="sMotion" hidden></em></div>
+              <div><span id="lLeft">Left to go</span><b id="sLeft">–</b></div>
+              <div><span id="lEta">Live arrival estimate</span><b id="sEta">–</b></div>
+              <div><span>Underway</span><b id="sUnder">–</b></div>
+            </div>
+          </div>
+          <button type="button" class="toolsBtn" id="toolsBtn" aria-haspopup="dialog" aria-controls="toolsSheet"><span>Trip tools</span><span class="chev" aria-hidden="true"></span></button>
+        </div>
+        <div class="pane" id="vpWx" role="tabpanel" aria-labelledby="vtWx">
+          <div class="card rw">
+            <h2 class="rwTitle">Route weather</h2>
+            <p class="rwHead" id="rwHead">For the rest of the route, at your current speed.</p>
+            <p class="rwFrom" id="rwFrom">Getting the forecast…</p>
+            <ol class="rwList" id="rwList"></ol>
+            <button type="button" class="bigbtn plain" id="rwAgain" hidden>Get the forecast again</button>
+            <p class="rwNote">Hour by hour from the forecast, not a promise. Planning aid, not for navigation.</p>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
-  <button type="button" class="toolsBtn" id="toolsBtn" aria-haspopup="dialog" aria-controls="toolsSheet"><span>Trip tools</span><span class="chev" aria-hidden="true"></span></button>
   <!-- Continue on another device: opens here on the page, from Trip tools -->
   <div class="card contCard" id="contBox" hidden>
     <span class="small"><b>For your own phone or iPad.</b> A 6-digit code moves this trip, with the same tracking link, to your other device. Don't give it to family: it hands over control of the trip.</span>
@@ -360,7 +387,10 @@
 <script src="js/tripmap.js?v=n6c"></script>
 <script src="js/qrcode.js?v=qr1"></script>
 <script src="js/trip-events.js?v=ux2"></script>
-<script src="js/live.js?v=n6c"></script>
+<script src="js/forecast.js?v=20261126r17"></script>
+<script src="js/route-weather.js?v=v9"></script>
+<script src="js/views.js?v=v9"></script>
+<script src="js/live.js?v=v9"></script>
 <script src="js/livemenu.js?v=ux5"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=n6c"></script>
