@@ -12,6 +12,7 @@
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
   var TO = inNode ? require('../js/tour.js') : window.Tour;
   var TI = inNode ? require('../js/tips.js') : window.Tips;
+  var SF = inNode ? require('../js/setup-form.js') : window.SetupForm;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
@@ -1086,6 +1087,110 @@
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
   });
 
+
+  // ---- Setup as one page (Batch 7b, RJ Dec 18) ----
+  // Each box holds one answer: "31 ft" in Length is 31 feet, "215 gal" in Fuel tank is 215 gallons.
+  function form(o) {
+    return Object.assign({ name: 'Goof n Off', captain: '', length: '', cruise: '26', tank: '', burn: '', burnEstimate: false,
+      limits: { preset: 'standard', seasFt: 4, windKt: 15, noNorthInStream: true }, routeId: 'abaco', followers: [] }, o || {});
+  }
+  check('Setup page: each number lands in its own field, units and all', function () {
+    var r = SF.validate(form({ length: '31 feet', tank: '215 gal', burn: '28 gph', cruise: '26 kt' }));
+    ok(r.ok, JSON.stringify(r.errors));
+    eq(r.parts.boat.length, '31', 'length');
+    eq(r.parts.boat.tankGal, 215, 'tank');
+    eq(r.parts.boat.burnGph, 28, 'burn');
+    eq(r.parts.boat.cruiseKt, 26, 'cruise');
+    eq(r.parts.boat.name, 'Goof n Off', 'name');
+    eq(SF.validate(form({ tank: '1,200' })).parts.boat.tankGal, 1200, 'a thousands comma');
+    eq(SF.validate(form({ cruise: '26,5' })).parts.boat.cruiseKt, 26.5, 'a decimal comma');
+    eq(SF.validate(form({ length: "31'" })).parts.boat.length, '31', 'feet mark');
+  });
+  check('Setup page: two answers in one box are not split or guessed (RJ: "31 feet, 215 gallons")', function () {
+    var r = SF.validate(form({ length: '31 feet, 215 gallons' }));
+    ok(!r.ok, 'saved two numbers as a length');
+    ok(/one number/i.test(r.errors.length) && /tank/i.test(r.errors.length), r.errors.length);
+    eq(r.first, 'length');
+  });
+  check('Setup page: only boat name and cruise speed are needed', function () {
+    var r = SF.validate(form({ name: '', cruise: '' }));
+    ok(!r.ok);
+    ok(r.errors.name && r.errors.cruise, JSON.stringify(r.errors));
+    eq(r.first, 'name', 'first problem is the top one');
+    eq(Object.keys(r.errors).length, 2, 'nothing else is required');
+    var r2 = SF.validate(form());
+    ok(r2.ok, JSON.stringify(r2.errors));
+    eq(r2.parts.boat.length, '', 'blank length clears it');
+    eq(r2.parts.boat.tankGal, null, 'blank tank clears it (Plan falls back to today\u2019s numbers)');
+    eq(r2.parts.boat.burnGph, null);
+  });
+  check('Setup page: the same ranges as before (length 10-200, cruise 5-60, tank 10-2000, burn 1-200)', function () {
+    [['length', '5', '10 to 200'], ['length', '201', '10 to 200'], ['cruise', '70', '5 to 60'], ['cruise', '4', '5 to 60'],
+     ['tank', '5000', '10 to 2000'], ['burn', '0', '1 to 200'], ['burn', 'lots', '1 to 200']].forEach(function (c) {
+      var o = {}; o[c[0]] = c[1];
+      var r = SF.validate(form(o));
+      ok(!r.ok && r.errors[c[0]] && r.errors[c[0]].indexOf(c[2]) >= 0, c[0] + '=' + c[1] + ': ' + JSON.stringify(r.errors));
+      eq(r.first, c[0]);
+    });
+    ok(SF.validate(form({ length: '10', cruise: '60', tank: '2000', burn: '1' })).ok, 'the edges are fine');
+    eq(SF.validate(form({ length: '31.6' })).parts.boat.length, '32', 'length is whole feet');
+  });
+  check('Setup page: limits, route and followers go where Plan, Live and My Trips read them', function () {
+    var r = SF.validate(form({ limits: { preset: 'custom', seasFt: 12, windKt: 2, noNorthInStream: false }, routeId: 'mine',
+      captain: '  Nick ', followers: [{ name: ' Haile ', phone: '555 0100' }, { name: '' }, { name: 'Mom' }] }));
+    ok(r.ok, JSON.stringify(r.errors));
+    eq(JSON.stringify(r.parts.limits), JSON.stringify({ preset: 'custom', seasFt: 8, windKt: 5, noNorthInStream: false }), 'limits kept in range');
+    eq(r.parts.route.id, 'mine');
+    eq(r.parts.boat.captain, 'Nick');
+    eq(JSON.stringify(r.parts.followers), JSON.stringify([{ name: 'Haile', phone: '555 0100' }, { name: 'Mom', phone: '' }]), 'blank rows dropped, phones kept');
+    var many = []; for (var i = 0; i < 20; i++) many.push({ name: 'F' + i });
+    eq(SF.validate(form({ followers: many })).parts.followers.length, 12, 'at most 12 followers');
+  });
+  check('Setup page: an estimated burn stays marked only while it is unchanged', function () {
+    eq(SF.validate(form({ burn: '17', burnEstimate: true })).parts.boat.burnEstimate, true);
+    eq(SF.validate(form({ burn: '', burnEstimate: true })).parts.boat.burnEstimate, false);
+    eq(SF.estimateBurn(31, 'twin outboards', 'Center console'), 17);
+    eq(SF.estimateBurn('', '', ''), null, 'no length, no estimate');
+  });
+  check('Setup page: starts from what is saved, else sensible starting values', function () {
+    var v = SF.fromSaved(null);
+    eq(v.name, ''); eq(v.cruise, '');
+    eq(JSON.stringify(v.limits), JSON.stringify({ preset: 'standard', seasFt: 4, windKt: 15, noNorthInStream: true }));
+    eq(v.routeId, 'abaco'); eq(v.followers.length, 0); eq(v.friend, false);
+    var w = SF.fromSaved({ prefilled: 'friend', boat: { name: 'X', length: '31', cruiseKt: 26, tankGal: 215, burnGph: 28, burnEstimate: true, captain: 'Nick' },
+      limits: { preset: 'cautious', seasFt: 3, windKt: 12, noNorthInStream: false }, route: { id: 'mine' }, followers: [{ name: 'Haile', phone: '1' }] });
+    eq(w.length, '31'); eq(w.cruise, '26'); eq(w.tank, '215'); eq(w.burn, '28'); eq(w.burnEstimate, true); eq(w.captain, 'Nick');
+    eq(w.limits.seasFt, 3); eq(w.limits.noNorthInStream, false); eq(w.routeId, 'mine');
+    eq(w.followers[0].name, 'Haile'); eq(w.followers[0].phone, '1');
+    eq(w.friend, true, 'a friend\u2019s setup is marked');
+  });
+  check('Setup page: friend-link limits keep half feet; a missing preset shows Custom unless the numbers match one', function () {
+    var r = SF.validate(form({ limits: { preset: 'custom', seasFt: 4.5, windKt: 15.5, noNorthInStream: true } }));
+    eq(r.parts.limits.seasFt, 4.5, 'seas 4.5 kept'); eq(r.parts.limits.windKt, 15.5, 'wind 15.5 kept');
+    eq(SF.validate(form({ limits: { preset: 'custom', seasFt: 4.3, windKt: 15, noNorthInStream: true } })).parts.limits.seasFt, 4.5, 'to the nearest half foot');
+    eq(SF.fromSaved({ limits: { seasFt: 4.5, windKt: 15 } }).limits.seasFt, 4.5);
+    eq(SF.fromSaved({ limits: { seasFt: 4.5, windKt: 15 } }).limits.preset, 'custom', 'no preset, own numbers');
+    eq(SF.fromSaved({ limits: { seasFt: 3, windKt: 12 } }).limits.preset, 'cautious', 'no preset, Cautious numbers');
+    eq(SF.fromSaved({ limits: { preset: 'experienced', seasFt: 5, windKt: 18 } }).limits.preset, 'experienced');
+    eq(SF.fromSaved({}).limits.preset, 'standard', 'nothing saved: Standard');
+  });
+  check('Setup page: old unsaved question answers fill only the empty boxes', function () {
+    var answers = [{ text: 'Sea Breeze', chip: false }, { text: 'Center console', chip: true }, { text: '31 ft · twin outboards', chip: true },
+      { text: '26 kt · 215 gal', chip: true }, { text: 'Not sure', chip: true }, { skip: true }, { text: 'Haile, Mom', chip: false }];
+    var v = SF.fromSaved({ boat: { name: 'Typed in My Boat' }, answers: answers, answersAt: 10, boatCheckedAt: 5 });
+    eq(v.name, 'Typed in My Boat', 'a saved name is not replaced');
+    eq(v.length, '31'); eq(v.cruise, '26'); eq(v.tank, '215'); eq(v.engines, 'Twin outboards'); eq(v.type, 'Center console');
+    eq(v.burn, '17'); eq(v.burnEstimate, true, 'Not sure gives the marked estimate');
+    eq(v.followers.map(function (f) { return f.name; }).join(','), 'Haile,Mom');
+    var old = SF.fromSaved({ boat: {}, answers: answers, answersAt: 4, boatCheckedAt: 5, followersCheckedAt: 5 });
+    eq(old.length, '', 'answers older than the last save are not used'); eq(old.followers.length, 0);
+    eq(SF.fromAnswers([{ text: 'No name yet', chip: true }]).name, '');
+  });
+  check('Setup page: a friend’s link lists what it carried', function () {
+    eq(JSON.stringify(SF.fromSaved({ prefilled: 'friend', prefilledKeys: ['cruise', 'limits'] }).friendKeys), JSON.stringify(['cruise', 'limits']));
+    eq(SF.fromSaved({ prefilled: 'friend' }).friendKeys, null, 'older links: no list');
+    eq(SF.fromSaved({ prefilledKeys: ['cruise'] }).friendKeys, null, 'not a friend’s setup');
+  });
   // ---- Wave period in the GO call (Batch 8, beta/js/period.js) ----
   var WV = inNode ? require('../js/period.js') : window.WavePeriod;
   var ON = { on: true }, OFF = { on: false };

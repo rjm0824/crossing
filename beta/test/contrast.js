@@ -121,6 +121,14 @@ var PAGES = [
     await page.waitForSelector('.cxtip', { timeout: 5000 }); await page.waitForTimeout(300);
   } },
   { name: 'Setup welcome', open: other('setup.html', '.ob', { seed: { 'cx:beta:setup': { done: false } } }) },
+  // Setup as one page (Batch 7b): the page with a friend's values marked, an estimate, and every problem shown.
+  { name: 'Setup page', open: other('setup.html', '#obStart', { seed: { 'cx:beta:setup': { prefilled: 'friend', boat: { length: '30', cruiseKt: 26, tankGal: 300 } } } }), prep: async function (page) {
+    await page.click('#obStart'); await page.waitForSelector('#f_name');
+    await page.click('#obEstimate'); await page.click('#obAdd');
+    await page.fill('#f_tank', '5000');
+    await page.click('#obSave'); await page.waitForTimeout(300);
+    if (!(await page.isVisible('#e_name'))) throw new Error('the problems did not show (fixture)');
+  } },
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
   { name: 'Tracking page (family), overdue', open: live(Object.assign({ familyOverdue: true }, FAMILY)), prep: async function (page) {
     await page.waitForFunction(function () { return !document.getElementById('odAlert').hidden; }, null, { timeout: 10000 });
