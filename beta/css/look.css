@@ -84,7 +84,7 @@
 :root[data-look=night] .lp-state b{color:var(--ink)!important}
 :root[data-look=night] .dot.live{box-shadow:0 0 0 4px rgba(222,90,64,.25)}
 /* Map hints and the home-port cross-hair. */
-:root[data-look=night] .tm-hint{background:rgba(0,0,0,.7);color:var(--ink)}
+:root[data-look=night] .mapgest{background:rgba(0,0,0,.7);color:var(--ink)}
 :root[data-look=night] .tp .hpCross{background:linear-gradient(var(--ink),var(--ink)) center/3px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) center/100% 3px no-repeat;box-shadow:0 0 0 2px #000 inset}
 :root[data-look=night] .tp .hpCross:after{background:var(--ink);border-color:#000}
 :root[data-look=night] .xhair::before{border-color:var(--ink);box-shadow:0 0 0 2px #000}
@@ -103,6 +103,18 @@
 :root[data-look=night] .boat-ico{filter:none}
 :root[data-look=night] .leaflet-container a{color:var(--accent)}
 :root[data-look=night] .leaflet-attribution-flag{display:none!important}   /* the small blue and yellow flag in the map credit */
+/* The route coloured by leg (Batch 7; RJ, Dec 18): all red, told apart by the line, never by colour:
+   within the limits thin and solid, crossable dashed, over the limits thick and solid, no forecast
+   faint and dotted, each on a near-black casing. */
+:root[data-look=night] .leg.leg-go{stroke:#A8402C;stroke-width:3px;stroke-dasharray:none}
+:root[data-look=night] .leg.leg-maybe{stroke:var(--ink);stroke-width:5px;stroke-dasharray:12 8;stroke-linecap:butt}
+:root[data-look=night] .leg.leg-no{stroke:var(--ink);stroke-width:8px;stroke-dasharray:none}
+:root[data-look=night] .leg.leg-none{stroke:var(--edge);stroke-width:5px;stroke-dasharray:0.1 9;stroke-linecap:round}
+:root[data-look=night] .leaflet-overlay-pane path.leg-case,:root[data-look=night] .legsw .leg-case{stroke:#000;stroke-opacity:.85;stroke-width:7px}
+:root[data-look=night] .leaflet-overlay-pane path.leg-case-go,:root[data-look=night] .legsw .leg-case-go{stroke-width:5px}
+:root[data-look=night] .leaflet-overlay-pane path.leg-case-no,:root[data-look=night] .legsw .leg-case-no{stroke-width:10px}
+:root[data-look=night] .leglegend .lday{display:none}
+:root[data-look=night] .leglegend .lnight{display:inline}
 /* Onboarding (css/onboard.css): the navy welcome and step headers. */
 :root[data-look=night] .welcome,:root[data-look=night] .ob-head,:root[data-look=night] .ob-back{color:var(--ink)}
 :root[data-look=night] .welcome .lede,:root[data-look=night] .welcome .small,:root[data-look=night] .welcome .nfn{color:var(--soft)}

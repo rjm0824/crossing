@@ -54,7 +54,7 @@ function render(){
   const fromCaptain=!!(chosen&&chosen.captain);
   deps.style.display=fromCaptain?'none':'';
   $('depHow').textContent=fromCaptain?(chosen.actual?'This is the time the captain left.':'This is the departure time the captain picked.'):'Tap a time to see it; your pick is saved on this device. ★ marks the best departure that arrives before dark. The 3 best show first; "Show all" lists every time.';
-  if(!opts.length){clearTiles();$('call').innerHTML='<div class="badge na">Past</div><div class="why">No departure windows left for this day. Pick another day.</div>';$('flags').innerHTML='';renderLegs(null);renderInside(null);renderTFF(null);return;}
+  if(!opts.length){clearTiles();$('call').innerHTML='<div class="badge na">Past</div><div class="why">No departure windows left for this day. Pick another day.</div>';$('flags').innerHTML='';renderLegs(null);drawLegs(null);renderInside(null);renderTFF(null);return;}
   // ★ Best: lowest level, then lowest worst wave, then earliest; never one that arrives after dark.
   const best=TripMath.bestDep(opts);
   let cur=null;
@@ -62,7 +62,8 @@ function render(){
   const select=(o,tap)=>{cur=o;
     deps.querySelectorAll('.dep').forEach(x=>{const on=x._o===o;x.classList.toggle('sel',on);x.setAttribute('aria-pressed',on?'true':'false');});
     if(tap&&!(chosen&&chosen.actual))saveDep(o.dep.getTime(),false);
-    showCall(o,o===best);renderLegs(o.level<0?null:o);renderInside(o);renderTFF(o);};
+    showCall(o,o===best);renderLegs(o.level<0?null:o);drawLegs(o);   // map.js: No data dots the whole route
+renderInside(o);renderTFF(o);};
   const draw=()=>{
     const keep=[chosen,cur].filter(Boolean).map(o=>o.dep.getTime());
     const sv=savedDep();if(sv&&sv.day===DAY)keep.push(sv.ms);
@@ -80,7 +81,7 @@ function render(){
   const first=chosen||best||TripMath.bestDep(opts,true);
   cur=first;draw();
   if(first)select(first);
-  else{clearTiles();$('call').innerHTML='<div class="badge na">No data</div><div class="why">The forecast doesn\'t reach this day yet.</div>';$('flags').innerHTML='';renderLegs(null);renderInside(null);renderTFF(null);}
+  else{clearTiles();$('call').innerHTML='<div class="badge na">No data</div><div class="why">The forecast doesn\'t reach this day yet.</div>';$('flags').innerHTML='';renderLegs(null);drawLegs(null);renderInside(null);renderTFF(null);}
 }
 function showCall(o,isBest){
   const t=o.rows,arr=t[t.length-1].t;
