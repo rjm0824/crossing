@@ -32,8 +32,10 @@ function tripHeading(a, b) {
 // options for RJ to choose from screenshots: 'deep' (inverted to navy water and dark land, light
 // labels), 'dim' (the day chart dimmed) or 'teal' (inverted and tinted to the app's teal).
 // Only CSS filters on the same free Esri tiles: no new tile source.
-var CHART_STYLES = ['deep', 'dim', 'teal'];
-var CHART_STYLE = 'deep';
+// RJ, Dec 18: in Dark the chart looks exactly as in Light ('plain', no filter). The other
+// options stay available here in case that changes.
+var CHART_STYLES = ['plain', 'deep', 'dim', 'teal'];
+var CHART_STYLE = 'plain';
 function addChartLayers(map) {
   var KEY = 'cx:beta:mapSat';
   var remember = !/family\.html$/.test(location.pathname);
