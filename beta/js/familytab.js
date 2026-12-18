@@ -1,7 +1,8 @@
 // ---------- Family tab (captain's view, MVP row 7) ----------
 // Shows the family link for the trip on this device, "Share again" and
 // "Open the family page". It only READS the trip the Live screen saved
-// (cx:beta:trip) and never changes it or calls the tracker.
+// (cx:beta:trip) and never changes it or calls the tracker. It notes when the
+// link was shared (cx:beta:linkSent, the trip key) for the Live screen.
 (function () {
   var MIN = 60e3, HOUR = 3600e3, LINK_OPEN_MS = 2 * HOUR;   // the link closes 2 h after the trip ends
   var trip = null;
@@ -33,7 +34,7 @@
     }
     return (HOME ? 'Heading home! ' : 'Heading to Abaco! ') +
       (trip.leftAt ? 'Left ' : 'Leaving ') + WP[0].name + ' on ' + boat + ' at ' + tz(trip.leftAt || trip.startedAt) +
-      ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +
+      ', aiming for ' + DEST + ' around ' + tz(BoatSpeed.arrivalFor(trip, Date.now()).ms) + '. ' +
       'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
       'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
   }
@@ -54,7 +55,9 @@
     if (underway) {
       say('famState', 'Sharing now');
       $('famState').className = 'fstate on';
-      say('famWhen', 'Planned arrival about ' + tz(trip.plannedArrival) + '. If you are not in by ' + t(trip.overdueAt) + ', your followers see an overdue notice.');
+      // Batch 13: the Live screen's estimate from the boat's real speed while it is fresh, else the plan.
+      var arr = BoatSpeed.arrivalFor(trip, now);
+      say('famWhen', (arr.live ? 'Arriving about ' + tz(arr.ms) + ' at the boat\'s speed now' : 'Planned arrival about ' + tz(arr.ms)) + '. If you are not in by ' + t(trip.overdueAt) + ', your followers see an overdue notice.');
     } else {
       say('famState', trip.endedHow === 'stopped' ? 'Sharing stopped' : 'Arrived');
       $('famState').className = 'fstate';
@@ -65,7 +68,11 @@
     show('famShare', underway);   // nothing new to share once the trip is over
   }
 
+  // The Live screen's "Tracking link not sent yet" line goes once the link has gone
+  // out here too. A separate note, so this tab still never changes the trip.
+  function sent() { try { localStorage.setItem('cx:beta:linkSent', JSON.stringify(trip.tripKey)); } catch (e) {} }
   $('famShare').onclick = function () {
+    sent();
     var msg = familyText();
     var copyInstead = function () {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -88,7 +95,7 @@
       result('Couldn\'t copy by itself. The link above is selected: press and hold it to copy.', 'wait');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(link).then(function () { result('Link copied', 'good'); }, fallback);
+      navigator.clipboard.writeText(link).then(function () { sent(); result('Link copied', 'good'); }, fallback);
     } else fallback();
   };
 })();
