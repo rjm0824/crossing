@@ -313,16 +313,16 @@
   </div>
 </section>
 
-<div class="dialog" id="delDialog" hidden role="dialog" aria-modal="true" aria-labelledby="delQ">
+<dialog class="dialog" id="delDialog" hidden aria-labelledby="delQ">
   <div>
     <b id="delQ">Delete?</b>
     <span>Your followers' link will stop working straight away.</span>
     <button type="button" class="bigbtn danger" id="delYes">Delete</button>
     <button type="button" class="bigbtn plain" id="delNo">Keep it</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="destDialog" hidden role="dialog" aria-modal="true" aria-labelledby="destQ">
+<dialog class="dialog" id="destDialog" hidden aria-labelledby="destQ">
   <div class="destSheet">
     <b id="destQ">Where to now?</b>
     <div id="destPlaces" class="destPlaces"></div>
@@ -341,36 +341,36 @@
     <div class="result" id="destSaveResult" aria-live="polite"></div>
     <button type="button" class="bigbtn plain" id="destCancel">Cancel</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="arrDialog" hidden role="dialog" aria-modal="true" aria-labelledby="arrQ">
+<dialog class="dialog" id="arrDialog" hidden aria-labelledby="arrQ">
   <div>
     <b id="arrQ">You're in?</b>
     <span id="arrText">Your followers will see that you arrived, and sharing stops.</span>
     <button type="button" class="bigbtn go" id="arrYes">Yes, I'm in</button>
     <button type="button" class="bigbtn plain" id="arrNo">Not yet</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="tookDialog" hidden role="dialog" aria-modal="true" aria-labelledby="tookQ">
+<dialog class="dialog" id="tookDialog" hidden aria-labelledby="tookQ">
   <div>
     <b id="tookQ">Your other device took over this trip.</b>
     <span>Stop tracking on this device? Your followers won't notice: the trip and tracking link carry on from the other device.</span>
     <button type="button" class="bigbtn" id="tookStop">Stop tracking here</button>
     <button type="button" class="bigbtn plain" id="tookKeep">Keep both running</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="handAskDialog" hidden role="dialog" aria-modal="true" aria-labelledby="handAskQ">
+<dialog class="dialog" id="handAskDialog" hidden aria-labelledby="handAskQ">
   <div>
     <b id="handAskQ">Your other device hasn't picked up the trip yet.</b>
     <span>Stop this one anyway? Your followers would stop seeing the boat.</span>
     <button type="button" class="bigbtn" id="handAskKeep">Keep tracking here</button>
     <button type="button" class="bigbtn plain" id="handAskStop">Stop this device</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="stopDialog" hidden role="dialog" aria-modal="true" aria-labelledby="stopQ">
+<dialog class="dialog" id="stopDialog" hidden aria-labelledby="stopQ">
   <div>
     <b id="stopQ">Stop sharing?</b>
     <span id="stopText">Your followers will no longer see the boat. To share again you would start a new trip.</span>
@@ -379,7 +379,7 @@
     <button type="button" class="bigbtn danger" id="stopYes">Stop sharing</button>
     <button type="button" class="bigbtn plain" id="stopNo">Keep sharing</button>
   </div>
-</div>
+</dialog>
 
 </main>
 <p class="nfn"><b>Planning aid, not for navigation.</b> The captain decides.</p>

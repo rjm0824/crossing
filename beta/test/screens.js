@@ -2759,7 +2759,7 @@ SCENARIOS.push({ name: 'Night: Live trip, Trip tools sheet, stop dialog and hand
   await page.click('#stopBtn'); await page.waitForTimeout(250);
   await nshot(page, 'night-stop-dialog');
   await nightOk(page, 'stop dialog', '#stopDialog');
-  await page.evaluate(function () { document.getElementById('stopDialog').hidden = true; });
+  await page.evaluate(function () { var d = document.getElementById('stopDialog'); d.hidden = true; if (d.open && d.close) d.close(); });
   await page.click('#toolsBtn'); await page.waitForTimeout(200);
   await page.click('#contBtn');
   await page.waitForFunction(function () { return /\d{3} \d{3}/.test(document.getElementById('contCode').textContent); }, null, { timeout: 5000 });
@@ -4584,6 +4584,60 @@ SCENARIOS.push({ name: 'B15 family quiet, phone set to dark: "Estimate was about
   var c = await textContrast(page, '#line2');
   ok(c.ratio >= 4.5, '"' + c.text + '" is ' + c.ratio + ':1, want 4.5:1');
 } });
+// Item 3: the Live confirmation boxes are real modal dialogs, like Trip tools: focus goes in and stays in,
+// Escape closes them as the safe choice, and focus goes back to the button that opened them.
+function dlgState(page, sel) {
+  return page.evaluate(function (sel) {
+    var d = document.querySelector(sel), a = document.activeElement;
+    return { tag: d.tagName, open: !!d.open, modal: d.matches(':modal'), hidden: d.hidden, shown: d.checkVisibility(), inside: d.contains(a) && a !== d,
+      focus: a ? (a.id || a.className || a.tagName) : null, live: !document.getElementById('live').hidden };
+  }, sel);
+}
+async function modalDialog(page, sel, openSteps, wantBack, safe) {
+  for (var s of openSteps) { await page.click(s); await page.waitForTimeout(250); }
+  var st = await dlgState(page, sel);
+  ok(st.tag === 'DIALOG' && st.open && st.modal && st.shown && !st.hidden, sel + ' is not an open modal dialog: ' + JSON.stringify(st));
+  ok(st.inside, sel + ': focus is not inside: ' + st.focus);
+  for (var i = 0; i < 9; i++) {
+    await page.keyboard.press('Tab');
+    st = await dlgState(page, sel);
+    ok(st.inside, sel + ': Tab ' + (i + 1) + ' left the box, to ' + st.focus);
+  }
+  for (var j = 0; j < 3; j++) {
+    await page.keyboard.press('Shift+Tab');
+    st = await dlgState(page, sel);
+    ok(st.inside, sel + ': Shift+Tab ' + (j + 1) + ' left the box, to ' + st.focus);
+  }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  st = await dlgState(page, sel);
+  ok(!st.open && st.hidden && !st.shown, sel + ': Escape did not close it: ' + JSON.stringify(st));
+  eq(st.focus, wantBack, sel + ': focus after Escape');
+  if (safe) await safe(st);
+}
+SCENARIOS.push({ name: 'B15 Live Stop sharing box: a modal dialog; Escape = Keep sharing; focus back on Stop sharing', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#stopDialog', ['#stopBtn'], 'stopBtn', async function (st) { ok(st.live, 'Escape stopped the trip'); });
+} });
+SCENARIOS.push({ name: 'B15 Live "You\'re in?" box: a modal dialog; Escape = Not yet; focus back on Trip tools', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#arrDialog', ['#toolsBtn', '#arrBtn'], 'toolsBtn', async function (st) { ok(st.live, 'Escape ended the trip'); });
+} });
+SCENARIOS.push({ name: 'B15 Live "You\'re in?" from the Stop box: Escape there goes back to Stop sharing', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#arrDialog', ['#stopBtn', '#stopArr'], 'stopBtn', async function (st) { ok(st.live, 'Escape ended the trip'); });
+} });
+SCENARIOS.push({ name: 'B15 Live Change destination box: a modal dialog; Escape = Cancel; focus back on Trip tools', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#destDialog', ['#toolsBtn', '#destBtn'], 'toolsBtn', async function (st) {
+    ok(st.live, 'Escape ended the trip');
+    var nd = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')).newDest || null; });
+    ok(!nd, 'Escape sent a new destination: ' + JSON.stringify(nd));
+  });
+} });
+SCENARIOS.push({ name: 'B15 Live Delete box (trip ended): a modal dialog; Escape = Keep it; focus back on Delete', size: 'phone',
+  opts: { noTrip: true, waitFor: '#ended:not([hidden])', seed: { 'cx:beta:trip': { tripKey: 'old-trip', familyKey: 'old-family', dir: 'over', startedAt: Date.now() - 7 * 86400e3 - 5 * 3600e3, status: 'ended', endedAt: Date.now() - 7 * 86400e3, endedHow: 'arrived', endRule: { kind: 'route' }, boat: 'My boat' } } }, run: async function (page) {
+  await page.waitForSelector('#delBtn:not([hidden])', { timeout: 5000 });
+  await modalDialog(page, '#delDialog', ['#delBtn'], 'delBtn', async function () {
+    var d = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')).deleted || false; });
+    ok(!d, 'Escape deleted the trip');
+  });
+} });
 
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {
@@ -4655,7 +4709,7 @@ async function main() {
           await page.keyboard.press('Escape');
           await page.evaluate(function () {
             var d = document.getElementById('toolsSheet'); if (d && d.open) d.close();
-            ['stopDialog', 'arrDialog', 'destDialog'].forEach(function (id) { var e = document.getElementById(id); if (e) e.hidden = true; });
+            ['stopDialog', 'arrDialog', 'destDialog'].forEach(function (id) { var e = document.getElementById(id); if (e) { e.hidden = true; if (e.open && e.close) e.close(); } });
             var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0;
             window.scrollTo(0, 0);
           });

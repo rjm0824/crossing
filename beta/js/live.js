@@ -57,7 +57,52 @@
   var ARRIVE_GAP_MS = 5000;
 
   // ---- Small helpers ----
-  function show(id, on) { $(id).hidden = !on; }
+  function show(id, on) {
+    var el = $(id);
+    if (el.tagName === 'DIALOG' && el.classList.contains('dialog')) { modal(el, on); return; }
+    el.hidden = !on;
+  }
+  // The confirmation boxes (Stop sharing, You're in?, Change destination, Delete and the hand-over
+  // questions) are real modal dialogs, like Trip tools (Batch 15): the page behind is switched off,
+  // Tab stays inside, Escape is the safe choice and focus goes back to the button that opened it.
+  var SAFE = { stopDialog: 'stopNo', arrDialog: 'arrNo', destDialog: 'destCancel', delDialog: 'delNo', tookDialog: 'tookKeep', handAskDialog: 'handAskKeep' };
+  function modal(d, on) {
+    var isOpen = !!d.open || d.hasAttribute('open');
+    if (on) {
+      d.hidden = false;
+      if (isOpen) return;
+      d._back = document.activeElement;
+      try { if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); } catch (e) { d.setAttribute('open', ''); }
+      return;
+    }
+    d.hidden = true;
+    if (!isOpen) return;
+    var back = d._back; d._back = null;
+    if (typeof d.close === 'function') d.close(); else d.removeAttribute('open');
+    var a = document.activeElement;
+    if (back && back.isConnected && back.getClientRects().length && (!a || a === document.body || d.contains(a))) {
+      try { back.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+  // Tab and Shift+Tab go round inside an open box (the browser would otherwise leave it for its own bar).
+  function trapTab(d) {
+    d.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') return;
+      var list = Array.prototype.filter.call(d.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'), function (x) {
+        return !x.disabled && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden';
+      });
+      if (!list.length) return;
+      var first = list[0], last = list[list.length - 1], a = document.activeElement;
+      if (e.shiftKey && (a === first || !d.contains(a))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !d.contains(a))) { e.preventDefault(); first.focus(); }
+    });
+  }
+  Object.keys(SAFE).forEach(function (id) {
+    var d = $(id);
+    if (!d || d.tagName !== 'DIALOG') return;
+    d.addEventListener('cancel', function (e) { e.preventDefault(); $(SAFE[id]).click(); });
+    trapTab(d);
+  });
   function text(id, s) { $(id).textContent = s; }
   function setResult(el, s, kind) { el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : '') + (el.classList.contains('odResult') ? ' odResult' : ''); }
   // Times in this device's own time zone (RJ, Nov 25). tz() adds the zone's
@@ -743,6 +788,7 @@
     if (typeof tools.showModal === 'function') tools.showModal(); else tools.setAttribute('open', '');
   };
   $('toolsClose').onclick = function () { closeTools(); $('toolsBtn').focus(); };
+  trapTab(tools);
   tools.addEventListener('cancel', function () { setTimeout(function () { $('toolsBtn').focus(); }, 0); });
   tools.addEventListener('click', function (e) {
     if (e.target === tools) {          // the sheet's own padding, or the dimmed page around it

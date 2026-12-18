@@ -182,6 +182,9 @@ body.tp{
 .tp .nfn{color:var(--soft);font-size:14px;text-align:center;padding:4px 16px}
 .tp .nfn b{color:var(--ink)}
 .tp .dialog{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;z-index:3000;padding:16px}
+.tp dialog.dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;color:inherit}
+.tp dialog.dialog:not([open]),.tp .dialog[hidden]{display:none}
+.tp dialog.dialog::backdrop{background:transparent}
 .tp .dialog>div{background:var(--panel);color:var(--ink);border-radius:18px;padding:18px;max-width:480px;width:100%;display:flex;flex-direction:column;gap:10px;margin-bottom:env(safe-area-inset-bottom)}
 .tp .linkbox{font-size:14px;word-break:break-all}
 .tp a{color:var(--accent)}
