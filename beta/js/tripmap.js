@@ -3,10 +3,10 @@
 // makeTripMap(element, { line, points }) draws the chart layers, the route
 // (line, or straight lines between points) and the named points, and returns
 // { setBoat(pos, headingDeg, greyed), setTrail(list), clearBoat(), recenter(), fitRoute(), map }.
-// Its buttons: Satellite, Find boat (only once there is a boat; its place is
-// kept so the row doesn't shift) and Whole route. opts.pick (a map for picking
-// a spot: home port, new destination): Satellite only.
-// addChartLayers(map) alone gives any other map the Satellite button and
+// Its buttons: the Chart | Satellite switch, Find boat (only once there is a
+// boat; its place is kept so the row doesn't shift) and Whole route. opts.pick
+// (a map for picking a spot: home port, new destination): the switch only.
+// addChartLayers(map) alone gives any other map the Chart | Satellite switch and
 // addButton() for more (My Trips past-trip map, onboarding route map).
 // Uses TripMath for distances.
 function tripHeading(a, b) {
@@ -21,9 +21,11 @@ function tripHeading(a, b) {
 // From SAT_ZOOM in, Esri's satellite picture takes over (islands, docks and
 // the boat up close), with place names on top; zoom out and the ocean map
 // comes back. Both are Esri's free tiles: licence check before selling.
-// The Satellite button (RJ, Dec 16) keeps the satellite picture on at every
-// zoom; tap Chart for Auto again. The captain's choice is remembered on his device;
-// the family page saves nothing, so there it lasts for the visit only.
+// The Chart | Satellite switch (RJ, Dec 16; a two-part switch from Dec 18): Satellite
+// keeps the satellite picture on at every zoom; Chart is the chart, with the satellite
+// picture only up close (Auto). The side that is on is filled, like Crossing / Just
+// tracking. The captain's choice is remembered on his device; the family page saves
+// nothing, so there it lasts for the visit only.
 function addChartLayers(map) {
   var KEY = 'cx:beta:mapSat';
   var remember = !/family\.html$/.test(location.pathname);
@@ -51,8 +53,6 @@ function addChartLayers(map) {
   // The map's buttons (F8, F13, RJ Dec 17): words, not icons, in one row in
   // the top-right corner (it wraps on a narrow map). No + and −: pinch or
   // double-tap to zoom (the keyboard's + and − still work).
-  // Satellite reads "Chart" while the satellite picture is kept on; a tap on
-  // Chart goes back to Auto.
   var bar = null;
   var ButtonBar = L.Control.extend({
     options: { position: 'topright' },
@@ -72,15 +72,27 @@ function addChartLayers(map) {
     L.DomEvent.on(b, 'click', function (e) { L.DomEvent.stop(e); onTap(b); });
     return b;
   }
-  var satBtn = addButton('Satellite', function () {
-    always = !always;
-    if (remember) { try { localStorage.setItem(KEY, always ? '1' : '0'); } catch (err) {} }
-    showSat(); pick();
-  });
+  // The switch: two real buttons in a labelled group; aria-pressed says which side is on.
+  var seg = L.DomUtil.create('div', 'tm-seg', bar);
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Map picture');
+  function side(label, sat) {
+    var b = L.DomUtil.create('button', 'tm-btn tm-side', seg);
+    b.type = 'button';
+    b.textContent = label;
+    L.DomEvent.on(b, 'click', function (e) {
+      L.DomEvent.stop(e);
+      if (always === sat) return;
+      always = sat;
+      if (remember) { try { localStorage.setItem(KEY, always ? '1' : '0'); } catch (err) {} }
+      showSat(); pick();
+    });
+    return b;
+  }
+  var chartBtn = side('Chart', false), satBtn = side('Satellite', true);
   function showSat() {
-    satBtn.textContent = always ? 'Chart' : 'Satellite';
-    satBtn.setAttribute('aria-label', always ? 'Show chart' : 'Show satellite');
-    satBtn.classList.toggle('on', always);
+    chartBtn.setAttribute('aria-pressed', always ? 'false' : 'true');
+    satBtn.setAttribute('aria-pressed', always ? 'true' : 'false');
   }
   showSat();
   map.setMaxZoom(18);

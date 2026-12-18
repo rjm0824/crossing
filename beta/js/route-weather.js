@@ -83,14 +83,8 @@ var RouteWeather = (function () {
       wind: north ? cls(v.wind, L.windKt - 5, L.windKt - 0.1) : cls(v.wind, L.windKt, L.windKt + 5),
       lv: 0
     };
-    if (v.wave == null && v.wind == null) { out.lv = -1; return out; }
-    var lv = 0;
-    if (v.wave != null) { if (v.wave > L.seasFt) lv = 2; else if (v.wave >= L.seasFt - 1) lv = Math.max(lv, 1); }
-    if (north && v.wind != null) { if (v.wind >= L.windKt) lv = 2; else if (v.wind >= L.windKt - 5) lv = Math.max(lv, 1); }
-    else if (L.windRule && v.wind != null && v.wind > L.windKt) lv = Math.max(lv, 1);
-    if (v.code != null && v.code >= 95) lv = Math.max(lv, 1);
-    if (v.gust != null && v.gust >= 25) lv = Math.max(lv, 1);
-    out.lv = lv;
+    // The rules themselves live in trip-math.js (pointLevel, Batch 7), shared with the Plan page's GO call.
+    out.lv = TM.pointLevel(v, L, north).level;
     return out;
   }
 
