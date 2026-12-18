@@ -538,6 +538,7 @@
     return practiceLine[practiceLine.length - 1];
   }
   function practiceReading(elapsedMs) {
+    if (!(elapsedMs > 0)) elapsedMs = 0; // a start time in the future must not run the boat backwards
     var d = CRUISE_KT * (elapsedMs * PRACTICE_SPEEDUP / HOUR);
     var stopAt = trip && trip.overdueTest ? practiceTotal / 2 : practiceTotal;
     var moving = d < stopAt;

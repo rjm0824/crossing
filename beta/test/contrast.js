@@ -53,6 +53,7 @@ var PAGES = [
   { name: 'Plan, GO', open: plan({}) },
   { name: 'Plan, Crossable', open: plan({ waveAdd: 2.2 }), prep: needCall('maybe') },
   { name: 'Plan, No-go', open: plan({ waveAdd: 4 }), prep: needCall('no') },
+  { name: 'Plan, wave period lowers the call', open: plan({ waveAdd: 1, wavePeriod: 5, prefs: { wavePeriod: true } }), prep: needCall('maybe') },
   { name: 'Plan, marine warning', open: plan({ alerts: ALERT }), prep: async function (page) {
     await page.waitForSelector('#warnings.has', { timeout: 5000 });
   } },
@@ -101,6 +102,7 @@ var PAGES = [
   { name: 'Family tab', open: other('family-tab.html', 'nav.tabbar') },
   { name: 'Boat', open: other('boat.html', 'nav.tabbar') },
   { name: 'Settings', open: other('settings.html', 'nav.tabbar') },
+  { name: 'Settings, wave period on', open: other('settings.html', '#wavePeriodSw', { seed: { 'cx:beta:prefs': { wavePeriod: true } } }) },
   { name: 'Log', open: other('log.html', '#noteText') },
   { name: 'Safety', open: other('safety.html', 'nav.tabbar') },
   { name: 'Customs', open: other('customs.html', 'nav.tabbar') },

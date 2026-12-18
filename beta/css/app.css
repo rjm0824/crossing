@@ -26,6 +26,7 @@ main{max-width:900px;margin:0 auto;padding:0 12px}
 .dep .star{display:block;font-size:14px;color:var(--accent);font-weight:700;letter-spacing:.3px}
 .dep .darktag{display:block;font-size:14px;color:var(--maybe);line-height:1.25;margin-top:2px}
 .call .why .afterdark{display:block;margin-top:4px;color:var(--maybe);font-weight:700}
+.call .why .pwhy{display:block;margin-top:4px;color:var(--ink);font-weight:700}
 .showall[hidden]{display:none}
 .showall{display:block;width:100%;min-height:44px;margin-top:10px;background:var(--field);color:var(--accent);border:1px solid var(--edge);border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 #map{height:360px;border-radius:12px;border:1px solid var(--line)}
