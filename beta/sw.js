@@ -6,14 +6,14 @@
 // - Network first: with signal the newest version always loads; the saved
 //   copy is used only when there is no answer within 4 seconds.
 // - Never saves data: forecast, NWS warnings, the tracker, map tiles and
-//   radar go straight to the network. (The Plan page keeps its own last
+//   radar and the rain-ahead forecast (Open-Meteo) go straight to the network. (The Plan page keeps its own last
 //   forecast, marked as saved, in forecast.js.)
 // - The family page and the two test pages are left alone.
 // Bump VERSION in every pull request that changes beta's files; /pr-check
 // checks that every beta page, script and style is listed below.
 // Undo: delete this file. The phone drops the saved copy the next time it
 // checks with signal (the browser removes a worker whose file is gone).
-var VERSION = '2026-12-18-m10b';
+var VERSION = '2026-12-18-r11';
 var CACHE = 'cx-beta-app-' + VERSION;
 var LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
                'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
@@ -24,7 +24,7 @@ var FILES = [
   'js/active-route.js', 'js/boat.js', 'js/boot.js', 'js/calendar.js', 'js/familytab.js', 'js/first-open.js', 'js/floatplan.js',
   'js/forecast.js', 'js/frame.js', 'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/look.js', 'js/map.js',
   'js/mysetup.js', 'js/mytrips-page.js', 'js/mytrips.js', 'js/offline.js', 'js/onboard.js', 'js/photo.js',
-  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/radar.js', 'js/routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup.js',
+  'js/plan.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/radar.js', 'js/rainahead.js', 'js/routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup.js',
   'js/share.js', 'js/sun.js', 'js/tides.js', 'js/tips.js', 'js/tour.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/warnings.js',
   '../apple-touch-icon.png?v=1', '../favicon.png?v=1'
 ];
