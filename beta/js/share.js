@@ -75,6 +75,7 @@
         if (iv.indexOf(p.prefs.intervalMin) !== -1) pr.intervalMin = p.prefs.intervalMin;
         if (od.indexOf(p.prefs.overdueMin) !== -1) pr.overdueMin = p.prefs.overdueMin;
         if (typeof p.prefs.keepAwake === 'boolean') pr.keepAwake = p.prefs.keepAwake;
+        if (typeof p.prefs.wavePeriod === 'boolean') pr.wavePeriod = p.prefs.wavePeriod;
         out.prefs = pr;
       }
       if (Array.isArray(p.trips)) {
@@ -103,7 +104,7 @@
     Object.assign(backup.boat, pick(b, ['name', 'make', 'colour', 'marina', 'papers']));
     if (s.myRoute) backup.myRoute = s.myRoute;
     backup.followers = (Array.isArray(s.followers) ? s.followers : []).map(function (f) { return String((f && f.name) || '').trim(); }).filter(Boolean);
-    try { var pr = JSON.parse(localStorage.getItem('cx:beta:prefs') || 'null'); if (pr) backup.prefs = pick(pr, ['intervalMin', 'overdueMin', 'keepAwake']); } catch (e) {}
+    try { var pr = JSON.parse(localStorage.getItem('cx:beta:prefs') || 'null'); if (pr) backup.prefs = pick(pr, ['intervalMin', 'overdueMin', 'keepAwake', 'wavePeriod']); } catch (e) {}
     backup.trips = MyTrips.upcoming().map(function (t) { return { id: t.id, name: t.name, route: t.route, home: t.home, date: t.date, followers: t.followers }; });
     return { s: s, share: share, backup: backup };
   }
@@ -123,7 +124,7 @@
     if (kind === 'b') {
       add('Make and model', b.make); add('Hull colour', b.colour); add('Home marina', b.marina); add('Papers link', b.papers ? 'yes' : '');
       add('Followers', d.followers && d.followers.length ? d.followers.join(', ') : '');
-      if (d.prefs && (d.prefs.intervalMin || d.prefs.overdueMin)) add('Settings', [d.prefs.intervalMin ? 'every ' + d.prefs.intervalMin + ' min' : '', d.prefs.overdueMin ? 'overdue after ' + d.prefs.overdueMin + ' min' : ''].filter(Boolean).join(', '));
+      if (d.prefs && (d.prefs.intervalMin || d.prefs.overdueMin || d.prefs.wavePeriod === true)) add('Settings', [d.prefs.intervalMin ? 'every ' + d.prefs.intervalMin + ' min' : '', d.prefs.overdueMin ? 'overdue after ' + d.prefs.overdueMin + ' min' : '', d.prefs.wavePeriod === true ? 'Wave period counted in the GO call' : ''].filter(Boolean).join(', '));
       add('Upcoming trips', d.trips && d.trips.length ? d.trips.map(function (t) { return (t.name || (t.home ? 'Crossing home' : 'Crossing over')) + ' (' + MyTrips.fmtDate(t.date) + ')'; }).join('; ') : '');
     }
     return out;

@@ -50,7 +50,9 @@ const hourKey = d => etKey(new Date(Math.round(d.getTime()/3600e3)*3600e3));
 
 // ---------- Scoring ----------
 function scoreRun(dep){
-  const rows=[],flags=[];let worstWave=0,level=0; // 0 go,1 maybe,2 no
+  const rows=[],flags=[];let worstWave=0,level=0,base=0,periodWhy='',periodN=0; // 0 go,1 maybe,2 no
+  // Batch 8: wave period option (period.js), off unless switched on in Settings.
+  const pOpts={on:typeof WavePeriod!=='undefined'&&WavePeriod.isOn()};
   FC.route.forEach((pt,i)=>{
     // Limits come from the saved setup (mysetup.js); with none they are today's 4 ft and 15 kt.
     // The rules for one point live in trip-math.js (pointLevel), shared with the route colours (Batch 7).
@@ -58,9 +60,13 @@ function scoreRun(dep){
     const v=at(pt,hourKey(t)),w=RT.wp[i],at_=` at ${w.name}`;
     const inStream=(w.ocean||w.id==='inlet')&&isNorthish(v.dir);
     const p=TripMath.pointLevel(v,MY,inStream);
-    rows.push({wp:w,t,v,level:p.level});
     if(v.wave!=null)worstWave=Math.max(worstWave,v.wave);
-    level=Math.max(level,p.level);
+    // ---- Batch 8: wave period (off = no change). Lowers this point one step; the leg colours follow. ----
+    let lvl=p.level,pWhy='';base=Math.max(base,lvl);
+    if(pOpts.on&&v.wave!=null&&lvl>=0){const ps=WavePeriod.step({wave:v.wave,per:v.per,name:w.name},pOpts);
+      if(ps.step){const nl=Math.min(2,lvl+ps.step);periodN++;pWhy=ps.why;if(nl>lvl&&nl>level&&nl>base)periodWhy=ps.why;lvl=nl;}}
+    rows.push({wp:w,t,v,level:lvl});
+    level=Math.max(level,lvl);
     p.why.forEach(k=>{
       if(k==='seas'){if(MY.windRule)flags.push(`Seas ${v.wave.toFixed(1)} ft${at_}, over your ${MY.seasFt} ft limit`);}
       else if(k==='north')flags.push(`North wind ${Math.round(v.wind)} kt against the Gulf Stream${at_}`);
@@ -70,9 +76,12 @@ function scoreRun(dep){
       else if(k==='rain')flags.push(`Rain likely (${v.rain}%) near ${w.name}`);
       else if(k==='gust')flags.push(`Gusts to ${Math.round(v.gust)} kt${at_}`);
     });
+    if(pWhy)flags.push(pWhy);   // Batch 8: the period flag comes after this point's other flags
   });
   const missing=rows.some(r=>r.level<0);
-  return {dep,rows,flags:[...new Set(flags)],worstWave,level:missing?-1:level};
+  const out={dep,rows,flags:[...new Set(flags)],worstWave,level:missing?-1:level};
+  if(pOpts.on&&level>base&&periodWhy){out.periodWhy=periodWhy;out.periodMore=periodN-1;}   // Batch 8: the period rule lowered the call; periodMore = other points with short seas
+  return out;
 }
 const LV=['go','maybe','no'], LVTXT=['GO','CROSS-<br>ABLE','NO-GO'];
 

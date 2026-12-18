@@ -596,7 +596,7 @@
           h('span', { class: 'vwhy' }, [h('b', { class: 'vsay', text: SAY[best.level] }), 'Best departure ', h('b', { text: fmtT(best.dep) }), '. Worst seas ' + best.worstWave.toFixed(1) + ' ft. ' + RT.dest + ' about ' + fmtT(arr) + '.'])
         ]),
         best.flags.length ? h('p', { class: 'ob-help', text: best.flags[0] }) : null,
-        h('p', { class: 'ob-help', text: 'Judged with your limits: seas ' + MY.seasFt + ' ft, wind ' + MY.windKt + ' kt, at ' + MY.cruiseKt + ' kt. Forecasts can be wrong; the captain decides.' })
+        h('p', { class: 'ob-help', text: 'Judged with your limits: seas ' + MY.seasFt + ' ft, wind ' + MY.windKt + ' kt' + (typeof WavePeriod !== 'undefined' && WavePeriod.isOn() ? ', wave period' : '') + ', at ' + MY.cruiseKt + ' kt. Forecasts can be wrong; the captain decides.' })
       ].filter(Boolean));
     }).catch(function () {
       show([label, h('p', { class: 'ob-help', text: 'Couldn\u2019t reach the forecast. Open your plan when you have signal.' })]);
