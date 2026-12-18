@@ -897,6 +897,10 @@
     });
     ok(/you decide/i.test(TO.CARDS[0].text.join(' ')), 'card 1: you decide');
     eq(TO.CARDS[4].aid, 'Planning aid, not for navigation. The captain decides.', 'card 5 aid line');
+    var t2 = TO.CARDS[1].text.join(' '), t5 = TO.CARDS[4].text.join(' ');
+    ['Get ready', 'Inside water', 'Fuel and arrival', 'Check the sources', 'best day to leave'].forEach(function (w) { ok(t2.indexOf(w) >= 0, 'card 2 names "' + w + '"'); });
+    ok(!/calmest/i.test(t2), 'card 2 still says calmest');
+    eq(t5, 'Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again). The people who follow you need no app.', 'card 5 text');
   });
 
   // ---- One-at-a-time tips (Batch 6) ----

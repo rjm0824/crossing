@@ -1202,6 +1202,30 @@ SCENARIOS.push({ name: 'Tour: never opens by itself (Setup and Plan do not link 
     }
   } });
 });
+// When the words scroll inside the card, a "More below" cue shows until the end of the scroll.
+SCENARIOS.push({ name: 'Tour: 200 % text: "More below" cue shows while the card scrolls, hides at the end, and is absent when nothing scrolls', size: 'text200',
+  opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1' }, run: async function (page) {
+  var sawScroll = false;
+  for (var i = 0; i < 5; i++) {
+    var r = await page.evaluate(function () {
+      var c = document.getElementById('tourCard'), m = document.getElementById('tourMore');
+      var vis = function () { return !!m && !m.hidden && getComputedStyle(m).display !== 'none' && m.getClientRects().length > 0; };
+      var out = { scrolls: c.scrollHeight > c.clientHeight + 1, top: vis(), h: m ? m.getBoundingClientRect().height : 0, txt: m ? m.textContent : '' };
+      c.scrollTop = c.scrollHeight; c.dispatchEvent(new Event('scroll'));
+      out.end = vis();
+      return out;
+    });
+    await page.waitForTimeout(60);
+    if (r.scrolls) {
+      sawScroll = true;
+      ok(r.top, 'card ' + (i + 1) + ': scrolls but no "More below" cue');
+      ok(/More below/.test(r.txt), 'cue wording: ' + r.txt);
+      ok(!r.end, 'card ' + (i + 1) + ': cue still showing at the end of the scroll');
+    } else ok(!r.top, 'card ' + (i + 1) + ': cue shows though nothing scrolls');
+    if (i < 4) { await page.click('#tourNext'); await page.waitForTimeout(100); }
+  }
+  ok(sawScroll, 'no card scrolled at 200 % text, so the cue was never checked');
+} });
 SCENARIOS.push({ name: 'Tour: reduced motion: cards change with no slide', size: 'phone',
   opts: { noTrip: true, file: 'tour.html', waitFor: '#tourCard h1' }, run: async function (page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1274,10 +1298,12 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
     var t = await tipInfo(page, '#startBtn');
     tipPlaced(t, 'live-start');
     ok(t.focusGot, 'focus is not on Got it');
-    ok(/live-start/.test(t.saved), 'not saved as seen: ' + t.saved);
+    ok(!/live-start/.test(t.saved || ''), 'saved as seen before it was dismissed: ' + t.saved);
     await tipShot(page, 'tip-live-start-' + scheme);
     await page.click('.cxtip .cxgot');
-    ok((await tipInfo(page)).n === 0, 'Got it did not close the tip');
+    var gone = await tipInfo(page);
+    ok(gone.n === 0, 'Got it did not close the tip');
+    ok(/live-start/.test(gone.saved || ''), 'Got it did not save it as seen: ' + gone.saved);
     await page.reload({ waitUntil: 'load' }); await page.waitForSelector('nav.tabbar'); await page.waitForTimeout(1500);
     ok((await tipInfo(page)).n === 0, 'the tip came back after Got it');
   } });
@@ -1334,12 +1360,36 @@ SCENARIOS.push({ name: 'Tips: Escape closes a tip; a tap outside closes it too; 
   var b = await tipInfo(page, '#startBtn');
   if (b.n) ok(Math.abs((b.tip.top - a.tip.top) - (b.target.top - a.target.top)) < 2, 'tip did not follow its button: ' + JSON.stringify([a.tip, b.tip, a.target, b.target]));
   await page.keyboard.press('Escape');
-  ok((await tipInfo(page)).n === 0, 'Escape did not close the tip');
+  var e1 = await tipInfo(page);
+  ok(e1.n === 0, 'Escape did not close the tip');
+  ok(/live-start/.test(e1.saved || ''), 'Escape did not save it as seen: ' + e1.saved);
   await page.evaluate(function () { localStorage.removeItem('cx:beta:tipsSeen'); });
   await page.reload({ waitUntil: 'load' }); await waitTip(page);
   await page.mouse.click(5, 120);
   await page.waitForTimeout(150);
-  ok((await tipInfo(page)).n === 0, 'a tap outside did not close the tip');
+  var e2 = await tipInfo(page);
+  ok(e2.n === 0, 'a tap outside did not close the tip');
+  ok(/live-start/.test(e2.saved || ''), 'a tap outside did not save it as seen: ' + e2.saved);
+} });
+SCENARIOS.push({ name: 'Tips: a tip counts as seen only when dismissed: page closed with it open, it shows again', size: 'phone',
+  opts: { noTrip: true, freshTips: true }, run: async function (page) {
+  await waitTip(page);
+  ok(!/live-start/.test((await tipInfo(page)).saved || ''), 'saved while still open');
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('nav.tabbar');
+  await waitTip(page);
+  ok((await tipInfo(page)).id === 'live-start', 'the tip did not show again after the page was closed with it open');
+} });
+SCENARIOS.push({ name: 'Tips: Escape pressed with focus outside the tip is not swallowed', size: 'phone',
+  opts: { noTrip: true, freshTips: true }, run: async function (page) {
+  await waitTip(page);
+  var r = await page.evaluate(function () {
+    document.activeElement.blur();
+    var got = false; window.addEventListener('keydown', function (e) { if (e.key === 'Escape') got = true; });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return { got: got, open: !!document.querySelector('.cxtip') };
+  });
+  ok(r.got, 'the page never saw Escape while focus was outside the tip');
+  ok(!r.open, 'Escape did not close the tip');
 } });
 SCENARIOS.push({ name: 'Tips: never two in one visit: Start tip, then a trip started on the same page shows no bar tip; the next visit does', size: 'phone',
   opts: { noTrip: true, freshTips: true, query: '?practice=1' }, run: async function (page) {
@@ -1372,7 +1422,9 @@ SCENARIOS.push({ name: 'Tips: an overdue notice that comes while the bar tip is 
   await waitTip(page);
   await page.waitForFunction(function () { return !document.getElementById('odAlert').hidden; }, null, { timeout: 15000 });
   await page.waitForTimeout(200);
-  ok((await tipInfo(page)).n === 0, 'tip still open over the overdue notice');
+  var od = await tipInfo(page);
+  ok(od.n === 0, 'tip still open over the overdue notice');
+  ok(!/live-bar/.test(od.saved || ''), 'the bar tip was saved as seen though the notice closed it: ' + od.saved);
 } });
 SCENARIOS.push({ name: 'Tips: none in a panel over Live (Family tab opened from the trip)', size: 'phone',
   opts: { freshTips: true, seed: { 'cx:beta:tipsSeen': ['live-bar'] } }, run: async function (page) {

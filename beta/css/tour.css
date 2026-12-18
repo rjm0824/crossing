@@ -8,14 +8,17 @@ body.tourpg{padding:0;overflow:hidden}
 .ttop{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 0 16px}
 .tcount{color:var(--soft);font-size:14px;font-weight:600}
 .tskip{min-height:44px;min-width:64px;padding:0 12px;border:0;background:transparent;color:var(--accent);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
-.tcard{flex:0 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:6px 12px 0;padding:18px 18px 14px;
+.tcard{flex:0 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:6px 12px 12px;padding:18px 18px 14px;
   background:var(--panel);border:1px solid var(--line);border-radius:16px;outline:none}
+.tmorew{flex:none;height:0;position:relative}
+.tmore{position:absolute;right:24px;bottom:20px;padding:4px 12px;border-radius:999px;background:var(--accent);color:var(--onaccent);
+  font-size:14px;font-weight:700;line-height:1.3;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.tmore[hidden]{display:none}
 .tcard h1{font-size:24px;line-height:1.2;margin:8px 0 10px;outline:none}
 .tcard p{font-size:17px;line-height:1.45;margin:0 0 10px;color:var(--ink)}
 .tcard .taid{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
 .tcard .taid b{color:var(--ink)}
 .tart{display:flex;justify-content:flex-start}
-.tour .tcard{margin-bottom:12px}
 .tart svg{display:block;max-width:40%;height:auto}
 .tdots{flex:none;margin-top:auto;display:flex;justify-content:center;gap:8px;padding:10px 0 4px}
 .tdot{width:9px;height:9px;border-radius:50%;background:var(--edge)}

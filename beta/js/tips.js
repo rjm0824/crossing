@@ -5,6 +5,8 @@
 // Each has "Got it"; never chained: at most one tip per page visit, the next
 // waits for a later visit. Research (NN/g): one just-in-time tip on the real
 // screen helps; up-front tutorials and chained tips don't.
+// A tip counts as seen only when dismissed (Got it, Escape, a tap outside): if the
+// page is closed with it open, or an overdue notice closes it, it shows again later.
 // Never on the family tracking page (family.html doesn't load this file) and
 // never inside a panel over Live. Seen tips are saved on this phone as one
 // list, cx:beta:tipsSeen; Menu > Show tips again clears it.
@@ -121,7 +123,7 @@ if (typeof document !== 'undefined') (function () {
   function place() {
     if (!open) return;
     var el = target();
-    if (!rendered(el) || !inBand(el)) { close(false); return; }   // its button went away or scrolled off: done
+    if (!rendered(el) || !inBand(el)) { close(false, false); return; }   // its button went away or scrolled off: done
     var tip = open.el, arrow = tip.querySelector('.cxarrow');
     var vw = window.innerWidth, gap = 12, margin = 8;
     var r = el.getBoundingClientRect(), b = band(fixedEl(el));
@@ -138,10 +140,12 @@ if (typeof document !== 'undefined') (function () {
     arrow.style.left = Math.round(Math.max(16, Math.min(cx - left, bw - 16)) - 7) + 'px';
   }
 
-  function close(restore) {
+  // seen: the person dismissed it, so it never comes back by itself.
+  function close(restore, seen) {
     if (!open) return;
     var o = open; open = null;
     o.el.remove();
+    if (seen) markSeen(o.id);
     if (restore && o.back && o.back.isConnected && o.back !== document.body &&
         (document.activeElement === document.body || !document.activeElement)) {
       try { o.back.focus({ preventScroll: true }); } catch (e) {}
@@ -150,7 +154,7 @@ if (typeof document !== 'undefined') (function () {
 
   // Show one tip. target: a CSS selector (looked up again if the page redraws
   // it) or an element. opts.above: always above the target (the bottom bar);
-// opts.prefer 'above': above when it fits there, else under.
+  // opts.prefer 'above': above when it fits there, else under.
   function show(id, tgt, text, opts) {
     if (inPanel || trackingPage || open) return false;
     var sel = typeof tgt === 'string' ? tgt : null;
@@ -166,14 +170,13 @@ if (typeof document !== 'undefined') (function () {
     tip.setAttribute('data-tip', id);
     tip.innerHTML = '<span class="cxarrow" aria-hidden="true"></span><p id="cxtipText"></p><button type="button" class="cxgot">Got it</button>';
     tip.querySelector('p').textContent = text;
-    tip.querySelector('.cxgot').addEventListener('click', function () { close(true); });
+    tip.querySelector('.cxgot').addEventListener('click', function () { close(true, true); });
     document.body.appendChild(tip);
     open = { el: tip, id: id, sel: sel, target: el, above: !!(opts && opts.above), prefer: opts && opts.prefer, back: document.activeElement };
-    shownThisVisit = true;
-    markSeen(id);          // shown once: it never comes back by itself
     if (!open.above) makeRoom(el, tip.offsetHeight);
     place();
     if (!open) return false;
+    shownThisVisit = true;      // only once it is really open
     try { tip.querySelector('.cxgot').focus({ preventScroll: true }); } catch (e) {}
     return true;
   }
@@ -181,10 +184,12 @@ if (typeof document !== 'undefined') (function () {
   // Escape, or a tap anywhere outside the tip, closes it (the tap still goes
   // through to whatever was under the finger: the bars are never blocked).
   document.addEventListener('keydown', function (e) {
-    if (open && e.key === 'Escape') { e.stopPropagation(); close(true); }
+    if (!open || e.key !== 'Escape') return;
+    if (open.el.contains(document.activeElement)) e.stopPropagation();   // the page's own Escape (a dialog) is left alone otherwise
+    close(true, true);
   }, true);
   document.addEventListener('pointerdown', function (e) {
-    if (open && !open.el.contains(e.target)) close(false);
+    if (open && !open.el.contains(e.target)) close(false, true);
   }, true);
   var raf = 0;
   function placeSoon() { if (!open || raf) return; raf = requestAnimationFrame(function () { raf = 0; place(); }); }
@@ -194,7 +199,7 @@ if (typeof document !== 'undefined') (function () {
   document.addEventListener('scroll', placeSoon, true);    // #scroller and any inner scroll area
 
   Tips.show = show;
-  Tips.close = function () { close(true); };
+  Tips.close = function () { close(true, true); };
   Tips.isOpen = function () { return !!open; };
   Tips.reset = function () { try { localStorage.removeItem(Tips.KEY); } catch (e) {} };
 
@@ -240,7 +245,7 @@ if (typeof document !== 'undefined') (function () {
 
   // An overdue notice closes the trip tip at once (the notice comes first).
   function watchOverdue() {
-    if (open && open.id === 'live-bar' && shown($('odAlert'))) close(false);
+    if (open && open.id === 'live-bar' && shown($('odAlert'))) close(false, false);   // left unseen: it shows on a later visit
   }
   if (window.MutationObserver) {
     var mo = new MutationObserver(function () { watchOverdue(); trySoon(); });

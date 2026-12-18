@@ -16,8 +16,8 @@ var Tour = (function () {
       'Under it, Departure times show the best times to leave. Tap a time to compare.',
       'It is a planning aid; you decide.'] },
     { title: 'Best day and more detail', icon: 'week', text: [
-      'Best day this week shows which day looks calmest for your trip.',
-      'More detail, at the bottom of Plan, holds Get ready, fuel and arrival, and the weather sources.'] },
+      'Best day this week shows the best day to leave for your trip.',
+      'More detail, at the bottom of Plan, holds Get ready, Inside water, Fuel and arrival, and Check the sources.'] },
     { title: 'Live: start a trip', icon: 'start', text: [
       'When you leave, open the Live tab, check Where to and tap Start trip.',
       'Adjust this trip, under the button, changes the overdue time, when you leave and your home port.'] },
@@ -25,8 +25,8 @@ var Tour = (function () {
       'Two buttons stay at the bottom: Stop sharing, and Copy tracking link.',
       'Everything else, like "All good" to family or adding an hour, is in Trip tools.'] },
     { title: 'Family follow along', icon: 'family', text: [
-      'Send your tracking link from the Family tab, or with Copy tracking link once you are under way.',
-      'Family open it on their phone and watch the boat. No app and no login.'],
+      'Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again).',
+      'The people who follow you need no app.'],
       aid: 'Planning aid, not for navigation. The captain decides.' }
   ];
 
@@ -79,6 +79,7 @@ if (typeof document !== 'undefined') (function () {
     }
     card.replaceChildren.apply(card, kids);
     card.scrollTop = 0;
+    moreCue();
     if (dir && !reduce) { card.classList.remove('in-l', 'in-r'); void card.offsetWidth; card.classList.add(dir > 0 ? 'in-r' : 'in-l'); }
     count.textContent = 'Step ' + (i + 1) + ' of ' + n;
     Array.prototype.forEach.call(dots.children, function (x, k) { x.classList.toggle('on', k === i); });
@@ -88,6 +89,13 @@ if (typeof document !== 'undefined') (function () {
     if (hadFocus && back.hidden) fwd.focus();
     document.title = (location.pathname.indexOf('/beta/') !== -1 ? 'BETA · ' : '') + 'Show me around · Crossing';
   }
+  // Large text: when the words scroll inside the card, say so until the end.
+  function moreCue() {
+    var m = document.getElementById('tourMore');
+    if (m) m.hidden = !(card.scrollHeight > card.clientHeight + 2 && card.scrollTop + card.clientHeight < card.scrollHeight - 4);
+  }
+  card.addEventListener('scroll', moreCue);
+  window.addEventListener('resize', moreCue);
   function go(dir) {
     var k = i + dir;
     if (k < 0) return;
