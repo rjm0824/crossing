@@ -152,7 +152,7 @@ async function openLive(browser, base, sizeName, opts) {
     if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
       familyReads++;
       if (opts.familyOffline && familyReads > 1) return route.abort();   // her phone loses signal after the first read (Batch 13)
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts)) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts, familyReads)) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
@@ -187,13 +187,25 @@ async function openLive(browser, base, sizeName, opts) {
 
 // What the tracker tells the family page (opened with #k=test-family-key): a trip
 // under way with a named route and a few positions along the first leg.
-function familyAnswer(opts) {
+function familyAnswer(opts, familyReads) {
   var now = Date.now();
   var late = opts && opts.familyOverdue;     // past the overdue time: the overdue notice shows
   var pts = [{ name: 'Palm Beach Inlet', lat: 26.772, lon: -80.034 }, { name: 'Memory Rock', lat: 26.95, lon: -79.12 }, { name: 'Green Turtle Cay', lat: 26.77, lon: -77.33 }];
   var pos = [[26.80, -79.85], [26.84, -79.70], [26.87, -79.55]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (3 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 22 }; });
   var last = pos[pos.length - 1];
-  if (opts && opts.familyStopped) return { status: 'stopped', type: 'crossing', boat: 'Sea Note', captain: 'Nick', endedAt: now - 5 * 60e3, now: now, pollSeconds: 30 };
+  if (opts && (opts.familyStopped || (opts.familyStopAfterFirst && familyReads > 1))) return { status: 'stopped', type: 'crossing', boat: 'Sea Note', captain: 'Nick', endedAt: now - 5 * 60e3, now: now, pollSeconds: 30 };
+  // Batch 13 review: Nick's boat at the dock (never moved), stopped mid-trip, or quiet for 30 minutes.
+  var nick = opts && (opts.familyNotMoved || opts.familyStoppedMid || opts.familyQuiet || opts.familyStopAfterFirst);
+  if (opts && opts.familyNotMoved) pos = [[26.772, -80.034], [26.7721, -80.0341]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (2 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 0.4 }; });
+  if (opts && opts.familyStoppedMid) pos.push({ seq: 4, kind: 'pos', t: now - 60e3, lat: 26.871, lon: -79.549, sog: 0.5 });
+  if (opts && opts.familyQuiet) pos.forEach(function (p) { p.t -= 30 * 60e3; });
+  last = pos[pos.length - 1];
+  if (nick) return {
+    status: 'underway', type: 'crossing', boat: 'Sea Note', captain: 'Nick',
+    route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 30 },
+    startedAt: now - 40 * 60e3, plannedArrival: now + 3 * 3600e3, overdueAt: now + 4 * 3600e3,
+    last: { t: last.t, lat: last.lat, lon: last.lon, sog: last.sog }, items: pos, more: false, now: now, pollSeconds: 30
+  };
   return {
     status: 'underway', type: 'crossing', boat: 'Practice run', captain: 'Test',
     route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 22 },
@@ -481,23 +493,18 @@ var CHECKS = [
     await page.click('#copyBtn');
     await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
     var t = await page.$eval('#copyResult', function (e) { return e.textContent; });
-    ok(/copied|press and hold/i.test(t), 'said "' + t + '"');
+    ok(/copied|press and hold|^Practice trip: the link only works for a real trip\.$/i.test(t), 'said "' + t + '"');
     var r = await rect(page, '#copyResult');
     ok(r.shown, 'not shown');
   } },
-  { name: 'Copy tracking link: the button says "Copied \u2713" for 2 seconds', sizes: ['phone'], shot: 'copied', run: async function (page) {
+  { name: 'Copy tracking link in a practice run: copies nothing, says the link only works for a real trip', sizes: ['phone'], run: async function (page) {
     await page.evaluate(function () { document.getElementById('copyResult').textContent = ''; });
     await page.click('#copyBtn');
     await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
     var b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
     var said = await page.$eval('#copyResult', function (e) { return e.textContent.trim(); });
-    ok(b === 'Copied \u2713', 'button says "' + b + '" (status line: ' + said + ')');
-    // An element shot first: headless Chromium's full-page shot can show the fixed bar's last frame.
-    if (SHOTS) { await page.locator('#thumbBar').screenshot({ path: path.join(SHOTS, 'phone-390x844-copied-bar.png') }); await page.screenshot({ path: path.join(SHOTS, 'phone-390x844-copied.png') }); }
-    ok(await textLines(page, '#copyBtn') === 1, 'takes more than one line');
-    await page.waitForTimeout(2300);
-    b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
-    ok(b === 'Copy tracking link', 'button did not come back: "' + b + '"');
+    ok(b === 'Copy tracking link' && said === 'Practice trip: the link only works for a real trip.', b + ' | ' + said);
+    ok(!(await page.$eval('#linkBox', function (e) { return e.checkVisibility(); })), 'the practice link was shown');
   } },
   { name: 'Trip tools sheet: a tap inside the sheet (not on a row) keeps it open; a tap on the dimmed page closes it', sizes: ['phone'], run: async function (page) {
     await page.click('#toolsBtn'); await page.waitForTimeout(150);
@@ -1448,7 +1455,7 @@ SCENARIOS.push({ name: 'Tips: the bar tip never blocks the bar: a tap on Copy tr
   await page.waitForTimeout(300);
   ok((await tipInfo(page)).n === 0, 'tip still open after a tap on the bar');
   var said = await page.evaluate(function () { return document.getElementById('copyBtn').textContent + ' | ' + document.getElementById('copyResult').textContent; });
-  ok(/Copied/.test(said), 'the tap did not reach Copy tracking link: ' + said);
+  ok(/Copied|Practice trip: the link only works/.test(said), 'the tap did not reach Copy tracking link: ' + said);
 } });
 SCENARIOS.push({ name: 'Tips: Escape closes a tip; a tap outside closes it too; the page scrolls and it follows', size: 'small',
   opts: { noTrip: true, freshTips: true }, run: async function (page) {
@@ -3146,7 +3153,7 @@ SCENARIOS.push({ name: 'B13 Live Start: the invite code says to ask the person w
   var msg = await page.$eval('#startResult', function (e) { return e.textContent; });
   ok(/invite code first\. Ask the person who invited you/.test(msg), 'no-code message: ' + msg);
 } });
-SCENARIOS.push({ name: 'B13 practice trip: no invite code, nothing at all sent to the tracker; "Tracking link not sent yet" until Copy', size: 'phone', shot: 'b13-practice-trip',
+SCENARIOS.push({ name: 'B13 practice trip: no invite code, nothing at all sent to the tracker; "Practice: nothing is sent"; the link is never handed out; New trip keeps no prevTrip', size: 'phone', shot: 'b13-practice-trip',
   opts: { noTrip: true, query: '?practice=1' }, run: async function (page) {
   var sent = [];
   page.on('request', function (r) { if (/workers\.dev/.test(r.url())) sent.push(r.url()); });
@@ -3158,16 +3165,22 @@ SCENARIOS.push({ name: 'B13 practice trip: no invite code, nothing at all sent t
   await page.waitForTimeout(7000);          // practice records every 5 s: positions go to the queue
   var t = await page.evaluate(function () { var t = JSON.parse(localStorage.getItem('cx:beta:trip')); return { key: t.tripKey, practice: t.practice, invite: localStorage.getItem('cx:beta:invite'), line: document.getElementById('linkLine').checkVisibility() && document.getElementById('linkLine').textContent, status: document.getElementById('status').textContent }; });
   ok(/^practice-/.test(t.key) && t.practice === true && t.invite === null, 'practice trip: ' + JSON.stringify(t));
-  ok(/Tracking link not sent yet/.test(t.line || ''), 'link line: ' + JSON.stringify(t));
-  ok(/All sent/.test(t.status), 'queue drained here: ' + t.status);
+  ok(t.line === false, 'link line in a practice run: ' + JSON.stringify(t));
+  ok(/Practice: nothing is sent\./.test(t.status) && !/All sent|Tracker last received/.test(t.status), 'status: ' + t.status);
   ok(sent.length === 0, 'sent to the tracker: ' + sent.join(', '));
   await page.click('#copyBtn'); await page.waitForTimeout(300);
-  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'link line still showing after Copy');
-  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(500);
-  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'link line came back after a reload');
+  var c = await page.$eval('#copyResult', function (e) { return e.textContent; });
+  ok(c === 'Practice trip: the link only works for a real trip.', 'copy: ' + c);
+  await page.click('#toolsBtn'); await page.waitForTimeout(150); await page.click('#shareBtn'); await page.waitForTimeout(300);
+  var sh = await page.$eval('#shareResult', function (e) { return e.textContent; });
+  ok(sh === 'Practice trip: the link only works for a real trip.' && !(await page.$eval('#shareBox', function (e) { return e.checkVisibility(); })), 'send: ' + sh);
   await page.click('#stopBtn'); await page.waitForTimeout(150); await page.click('#stopYes');
   await page.waitForSelector('#ended:not([hidden])'); await page.waitForTimeout(500);
   ok(sent.length === 0, 'sent to the tracker on stop: ' + sent.join(', '));
+  await page.waitForSelector('#newBtn:not([hidden])', { timeout: 10000 });
+  await page.click('#newBtn'); await page.waitForSelector('#ready:not([hidden])');
+  var pt = await page.evaluate(function () { return localStorage.getItem('cx:beta:prevTrip'); });
+  ok(pt === null, 'New trip after a practice trip saved prevTrip: ' + pt);
 } });
 SCENARIOS.push({ name: 'B13 Menu: a "Try a practice trip" row opens Live in practice', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: '#menuTour' }, run: async function (page) {
   var a = await page.evaluate(function () { var e = document.getElementById('menuPractice'); return e && { t: e.textContent, href: e.getAttribute('href'), h: e.getBoundingClientRect().height }; });
@@ -3221,6 +3234,57 @@ SCENARIOS.push({ name: 'B13 the plain /beta/ link on a set-up phone opens with t
   var st = await page.evaluate(function () { var n = document.querySelector('nav.tabbar'); return { hash: location.hash, bar: !!n && n.checkVisibility() }; });
   ok(st.hash === '#captain' && st.bar, JSON.stringify(st));
 } });
+// ---- Batch 13 review fixes ----
+function realTrip(extra) {
+  var now = Date.now(), t = { tripKey: 'test-trip-key', familyKey: 'test-family-key', dir: 'over', startedAt: now - 30e3, clockOffsetMs: 0,
+    plannedArrival: now + 4 * 3600e3, overdueAt: now + 5 * 3600e3, hideStart: false, startPoint: null, gateOpened: false, status: 'underway', practice: false,
+    lastRecordT: 0, endRule: { kind: 'route' }, type: 'crossing', boat: 'My boat', captain: 'Nick' };
+  for (var k in (extra || {})) t[k] = extra[k];
+  return t;
+}
+SCENARIOS.push({ name: 'B13 review: a real trip started here says "Tracking link not sent yet" until Copy; Copy says "Copied \u2713" for 2 seconds', size: 'phone', shot: 'b13-real-copied',
+  opts: { noTrip: true, seed: { 'cx:beta:trip': realTrip({ linkSent: false }) }, waitFor: '#live:not([hidden])' }, run: async function (page) {
+  ok(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); }), 'no "not sent yet" line');
+  await page.click('#copyBtn');
+  await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
+  var b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
+  var said = await page.$eval('#copyResult', function (e) { return e.textContent.trim(); });
+  ok(b === 'Copied \u2713', 'button says "' + b + '" (status line: ' + said + ')');
+  if (SHOTS) { await page.locator('#thumbBar').screenshot({ path: path.join(SHOTS, 'phone-390x844-copied-bar.png') }); await page.screenshot({ path: path.join(SHOTS, 'phone-390x844-copied.png') }); }
+  ok(await textLines(page, '#copyBtn') === 1, 'takes more than one line');
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'link line still showing after Copy');
+  await page.waitForTimeout(2300);
+  b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
+  ok(b === 'Copy tracking link', 'button did not come back: "' + b + '"');
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(500);
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'link line came back after a reload');
+} });
+SCENARIOS.push({ name: 'B13 review: a trip picked up from another device, or one under way from before this update, never says "not sent yet"', size: 'phone',
+  opts: { noTrip: true, seed: { 'cx:beta:trip': realTrip({ continued: true, linkSent: false }) }, waitFor: '#live:not([hidden])' }, run: async function (page) {
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'picked-up trip says not sent yet');
+  await page.evaluate(function (t) { localStorage.setItem('cx:beta:trip', JSON.stringify(t)); }, realTrip({}));
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(500);
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'a trip from before the update says not sent yet');
+} });
+SCENARIOS.push({ name: 'B13 review: Family tab in a practice run shows no link, no Copy or Open; Share again only says it works for a real trip', size: 'phone', shot: 'b13-family-tab-practice',
+  opts: { file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var st = await page.evaluate(function () { var v = function (id) { return document.getElementById(id).checkVisibility(); }; return { link: document.getElementById('famLink').textContent, copy: v('famCopy'), open: v('famOpen'), share: v('famShare') }; });
+  ok(st.link === 'Practice trip: the link only works for a real trip.' && !st.copy && !st.open && st.share, JSON.stringify(st));
+  await page.click('#famShare'); await page.waitForTimeout(200);
+  var r = await page.$eval('#famResult', function (e) { return e.textContent; });
+  ok(r === 'Practice trip: the link only works for a real trip.', 'share: ' + r);
+  ok(await page.evaluate(function () { return localStorage.getItem('cx:beta:linkSent'); }) === null, 'practice share marked the link as sent');
+} });
+SCENARIOS.push({ name: 'B13 review: a practice family link never asks the tracker', size: 'phone', shot: 'b13-family-practice-link',
+  opts: { file: 'family.html', query: '#k=practice-abcdefgh1234', family: true, noTrip: true, waitFor: '#line1' }, run: async function (page) {
+  var asked = [];
+  page.on('request', function (r) { if (/workers\.dev/.test(r.url())) asked.push(r.url()); });
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(800);
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, map: document.getElementById('map').hidden }; });
+  ok(st.l1 === 'Practice trip: the link only works for a real trip.' && st.map, JSON.stringify(st));
+  ok(asked.length === 0, 'asked the tracker: ' + asked.join(', '));
+} });
 var B13_FAM = { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .boat-ico' };
 SCENARIOS.push({ name: 'B13 family page under way: miles and mph, "This page updates by itself.", reminder says overdue time', size: 'phone', shot: 'b13-family-underway', opts: B13_FAM, run: async function (page) {
   var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, l4: document.getElementById('line4').textContent, u: document.getElementById('selfUpd').textContent, r: document.getElementById('remindBtn').textContent, beta: document.querySelector('.preview').textContent }; });
@@ -3253,6 +3317,41 @@ SCENARIOS.push({ name: 'B13 family page overdue: "Try calling <name> first", the
   ok(/read this to the Coast Guard/.test(st.w), 'position line: ' + st.w);
 } });
 SCENARIOS.push(Object.assign({}, SCENARIOS[SCENARIOS.length - 1], { size: 'ipad', shot: 'b13-family-overdue' }));
+SCENARIOS.push({ name: 'B13 review Safety page: "Calling the Coast Guard by radio" (16, 70, 22A, Bahamas) and the Sector Miami number as a tap-to-call link', size: 'phone', shot: 'b13-safety-radio',
+  opts: { noTrip: true, file: 'safety.html' }, run: async function (page) {
+  var st = await page.evaluate(function () { var c = document.getElementById('radioCard'); return { t: c.innerText, tel: Array.prototype.map.call(c.querySelectorAll('a[href^="tel:"]'), function (a) { return a.getAttribute('href'); }), nfn: !!document.querySelector('.nfn') }; });
+  ok(/channel 16/.test(st.t) && /Channel 70/.test(st.t) && /22A/.test(st.t) && /BASRA/.test(st.t) && /\(833\) 642-7271/.test(st.t), st.t);
+  ok(st.tel.join() === 'tel:+18336427271,tel:911' && st.nfn, JSON.stringify(st));
+} });
+SCENARIOS.push({ name: 'B13 review family overdue step 2: the US Coast Guard number and 911 are tap-to-call links', size: 'phone',
+  opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
+  var tel = await page.$$eval('#odAlert a[href^="tel:"]', function (l) { return l.map(function (a) { return a.getAttribute('href') + ' ' + a.textContent; }); });
+  ok(tel.join('|') === 'tel:+18336427271 (833) 642-7271|tel:911 911', tel.join('|'));
+} });
+SCENARIOS.push({ name: 'B13 review family page before the boat moves: "Not moving yet · Planned arrival about ...", never "stopped"', size: 'phone', shot: 'b13-family-not-moving-yet',
+  opts: Object.assign({}, B13_FAM, { familyNotMoved: true }), run: async function (page) {
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, l2: document.getElementById('line2').textContent }; });
+  ok(/^Nick is [\d.]+ miles from Green Turtle Cay$/.test(st.l1), 'line 1: ' + st.l1);
+  ok(/^Not moving yet · Planned arrival about \d{1,2}:\d\d [AP]M \w+$/.test(st.l2) && !/stopped/i.test(st.l1 + st.l2), 'line 2: ' + st.l2);
+} });
+SCENARIOS.push({ name: 'B13 review family page stopped mid-trip: the time at the captain\'s usual cruise, said as such', size: 'phone', shot: 'b13-family-stopped-midtrip',
+  opts: Object.assign({}, B13_FAM, { familyStoppedMid: true }), run: async function (page) {
+  var l2 = await page.$eval('#line2', function (e) { return e.textContent; });
+  ok(/^At Nick’s usual 35 mph once moving again: about \d{1,2}:\d\d [AP]M \w+$/.test(l2), 'line 2: ' + l2);
+} });
+SCENARIOS.push({ name: 'B13 review family page: stopped sharing after this page saw the boat keeps the last known position and time', size: 'phone', shot: 'b13-family-stopped-last-known',
+  opts: Object.assign({}, B13_FAM, { familyStopAfterFirst: true }), run: async function (page) {
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return /stopped sharing/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var t = await page.$eval('#statusCard', function (e) { return e.innerText; });
+  ok(/Nick stopped sharing at .+\. Nick may be outside service coverage\./.test(t), 'text: ' + t);
+  ok(/Last known position \d+°.+ at \d{1,2}:\d\d [AP]M \w+\./.test(t), 'last known: ' + t);
+} });
+SCENARIOS.push({ name: 'B13 review family page: no update for a while says "<Name> may be outside service coverage."', size: 'phone', shot: 'b13-family-quiet',
+  opts: Object.assign({}, B13_FAM, { familyQuiet: true }), run: async function (page) {
+  var a = await page.$eval('#amber', function (e) { return e.textContent; });
+  ok(/^No update for \d+ min\. Nick may be outside service coverage\./.test(a), 'amber: ' + a);
+} });
 PLAN_SCENARIOS.push({ name: 'B13 Plan at 8 PM: opens on Tomorrow (today has no departures left); chips say Today and Tomorrow', size: 'phone', shot: 'b13-plan-evening', opts: { clockEt: 20 }, run: async function (h) {
   await h.page.evaluate(function () { localStorage.removeItem('cx:beta:crossDay'); });
   await h.page.reload({ waitUntil: 'load' });

@@ -1369,6 +1369,87 @@
     eq(BS.miles(100), 115);
     eq(BS.mph(22), 25);
   });
+  // ---- Batch 13 review: GPS wander at rest never reads as moving ----
+  // A made-up GPS: steady speed east, plus noise (white, or a slow drift), one fix a second.
+  function noisy(kt, noiseM, opts) {
+    opts = opts || {};
+    var seed = opts.seed || 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    var g = function () { var u = 0; for (var k = 0; k < 6; k++) u += rnd(); return (u - 3) * Math.SQRT2; };
+    var rho = opts.rho || 0, sd = noiseM * Math.sqrt(1 - rho * rho), ex = 0, ey = 0, out = [], hz = opts.hz || 1;
+    var mPerDegLon = 111320 * Math.cos(26.8 * Math.PI / 180);
+    for (var i = 0; i < 12 * 60 * hz; i++) {
+      var t = B0 + i * 1000 / hz, run = kt * 1852 * (i / hz) / 3600;
+      ex = rho * ex + sd * g(); ey = rho * ey + sd * g();
+      out.push({ t: t, lat: 26.8 + ey / 111320, lon: -80 + (run + ex) / mPerDegLon, accM: opts.accM || 10, speedKt: opts.doppler ? (kt ? kt + 0.3 * g() : Math.abs(0.2 * g())) : null });
+    }
+    return out;
+  }
+  check('Speed at rest: GPS wander (5, 10, 20 m; drifting) reads under 1 kt, so the boat is never "moving" at the dock', function () {
+    [[5, 0], [10, 0], [20, 0], [5, 0.99], [10, 0.98], [5, 0.95]].forEach(function (c) {
+      [1, 2, 3].forEach(function (seed) {
+        var rs = noisy(0, c[0], { rho: c[1], seed: seed });
+        var v = BS.smoothKt(rs, rs[rs.length - 1].t);
+        ok(v < 1, 'noise ' + c[0] + ' m, drift ' + c[1] + ', seed ' + seed + ': ' + v.toFixed(2) + ' kt');
+        ok(!BS.isMoving(v, false), 'counted as moving');
+      });
+    });
+    var slow = noisy(0, 5, { hz: 0.2 });
+    ok(BS.smoothKt(slow, slow[slow.length - 1].t) < 1, 'one fix every 5 s');
+  });
+  check('Speed under way: a steady 25 kt with GPS noise reads 25 kt (within 1 kt)', function () {
+    [5, 10, 20].forEach(function (n) {
+      var rs = noisy(25, n, { seed: 3 });
+      near(BS.smoothKt(rs, rs[rs.length - 1].t), 25, 1, 'noise ' + n + ' m');
+    });
+  });
+  check('Speed: the phone\'s own speed reading is used when most fixes carry it (median, last 5 minutes)', function () {
+    var rest = noisy(0, 20, { doppler: true, seed: 5 });
+    ok(BS.smoothKt(rest, rest[rest.length - 1].t) < 1, 'at rest');
+    var go = noisy(25, 20, { doppler: true, seed: 5 });
+    near(BS.smoothKt(go, go[go.length - 1].t), 25, 0.5, 'under way');
+    // Just stopped: the last 5 minutes say 0, the minutes before said 25.
+    var mixed = noisy(25, 5, { doppler: true }).map(function (r, i, a) { var c = {}; for (var k in r) c[k] = r[k]; if (a.length - i <= 6 * 60) c.speedKt = 0; return c; });
+    ok(BS.smoothKt(mixed, mixed[mixed.length - 1].t) < 1, 'stopped shows within 5 minutes');
+  });
+  check('Moving or stopped has a margin round 3 kt (starts at 3.5, stops below 2.5), so the label does not flap', function () {
+    eq(BS.isMoving(3.2, false), false); eq(BS.isMoving(3.5, false), true);
+    eq(BS.isMoving(2.7, true), true); eq(BS.isMoving(2.4, true), false);
+    eq(BS.isMoving(null, true), false);
+    var e = BS.estimate({ nowMs: B0, leftNm: 30, speedKt: 2.8, cruiseKt: 30, everMoved: true, moving: true });
+    eq(e.basis, 'boat', 'still moving inside the margin');
+    eq(BS.estimate({ nowMs: B0, leftNm: 30, speedKt: 3.2, cruiseKt: 30, everMoved: false, moving: false }).state, 'notYet');
+  });
+  check('A GPS jump allows for the fixes\' reported accuracy (80 kt x time + both accuracies)', function () {
+    // 1 second apart, 60 m apart: 80 kt allows 41 m; with 20 m + 20 m accuracy it is not a jump.
+    var a = { t: B0, lat: 26.8, lon: -80, accM: 20 }, b = { t: B0 + 1000, lat: 26.8 + 60 / 111320, lon: -80, accM: 20 };
+    ok(BS.plausible(a, b), 'within the accuracy');
+    ok(!BS.plausible({ t: B0, lat: 26.8, lon: -80, accM: 5 }, { t: B0 + 1000, lat: 26.8 + 60 / 111320, lon: -80, accM: 5 }), 'sharp fixes: a jump');
+  });
+  (function () {
+    var fs = inNode && require('fs'), path = inNode && require('path');
+    var src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); };
+    if (!inNode) return;
+    check('New trip after a practice trip keeps no prevTrip (its "replaced" note would go to the real tracker)', function () {
+      var live = src('live.js'), body = live.slice(live.indexOf("$('newBtn').onclick"), live.indexOf("store.remove('trip'); store.remove('trail'); Queue.clear();", live.indexOf("$('newBtn').onclick")));
+      ok(/store\.set\('prevTrip'/.test(body), 'newBtn no longer saves prevTrip');
+      ok(/!trip\.practice/.test(body.slice(0, body.indexOf("store.set('prevTrip'"))), 'prevTrip saved for a practice trip');
+    });
+    check('Live: wander never sets movedAt; the speed sent to family is the corrected one', function () {
+      var live = src('live.js');
+      ok(/BoatSpeed\.isMoving\(sp, movingNow\)/.test(live) && /if \(movingNow && !trip\.movedAt\)/.test(live), 'movedAt not behind the moving margin');
+      ok(/var sog = trip\.practice \? [^;]+ : BoatSpeed\.smoothKt\(readings, r\.t\)/.test(live), 'sog not from smoothKt');
+    });
+    check('Live: "Tracking link not sent yet" only for trips started here from Batch 13 on, never a picked-up or practice trip', function () {
+      var live = src('live.js');
+      var fn = live.slice(live.indexOf('function linkSent()'), live.indexOf('\n', live.indexOf('function linkSent()')));
+      ok(/trip\.practice/.test(fn) && /trip\.continued/.test(fn) && /trip\.linkSent !== false/.test(fn), fn);
+      ok(/leftAt: body\.leftAt \|\| null, linkSent: false/.test(live), 'a new trip does not start with linkSent: false');
+    });
+    check('Family page: a practice link never reads the tracker', function () {
+      var fam = src('family.js');
+      ok(/practice = !!key && \/\^practice-\//.test(fam) && /if \(closed \|\| reading \|\| !key \|\| practice\) return;/.test(fam), 'family.js would read a practice key');
+    });
+  })();
   check('Family: a speed over 80 kt from the tracker is not used', function () {
     var s = TM.familyState(underway({ last: { t: NOW, lat: P.stream.lat, lon: P.stream.lon, sog: 6801 } }), NOW);
     eq(s.sogKt, null); eq(s.etaMs, null);

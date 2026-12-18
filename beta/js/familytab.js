@@ -13,6 +13,7 @@
     if (trip.dir === 'home') p.set('trip', 'home'); else p.delete('trip');
     location.replace(location.pathname + (p.toString() ? '?' + p : '')); return;
   }
+  var PRACTICE_LINK = 'Practice trip: the link only works for a real trip.';
   var key = trip && typeof trip.familyKey === 'string' && /^[A-Za-z0-9_-]{8,200}$/.test(trip.familyKey) ? trip.familyKey : null;
 
   function tz(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); }
@@ -63,8 +64,13 @@
       $('famState').className = 'fstate';
       say('famWhen', 'Trip ended at ' + t(trip.endedAt) + '. Followers see how it ended, with no position, until about ' + t(trip.endedAt + LINK_OPEN_MS) + '. Then the link closes.');
     }
-    $('famLink').textContent = familyLink();
-    $('famOpen').href = familyLink();
+    // A practice trip's link only works for a real trip (review fix): it is never
+    // shown, copied or opened. Share again stays where it is (the Family tip
+    // points at it) and only says so.
+    $('famLink').textContent = trip.practice ? PRACTICE_LINK : familyLink();
+    if (trip.practice) $('famLink').style.fontFamily = 'inherit';
+    $('famOpen').href = trip.practice ? '#' : familyLink();
+    show('famCopy', !trip.practice); show('famOpen', !trip.practice);
     show('famShare', underway);   // nothing new to share once the trip is over
   }
 
@@ -72,6 +78,7 @@
   // out here too. A separate note, so this tab still never changes the trip.
   function sent() { try { localStorage.setItem('cx:beta:linkSent', JSON.stringify(trip.tripKey)); } catch (e) {} }
   $('famShare').onclick = function () {
+    if (trip.practice) { result(PRACTICE_LINK, 'wait'); return; }
     sent();
     var msg = familyText();
     var copyInstead = function () {
@@ -88,6 +95,7 @@
     } else copyInstead();
   };
   $('famCopy').onclick = function () {
+    if (trip.practice) { result(PRACTICE_LINK, 'wait'); return; }
     var link = familyLink();
     var fallback = function () {
       var r = document.createRange(); r.selectNodeContents($('famLink'));

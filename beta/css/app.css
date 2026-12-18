@@ -142,6 +142,8 @@ body.tp{
 .tp .alert{border-radius:16px;padding:14px 16px;background:var(--badbg);border:1px solid var(--badline);color:var(--badink);display:flex;flex-direction:column;gap:8px;font-size:15px}
 .tp .alert b{font-size:17px}
 .tp .alert .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+.tp .alert .odSteps a{color:inherit;text-decoration:underline;font-weight:700;white-space:nowrap}
+#radioCard a{color:var(--accent);font-weight:700;text-decoration:underline}
 .tp .bigbtn{min-height:52px;border:none;border-radius:14px;background:var(--accent);color:var(--onaccent);font-size:17px;font-weight:700;cursor:pointer;padding:10px 14px;width:100%}
 .tp .bigbtn.go{background:var(--gofill);color:var(--ongo)}
 .tp .bigbtn.plain{background:var(--panel);color:var(--ink);border:1px solid var(--edge)}

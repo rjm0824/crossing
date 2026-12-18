@@ -14,12 +14,18 @@
   var items = [], maxSeq = 0;
   var clockOffset = 0;      // service time minus this phone's time
   var lastGoodAt = null;    // this phone's time of the last good read
-  var error = key ? null : 'nokey';
+  // A practice trip's link (review fix, Dec 18): it only works for a real trip, and
+  // this page never asks the tracker about a made-up key.
+  var practice = !!key && /^practice-/.test(key);
+  var error = !key ? 'nokey' : practice ? 'practice' : null;
   var closed = false, timer = null, reading = false, pollMs = 30e3;
   var map = null;
   // Kept from the underway answers for the arrived page (D16): the named
   // route points and the start time. Never a position.
   var seenRoute = null, parked = false, arrTip = null, destMk = null;
+  // The last position this page itself was sent during the trip (memory only), for
+  // the "stopped sharing" note. The tracker sends no position once a trip ends.
+  var lastSeen = null;
 
   // Times in the follower's own zone.
   function t(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
@@ -42,7 +48,7 @@
   // ---- Reading ----
   function schedule(ms) { clearTimeout(timer); if (!closed) timer = setTimeout(readNow, ms); }
   function readNow() {
-    if (closed || reading || !key) return;
+    if (closed || reading || !key || practice) return;
     if (document.visibilityState === 'hidden') return;     // read again on return
     reading = true;
     var body = { familyKey: key };
@@ -65,6 +71,7 @@
       if (d.pollSeconds) pollMs = Math.max(10, d.pollSeconds) * 1000;
       if (d.status === 'underway') {
         held = d;
+        if (d.last && typeof d.last.lat === 'number') lastSeen = d.last;
         if (d.route && d.route.points && d.route.points.length) seenRoute = { points: d.route.points, startedAt: d.startedAt };
         (d.items || []).forEach(function (it) {
           if (it.seq > maxSeq) maxSeq = it.seq;
@@ -87,7 +94,7 @@
 
   // ---- Showing ----
   function view() {
-    if (error === 'nokey' || error === 'not_found') return { error: error };
+    if (error === 'nokey' || error === 'not_found' || error === 'practice') return { error: error };
     var v = ended || held;
     if (!v) return error ? { error: error } : null;
     var out = {};
@@ -105,8 +112,16 @@
   function render() {
     var v = view();
     if (!v && !error) return;                      // first read not back yet
+    if (v && v.error === 'practice') {
+      $('line1').textContent = 'Practice trip: the link only works for a real trip.';
+      set('line2', 'Nothing from a practice trip is sent, so there is no boat to show here.');
+      $('map').hidden = true; $('arrived').hidden = true; $('remindBtn').hidden = true; $('listCard').hidden = true; $('explain').hidden = true; $('odAlert').hidden = true;
+      return;
+    }
     var s = TripMath.familyState(v, svcNow());
-    var cap = (held && held.captain) || (ended && ended.captain) || 'The captain';
+    // The captain's name; without one, "the captain" inside a sentence and "The captain" at its start.
+    var name = (held && held.captain) || (ended && ended.captain) || '';
+    var cap = name || 'the captain', Cap = name || 'The captain';
     var rawDest = (held && held.route && held.route.dest) || (ended && ended.dest) || 'the destination';
     // Home port trips are saved with the destination "Home" (never where it is):
     // distances and "passed" use the route's last named point instead.
@@ -145,9 +160,9 @@
     if (odShow === 'overdue') {
       var last = held && held.last;
       $('odHead').textContent = pause.paused
-        ? cap + '’s phone stopped sharing at ' + tz(pause.at) + ' and ' + cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.'
+        ? Cap + '’s phone stopped sharing at ' + tz(pause.at) + ' and ' + cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.'
         : (s.nearDest ? 'Last heard close to ' + dest + '. ' : '') +
-          cap + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.';
+          (s.nearDest ? cap : Cap) + ' has not arrived by the overdue time, ' + tz(held.overdueAt) + '.';
       $('odStep1').textContent = 'Try calling ' + cap + ' first.';
       if (last) {
         $('odWhere').textContent = 'Last known position (read this to the Coast Guard): ' + TripMath.fmtLatLon(last.lat, last.lon) + '.';
@@ -176,7 +191,9 @@
         break;                                     // shown in the arrived card below
       case 'stopped':
         // RJ, Dec 18: say what it may mean, with the captain's own name.
-        l1 = cap + ' stopped sharing at ' + tz(ended.endedAt) + '. ' + cap + ' may be outside service coverage.';
+        l1 = Cap + ' stopped sharing at ' + tz(ended.endedAt) + '. ' + Cap + ' may be outside service coverage.';
+        // The last place this page itself was sent (memory only; the tracker sends none after the end).
+        if (lastSeen) l3 = 'Last known position ' + TripMath.fmtLatLon(lastSeen.lat, lastSeen.lon) + ' at ' + tz(lastSeen.t) + '.';
         l2 = 'This page no longer shows the boat. If ' + cap + ' is still out, ask for the new link.';
         break;
       case 'started':
@@ -184,20 +201,31 @@
         l1 = (held.leftAt ? 'Left at ' + tz(held.leftAt) : 'Trip started at ' + tz(held.startedAt)) + '. The boat\'s position will appear here shortly.';
         l2 = isTrack ? 'Back by ' + tz(held.plannedArrival) + '.' : 'Planned arrival about ' + tz(held.plannedArrival) + '.';
         if (s.noPosLate) amber = 'No position received yet, ' + Math.round(s.sinceStartMs / MIN) + ' min after the start.';
-        if (pause.paused) { amber = cap + '’s phone isn’t sharing right now (since ' + t(pause.at) + ').'; calm = TripEvents.CALM; }
+        if (pause.paused) { amber = Cap + '’s phone isn’t sharing right now (since ' + t(pause.at) + ').'; calm = TripEvents.CALM; }
         break;
       default: {  // underway or quiet
         showMap = true;
         var quiet = s.state === 'quiet';
         greyed = quiet;
-        l1 = s.motion === 'stopped' ? cap + ' is stopped, ' + nm(s.leftNm) + ' from ' + dest : cap + ' is ' + nm(s.leftNm) + ' from ' + dest;
-        if (v.passedLast) l1 = cap + ' has passed ' + dest + ' and is heading in.';   // no distance or estimate
+        // Has the boat moved yet? Not until it reports 3 kt or more, or the captain
+        // said when they left. Before that, "stopped" would scare people (review fix).
+        var moved = !!held.leftAt || (held.last && held.last.sog >= 3) || positions().some(function (p) { return p.sog >= 3; });
+        var notYet = !moved && (s.motion === 'stopped' || s.motion === 'unknown');
+        var cruise = held.route && held.route.cruiseKt >= 5 && held.route.cruiseKt <= 60 ? held.route.cruiseKt : null;
+        l1 = s.motion === 'stopped' && !notYet ? Cap + ' is stopped, ' + nm(s.leftNm) + ' from ' + dest : Cap + ' is ' + nm(s.leftNm) + ' from ' + dest;
+        if (v.passedLast) l1 = Cap + ' has passed ' + dest + ' and is heading in.';   // no distance or estimate
         if (v.passedLast) l2 = '';
-        else if (s.motion === 'stopped') l2 = cap + ' has stopped. No arrival time until moving again.';
+        else if (notYet) l2 = 'Not moving yet · Planned arrival about ' + tz(held.plannedArrival);
+        // Stopped mid-trip (owner decision 4): the time at the captain's usual cruise, said as such.
+        else if (s.motion === 'stopped' && cruise && s.leftNm != null) {
+          l2 = 'At ' + (name ? name + '’s' : 'the') + ' usual ' + BoatSpeed.mph(cruise) + ' mph once moving again: about ' +
+            tz(svcNow() + s.leftNm / cruise * 3600e3);
+        }
+        else if (s.motion === 'stopped') l2 = Cap + ' has stopped. No arrival time until moving again.';
         else if (s.etaMs) l2 = (quiet ? 'Estimate was about ' : s.etaPast ? 'Was due about ' : 'Arriving about ') + tz(s.etaMs);
         else l2 = 'Arrival estimate: not yet';
         if (isTrack) {
-          l1 = s.motion === 'stopped' ? cap + ' is out on the water, stopped' : cap + ' is out on the water';
+          l1 = s.motion === 'stopped' ? Cap + ' is out on the water, stopped' : Cap + ' is out on the water';
           l2 = 'Out since ' + t(held.leftAt || held.startedAt) + ' · back by ' + tz(held.plannedArrival);
         }
         if (s.motion === 'slow') l2 += ' · Moving slowly';
@@ -206,17 +234,17 @@
         if (s.unavailable && held.last) l3 = 'Last seen ' + t(held.last.t) + (isTrack || v.passedLast || s.leftNm == null ? '' : ', ' + nm(s.leftNm) + ' from ' + dest);
         l4 = (s.sogKt != null ? BoatSpeed.mph(s.sogKt) + ' mph · ' : '') + dur(svcNow() - (held.leftAt || held.startedAt)) + ' underway' +
           (held.leftAt ? ' (left ' + t(held.leftAt) + ')' : '');
-        if (quiet) { amber = 'No update for ' + Math.round(s.ageMs / MIN) + ' min. The boat may be out of signal. This page fills in when it reconnects.'; calm = TripEvents.CALM; }
+        if (quiet) { amber = 'No update for ' + Math.round(s.ageMs / MIN) + ' min. ' + Cap + ' may be outside service coverage. This page fills in when it reconnects.'; calm = TripEvents.CALM; }
         if (pause.paused) {
           greyed = true;
-          amber = cap + '’s phone isn’t sharing right now. Last position ' + t(held.last.t) + ' (' + ago(svcNow() - held.last.t) + '). This page fills in when it’s back.';
+          amber = Cap + '’s phone isn’t sharing right now. Last position ' + t(held.last.t) + ' (' + ago(svcNow() - held.last.t) + '). This page fills in when it’s back.';
           calm = TripEvents.CALM;
         }
       }
     }
     // R2: overdue held back while the phone is paused.
     if (odShow === 'held') {
-      amber = cap + '’s phone stopped sharing at ' + tz(pause.at) + '. Overdue time was ' + tz(held.overdueAt) +
+      amber = Cap + '’s phone stopped sharing at ' + tz(pause.at) + '. Overdue time was ' + tz(held.overdueAt) +
         '. If there’s still no word by ' + tz(held.overdueAt + 60 * MIN) + ', this page shows an overdue notice.';
       calm = '';
     }
@@ -232,7 +260,7 @@
     $('arrived').hidden = !arr;
     $('statusCard').hidden = arr;
     if (arr) {
-      $('arrHead').textContent = homeMode ? cap + ' is home!' : cap + ' has arrived!';
+      $('arrHead').textContent = homeMode ? Cap + ' is home!' : Cap + ' has arrived!';
       // After a change of plans the trip may end at the new place or at home: say only the time.
       $('arrWhere').textContent = homeMode || nd ? tz(ended.endedAt) : dest + ' \u00B7 ' + tz(ended.endedAt);
       if (isTrack) set('arrCross', ended.startedAt ? 'Time out about ' + dur(ended.endedAt - (ended.leftAt || ended.startedAt)) : '');
@@ -247,7 +275,7 @@
     var newer = TripEvents.replacedBy(ended || held, items);
     $('newTripBox').hidden = !newer;
     if (newer) {
-      l1 = cap + ' started a new trip.'; l2 = ''; l3 = ''; l4 = ''; amber = ''; calm = '';
+      l1 = Cap + ' started a new trip.'; l2 = ''; l3 = ''; l4 = ''; amber = ''; calm = '';
       $('newTripBtn').onclick = function () { location.hash = '#k=' + newer; };
     }
     $('line1').textContent = l1;
@@ -343,5 +371,5 @@
   // and Safari keeps the old page: reload so the new trip is read.
   window.addEventListener('hashchange', function () { location.reload(); });
 
-  if (!key) render(); else readNow();
+  if (!key || practice) render(); else readNow();
 })();
