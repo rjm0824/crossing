@@ -27,7 +27,7 @@ var Tips = (function () {
     { id: 'live-start', place: 'live-ready', target: '#startBtn', prefer: 'above',   // Adjust this trip, below it, stays in sight
       text: 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.' },
     { id: 'live-bar', place: 'live-trip', target: '#thumbBar .tbIn', above: true, clear: '#toolsBtn',   // Trip tools stays in sight
-      text: 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.' },
+      text: 'Stop sharing and Copy tracking link always stay in the bar at the bottom. Trip tools, above that bar, has the rest.' },
     { id: 'family-link', place: 'family', target: '#famShare',      // only while a trip is underway (Share again shows)
       text: 'Tap Share again to send the tracking link to the people who follow you. They need no app.' }
   ];

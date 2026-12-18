@@ -4677,6 +4677,79 @@ SCENARIOS.push({ name: 'B15 Live: the green "Screen will stay awake" note is one
   ok(r.text === 'Keep this page open in front while sharing.', 'after a minute: "' + r.text + '"');
   ok(r.h < r.lh * 1.8 + 6, 'not a single line: ' + px(r.h));
 } });
+// Item 4: the Live / Route weather switch sits above the views, right under the map (and the radar bar),
+// in the same place in both views, on a tall and a short phone, with radar on.
+['phone', 'phoneToolbars'].forEach(function (size) {
+  SCENARIOS.push({ name: 'B15 Live: the Live / Route weather switch is above the views and stays in one place in both views (radar on)', size: size,
+    shot: size === 'phone' ? 'b15-live-route-weather' : null, opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {
+    if (await page.evaluate(function () { return typeof L !== 'undefined'; })) {
+      await radarOn(page, '#map');
+      var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+    }
+    var top = function () { return page.evaluate(function () { var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); }); };
+    var where = function () { return page.evaluate(function () {
+      function R(e) { var r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }
+      var tl = document.querySelector('#views [role=tablist]'), m = document.getElementById('map'), rb = m.parentNode.querySelector('.rbar');
+      var above = rb && rb.getClientRects().length ? R(rb).bottom : R(m).bottom;
+      return { tabs: R(tl), live: R(document.getElementById('vpLive')), wx: R(document.getElementById('vpWx')), mapEnd: above, thumb: R(document.getElementById('thumbBar')), tools: R(document.getElementById('toolsBtn')) };
+    }); };
+    await top(); await page.waitForTimeout(400);
+    var a = await where();
+    ok(a.tabs.bottom <= a.live.top + 1, 'the tabs are not above the Live view: ' + JSON.stringify([a.tabs, a.live]));
+    ok(a.tabs.top >= a.mapEnd - 1 && a.tabs.top - a.mapEnd < 30, 'the tabs are not right under the map: ' + JSON.stringify([a.mapEnd, a.tabs]));
+    ok(a.tabs.bottom <= a.thumb.top, 'the tabs are under the thumb bar');
+    if (size === 'phone') ok(a.tools.bottom <= a.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll: ' + JSON.stringify([a.tools, a.thumb]));
+    await page.click('#vtWx');
+    await page.waitForFunction(function () { return document.querySelectorAll('#rwList li').length > 0; }, null, { timeout: 8000 });
+    await top(); await page.waitForTimeout(500);
+    var b = await where();
+    ok(Math.abs(b.tabs.top - a.tabs.top) <= 1, 'the switch moved when Route weather opened: ' + a.tabs.top + ' then ' + b.tabs.top);
+    ok(b.tabs.bottom <= b.wx.top + 1 && b.tabs.bottom <= b.thumb.top, 'Route weather: the tabs are not above it, on screen: ' + JSON.stringify([b.tabs, b.wx, b.thumb]));
+    if (SHOTS && size === 'phone') await page.screenshot({ path: path.join(SHOTS, 'phone-b15-live-route-weather.png') });
+    await page.click('#vtLive'); await page.waitForTimeout(400);
+  } });
+});
+// Item 5: the numbers the captain reads at arm's length.
+[['phone', 23, 26], ['ipad', 28, 34]].forEach(function (c) {
+  SCENARIOS.push({ name: 'B15 Live during a trip: Speed, Left to go and the arrival estimate ' + c[1] + '-' + c[2] + ' px', size: c[0], shot: 'b15-live-trip', opts: { forecast: true }, run: async function (page) {
+    var f = await page.evaluate(function () { return ['sSpeed', 'sLeft', 'sEta', 'sUnder'].map(function (id) { return parseFloat(getComputedStyle(document.getElementById(id)).fontSize); }); });
+    f.forEach(function (x) { ok(x >= c[1] && x <= c[2], 'number at ' + x + ' px: ' + f.join(', ')); });
+    var v = await views(page);
+    ok(v.tools.bottom <= v.thumb.top + 1 && v.stats.bottom <= v.thumb.top + 1, 'numbers or Trip tools under the thumb bar');
+  } });
+});
+// Item 10: "Trip started ..." wraps, never cut off with dots.
+['phone', 'small', 'text200'].forEach(function (size) {
+  SCENARIOS.push({ name: 'B15 Live: the "Trip started" line wraps instead of being cut off', size: size, run: async function (page) {
+    var s = await page.evaluate(function () { var e = document.getElementById('started'), cs = getComputedStyle(e); return { ws: cs.whiteSpace, to: cs.textOverflow, sw: e.scrollWidth, cw: e.clientWidth, text: e.textContent }; });
+    ok(s.ws !== 'nowrap' && s.to !== 'ellipsis' && s.sw <= s.cw + 1, 'cut off: ' + JSON.stringify(s));
+    ok(/practice, made-up boat$/.test(s.text), 'text: ' + s.text);
+  } });
+});
+// Item 7: the picked day is announced (aria-pressed), on the day chips and the Best-day cards, like the departure times.
+// WCAG: the hour-by-hour table has a caption and its headers say what they head.
+PLAN_SCENARIOS.push({ name: 'B15 Plan: day chips and Best-day cards say which day is picked (aria-pressed); the hour-by-hour table has a caption and th scope', size: 'phone', run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { return document.querySelectorAll('#bestDays .bestday').length > 1; }, null, { timeout: 8000 });
+  var st = function () { return page.evaluate(function () {
+    function p(sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (b) { return b.getAttribute('aria-pressed') + (b.classList.contains('on') ? '*' : ''); }); }
+    return { days: p('#days button'), best: p('#bestDays .bestday') };
+  }); };
+  var a = await st();
+  [a.days, a.best].forEach(function (l, i) {
+    var what = i ? 'Best-day cards' : 'day chips';
+    ok(l.length > 1 && l.every(function (x) { return x === 'true*' || x === 'false'; }) && l.filter(function (x) { return x === 'true*'; }).length === 1, what + ': ' + JSON.stringify(l));
+  });
+  await page.click('#days button:nth-child(3)'); await page.waitForTimeout(300);
+  var b = await st();
+  ok(b.days[2] === 'true*' && b.best[2] === 'true*' && b.days.filter(function (x) { return x !== 'false'; }).length === 1, 'after picking the third day: ' + JSON.stringify(b));
+  var t = await page.evaluate(function () {
+    var tb = document.getElementById('legs');
+    return { cap: tb.caption ? tb.caption.textContent : null, capW: tb.caption ? tb.caption.getBoundingClientRect().width : 0, th: Array.prototype.map.call(tb.querySelectorAll('th'), function (x) { return x.getAttribute('scope'); }) };
+  });
+  ok(t.cap && /hour by hour/i.test(t.cap) && t.capW <= 1, 'caption (visually hidden, the card has its heading): ' + t.cap + ', ' + t.capW + ' px wide');
+  ok(t.th.length >= 5 && t.th.every(function (x) { return x === 'col' || x === 'row'; }), 'th scope: ' + JSON.stringify(t.th));
+} });
 
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {

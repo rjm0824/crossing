@@ -785,6 +785,10 @@
     eq(TE.lockNoteMode({ at: 1765900000000, trip: 'k1' }, true, 'k2'), 'line');
     eq(TE.lockNoteMode('1765900000000', true, 'k1'), 'line');
   });
+  check('Tips: the Live bar tip says where the buttons are without "here" or "just above" (Batch 15)', function () {
+    var t = TI.LIST.filter(function (x) { return x.id === 'live-bar'; })[0].text;
+    ok(!/\bhere\b/.test(t) && !/just above/.test(t) && /bottom/.test(t) && /Trip tools/.test(t), t);
+  });
   // Batch 15: the full note shows for the first minute of the trip, then one line.
   check('lockNoteMode: one line once the full note has shown for a minute on this trip', function () {
     var at = 1765900000000;
@@ -1032,7 +1036,7 @@
     var by = {}; TI.LIST.forEach(function (t) { by[t.place] = t.text; });
     eq(by.plan, 'This is the call for the selected day and time. It\'s a planning aid: you decide.');
     eq(by['live-ready'], 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.');
-    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.');
+    eq(by['live-trip'], 'Stop sharing and Copy tracking link always stay in the bar at the bottom. Trip tools, above that bar, has the rest.');   // Batch 15: no "here" or "just above"
     eq(by.family, 'Tap Share again to send the tracking link to the people who follow you. They need no app.');
     eq(TI.LIST[3].target, '#famShare', 'the Family tip points at Share again');
     TI.LIST.forEach(function (t) {

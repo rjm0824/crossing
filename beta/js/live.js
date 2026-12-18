@@ -746,7 +746,7 @@
     tripScreen(true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
-      (trip.practice ? ' · practice run, the boat is made up' : ''));
+      (trip.practice ? ' · practice, made-up boat' : ''));
     text('every', trip.practice ? 'every 5 seconds (practice)' : 'every minute while moving');
     text('doorLive', DOOR === 'home' ? 'Tracking from your Home Screen icon: come back to the trip through the same icon.'
       : 'Tracking in Safari: come back to the trip through this Safari tab, not the Home Screen icon.');
@@ -832,11 +832,9 @@
     m.style.height = '';
     mapMax = m.offsetHeight;                            // the CSS height is the most it gets
     var sc = document.getElementById('scroller');      // the page scrolls in here (frame.js, F9)
-    // The view tabs and dots sit under Trip tools (Batch 9): room for them too when there is any.
-    // Measured from the Live view's own place (Trip tools is its last line), whichever view
-    // shows: a long Route weather list must not squeeze the map.
-    var vt = document.querySelector('#views .viewTabs');
-    var low = tb.getBoundingClientRect().bottom + (vt && vt.offsetHeight ? vt.offsetHeight + (parseFloat(getComputedStyle(vt.parentNode).rowGap) || 0) : 0);
+    // The view tabs sit above the views (Batch 15), so Trip tools, the Live view's last line, is
+    // the lowest thing to fit, whichever view shows: a long Route weather list must not squeeze the map.
+    var low = tb.getBoundingClientRect().bottom;
     var room = window.innerHeight - barsH - 8 - (low + (sc ? sc.scrollTop : window.pageYOffset));
     // Never shorter than its buttons plus 60 px of map (they wrap at 200 % text).
     var btns = m.querySelector('.tm-btns');
@@ -889,7 +887,7 @@
       if (trip.type === 'track') {
         var fromHome = TripMath.distNm(cur, trip.endRule);
         text('sLeft', (fromHome < 10 ? Math.round(fromHome * 10) / 10 : Math.round(fromHome)) + ' nm');
-        text('sEta', t(trip.plannedArrival));
+        text('sEta', t(trip.plannedArrival)); $('sEta').dataset.v = '';
       } else {
         // The estimate follows the boat once it moves; before that, and while it
         // is stopped, it is at the cruise speed and says so. Never the overdue time.
@@ -898,7 +896,13 @@
         var est = BoatSpeed.estimate({ nowMs: now, leftNm: left, speedKt: sp, cruiseKt: CRUISE, everMoved: !!trip.movedAt, moving: movingNow });
         var noEta = !trip.newDest && trip.passedLast;
         text('lEta', noEta || est.basis === 'boat' ? 'Live arrival estimate' : 'Arrival at your ' + Math.round(CRUISE) + ' kt cruise');
-        text('sEta', noEta || !est.etaMs ? '–' : 'about ' + t(est.etaMs));
+        // "about" smaller than the time, so the big time keeps to one line (Batch 15).
+        var eta = $('sEta'), etaText = noEta || !est.etaMs ? '–' : t(est.etaMs);
+        if (eta.dataset.v !== etaText) {
+          eta.dataset.v = etaText; eta.textContent = '';
+          if (etaText !== '–') { var ab = document.createElement('small'); ab.textContent = 'about '; eta.appendChild(ab); }
+          eta.appendChild(document.createTextNode(etaText));
+        }
         keepLiveEta(noEta ? null : est, now);
       }
       text('sAcc', 'GPS accuracy ± ' + Math.round(cur.accM) + ' m' + (TripMath.isGood(cur) ? '' : ' · too rough to use'));
@@ -1552,8 +1556,9 @@
       html = '<b>Keep screen on is off</b> (Menu › Settings), so the screen may lock and pause sharing. ' + line;
     } else if (mode === 'line') html = line;
     else {
-      html = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>' + WARN_ICON + ' The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
-        + ' ' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
+      html = awake ? '<b>✓ Screen will stay awake.</b> ' + line + ' Other apps or tabs pause it.'
+        : '<b>' + WARN_ICON + ' The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never. ' +
+          line + ' Switching apps or tabs pauses it, even with the screen awake.';
       if (mode === 'full' && !(seen && typeof seen === 'object' && seen.trip === trip.tripKey)) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
     }
     // Only a change is written (the note is a status: screen readers read each change).
