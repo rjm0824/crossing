@@ -1389,7 +1389,7 @@
     if (mode === 'line') el.innerHTML = line;
     else {
       el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>⚠ The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
-        + '<br>' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
+        + ' ' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
       if (mode === 'full' && !store.get('lockNoteSeen')) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
     }
     if (pauseNote) { var s = document.createElement('div'); s.textContent = pauseNote; el.appendChild(s); }

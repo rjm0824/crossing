@@ -26,18 +26,18 @@
   css.textContent = [
     // Room for the bar (frame.css does this on the other pages).
     'body.tp.framed{padding-bottom:calc(84px + env(safe-area-inset-bottom))}',
-    // The bar, as in frame.css, with the dark-theme colours it has everywhere else.
-    '.tp .tabbar{--soft:#9fb7c9;--accent:#5cc8ff;--line:#1f4260;--go:#2fbf71;position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:#0a1824;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}',
-    '.tp .tabbar a{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--soft);text-decoration:none;font-size:13px;font-weight:500;border-top:3px solid transparent;-webkit-tap-highlight-color:transparent}',
+    // The bar, as in frame.css (colours from css/look.css).
+    '.tp .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:var(--bar);border-top:1px solid var(--barline);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}',
+    '.tp .tabbar a{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--barink);text-decoration:none;font-size:14px;font-weight:500;border-top:3px solid transparent;-webkit-tap-highlight-color:transparent}',
     '.tp .tabbar a .ic{font-size:19px;line-height:1}',
-    '.tp .tabbar a.on{color:var(--accent);font-weight:700;border-top-color:var(--accent)}',
-    '.tp .tabbar a .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin-left:4px;vertical-align:1px}',
+    '.tp .tabbar a.on{color:var(--baron);font-weight:700;border-top-color:var(--barmark)}',
+    '.tp .tabbar a .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3FBF73;margin-left:4px;vertical-align:1px}',
     // Every button shows it was pressed.
-    '.tp .tabbar a:active,.tp .tabbar a.lm-pressed{background:#16354d}',
+    '.tp .tabbar a:active,.tp .tabbar a.lm-pressed{background:var(--barpress)}',
     // The "Stay on your trip?" sheet.
-    '.lm-back{position:fixed;inset:0;z-index:2900;background:rgba(14,34,51,.45);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .2s}',
+    '.lm-back{position:fixed;inset:0;z-index:2900;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .2s}',
     '.lm-back.lm-on{opacity:1}',
-    '.lm-sheet{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:520px;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;transform:translateY(100%);transition:transform .22s ease-out}',
+    '.lm-sheet{background:var(--panel);color:var(--ink);border-radius:18px 18px 0 0;width:100%;max-width:520px;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;transform:translateY(100%);transition:transform .22s ease-out}',
     '.lm-on .lm-sheet{transform:none}',
     '@media (prefers-reduced-motion:reduce){.lm-back,.lm-sheet{transition:none}}',
     '.lm-sheet b{font-size:17px}',
@@ -45,15 +45,15 @@
     '.lm-msg{font-size:14px;font-weight:600;min-height:1.2em;color:var(--go)}',
     // Panels over Live (piece 3, R6): Plan, My Trips, Family and Menu slide up
     // over the trip, which keeps running underneath. The bar stays on top.
-    '.lp{position:fixed;left:0;right:0;top:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:1400;background:#F3F6F8;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .22s ease-out;box-shadow:0 -6px 24px rgba(14,34,51,.25)}',
+    '.lp{position:fixed;left:0;right:0;top:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:1400;background:var(--bg);display:flex;flex-direction:column;transform:translateY(100%);transition:transform .22s ease-out;box-shadow:0 -6px 24px var(--shadow)}',
     '.lp.lp-on{transform:none}',
     '@media (prefers-reduced-motion:reduce){.lp{transition:none}}',
-    '.lp-top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#0a1824;color:#fff}',
-    '.lp-back{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #2fbf71;background:#123b2a;color:#fff;font-size:16px;font-weight:700;-webkit-tap-highlight-color:transparent}',
+    '.lp-top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--bar);color:#fff}',
+    '.lp-back{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #3FBF73;background:#123B2A;color:#fff;font-size:16px;font-weight:700;-webkit-tap-highlight-color:transparent}',
     '.lp-back:active{filter:brightness(.85)}',
-    '.lp-state{font-size:13px;color:#9fb7c9}',
-    '.lp-state b{color:#2fbf71}',
-    '.lp iframe{flex:1;width:100%;border:0;background:#F3F6F8}'
+    '.lp-state{font-size:14px;color:#C3D1DB}',
+    '.lp-state b{color:#3FBF73}',
+    '.lp iframe{flex:1;width:100%;border:0;background:var(--bg)}'
   ].join('\n');
   document.head.appendChild(css);
 

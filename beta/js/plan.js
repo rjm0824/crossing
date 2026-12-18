@@ -178,15 +178,19 @@ function renderBest(){
   });
 }
 function cls(v,lo,hi){return v==null?'':v>hi?'n':v>=lo?'m':'g';}
+// Narrow phones (320 px): the table can still be wider than the card; then say so above it.
+function legsCue(){const t=$('legs'),c=$('legsCue');if(!t||!c)return;const b=t.parentElement;c.hidden=!t.rows.length||b.scrollWidth<=b.clientWidth+1;}
+if(typeof window!=='undefined')window.addEventListener('resize',legsCue);
 function renderLegs(o){
   const t=$('legs');
-  if(!o){t.innerHTML='';showAllBtn('legsAll',false,null);return;}
+  if(!o){t.innerHTML='';showAllBtn('legsAll',false,null);legsCue();return;}
   // F5: the first 3 points, with "Show all N points".
   const rows=LEGS_ALL?o.rows:o.rows.slice(0,3);
   showAllBtn('legsAll',LEGS_ALL,o.rows.length>3?o.rows.length:null,'points',()=>{LEGS_ALL=!LEGS_ALL;renderLegs(o);});
   t.innerHTML='<tr><th>Point</th><th>Pass</th><th>Seas</th><th>Wind</th><th>Rain</th></tr>'+rows.map(r=>{const v=r.v;
     const windCls=(MY.noNorth&&isNorthish(v.dir)&&(r.wp.ocean||r.wp.id==='inlet'))?cls(v.wind,MY.windKt-5,MY.windKt-0.1):cls(v.wind,MY.windKt,MY.windKt+5);
     return `<tr><td>${esc(r.wp.name)}<br><small style="color:var(--soft)">${Math.round(RT.cum[RT.wp.indexOf(r.wp)])} nm${v.sst!=null||v.air!=null?'<br>Water '+(v.sst==null?'–':Math.round(v.sst)+'°')+' · Air '+(v.air==null?'–':Math.round(v.air)+'°'):''}</small></td><td>${fmtT(r.t)}</td><td class="${cls(v.wave,MY.seasFt-1,MY.seasFt)}">${v.wave==null?'–':v.wave.toFixed(1)+' ft'}<br><small>${v.per==null?'':v.per.toFixed(0)+'s '+dirName(v.wdir)}</small></td><td class="${windCls}">${v.wind==null?'–':Math.round(v.wind)+' kt '+dirName(v.dir)}<br><small>${v.gust==null?'':'gusts '+Math.round(v.gust)}</small></td><td>${v.rain==null?'–':v.rain+'%'}</td></tr>`;}).join('');
+  legsCue();
 }
 function chop(w){if(w==null)return '–';if(w<10)return 'under 1 ft';if(w<15)return '1–2 ft';if(w<20)return '2–3 ft';return '3+ ft, sloppy';}
 // A possible rage at Whale Cay: big seas, or a big swell from the north to east-southeast.
@@ -213,23 +217,24 @@ async function renderTFF(o){
   renderSummaries(o);
   const di=FC.daily.time.indexOf(DAY);
   const sunrise=di>=0?new Date(etMs(FC.daily.sunrise[di])):null;
-  let tideTxt='–',tideNote='';
-  const dep=o?o.dep.getTime():null,arrMs=arr?arr.getTime():null,nowMs=Date.now(),isToday=etDate(new Date())===DAY,nowMark=isToday?{ms:nowMs,color:'#e8f1f7',dash:true}:null;
-  const nowTxt=(level,ft)=>{if(!isToday)return '';const a=level(nowMs),b=level(nowMs+10*60e3);if(a==null)return '';return 'now '+fmtT(new Date(nowMs))+(ft?' · '+a.toFixed(1)+' ft':'')+(b==null?'':b>a?' · rising':' · falling');};
+  let tideTxt='–',tideNote='',nowPB='';
+  const dep=o?o.dep.getTime():null,arrMs=arr?arr.getTime():null,nowMs=Date.now(),isToday=etDate(new Date())===DAY,nowMark=isToday?{ms:nowMs,cls:'now',dash:true}:null;
+  const nowTxt=(level,ft)=>{if(!isToday)return '';const a=level(nowMs),b=level(nowMs+10*60e3);if(a==null)return '';return 'Now '+fmtT(new Date(nowMs))+(ft?' · '+a.toFixed(1)+' ft':'')+(b==null?'':b>a?' · rising':' · falling');};
   // Palm Beach (NOAA Lake Worth Pier): the Abaco route only. Other routes show the destination's model tide.
   if(!RT.abaco){$('tidePB').innerHTML='';$('tidePB').style.display='none';}
   else try{const ev=await noaaTides(DAY);const d0=etTime(DAY,0).getTime(),d1=etTime(DAY,24).getTime();
     tideTxt=ev.filter(e=>e.ms>=d0&&e.ms<d1).map(x=>`${x.type==='H'?'High':'Low'} ${fmtT(new Date(x.ms))}`).join(' · ');
     tideNote='Palm Beach tides: NOAA Lake Worth Pier (8722670). ';
-    const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'}):(dep&&{ms:dep,color:'#2fbf71',label:'leave'})],nowTxt(lv,true));}
+    const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'}):(dep&&{ms:dep,cls:'lv',label:'leave'})]);nowPB=nowTxt(lv,true);}
   catch(e){tideTxt='Tide service didn\'t load';$('tidePB').innerHTML='';}
-  $('tidePBTxt').textContent=RT.abaco&&tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:'';
+  // The "now" reading (today only) goes on its own line under the chart, so it never sits on the chart's title.
+  tideLine($('tidePBTxt'),RT.abaco&&tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:'',nowPB);
   const gpt=FC.route[RT.abaco?GTI:FC.route.length-1];
   const glv=modelLevel(gpt);
-  if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,color:'#2fbf71',label:'leave'}):(arrMs&&{ms:arrMs,color:'#f2b33d',label:'arrive'})],nowTxt(glv,false)))$('tideGT').innerHTML='';
+  if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,cls:'lv',label:'leave'}):(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'})]))$('tideGT').innerHTML='';
   const gt=tideAt(gpt,DAY);
   // F5: the highs and lows in words under each chart.
-  $('tideGTTxt').textContent=$('tideGT').childNodes.length&&gt&&gt!=='–'?(RT.abaco?'Green Turtle':RT.dest)+' (model): '+gt:'';
+  tideLine($('tideGTTxt'),$('tideGT').childNodes.length&&gt&&gt!=='–'?(RT.abaco?'Green Turtle':RT.dest)+' (model): '+gt:'',$('tideGT').childNodes.length?nowTxt(glv,false):'');
   $('tff').innerHTML=`
     <div><span>Distance (${esc(RT.orig)} → ${esc(RT.dest)})</span><b>${Math.round(dist)} nm</b></div>
     <div><span>Run time at ${MY.cruiseKt} kt</span><b>${runTime(hrs)}</b></div>

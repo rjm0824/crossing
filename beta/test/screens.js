@@ -103,7 +103,7 @@ async function openLive(browser, base, sizeName, opts) {
   var s = SIZES[sizeName];
   var ctx = await browser.newContext({
     viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale, isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true,
-    serviceWorkers: 'block'
+    serviceWorkers: 'block', colorScheme: (opts && opts.scheme) || 'light'
   });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   var codeGiven = false;
@@ -563,6 +563,35 @@ async function barsHidden(page) {
   });
 }
 var SCENARIOS = [
+  { name: 'Menu > Light or dark: one tab stop, arrow keys move and choose (radio pattern), redrawn on pageshow', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: '#lookSeg' }, run: async function (page) {
+    var st = function () { return page.evaluate(function () {
+      return Array.prototype.map.call(document.querySelectorAll('#lookSeg button'), function (b) {
+        return { look: b.getAttribute('data-look'), checked: b.getAttribute('aria-checked'), tab: b.getAttribute('tabindex') };
+      }).concat([{ focus: document.activeElement && document.activeElement.getAttribute('data-look'), saved: localStorage.getItem('cx:beta:look'), attr: document.documentElement.getAttribute('data-look') }]);
+    }); };
+    var s = await st();
+    ok(s[0].tab === '0' && s[1].tab === '-1' && s[2].tab === '-1', 'tab stops: ' + JSON.stringify(s.slice(0, 3)));
+    await page.focus('#lookSeg button[data-look=auto]');
+    await page.keyboard.press('ArrowRight');
+    s = await st();
+    ok(s[3].focus === 'light' && s[1].checked === 'true' && s[1].tab === '0' && s[0].tab === '-1' && s[3].saved === 'light' && s[3].attr === 'light', 'ArrowRight: ' + JSON.stringify(s));
+    await page.keyboard.press('ArrowDown');
+    s = await st();
+    ok(s[3].focus === 'dark' && s[2].checked === 'true' && s[3].attr === 'dark', 'ArrowDown: ' + JSON.stringify(s));
+    await page.keyboard.press('ArrowRight');
+    s = await st();
+    ok(s[3].focus === 'auto' && s[0].checked === 'true' && s[3].attr === null, 'ArrowRight wraps to Auto: ' + JSON.stringify(s));
+    await page.keyboard.press('ArrowLeft');
+    s = await st();
+    ok(s[3].focus === 'dark' && s[2].checked === 'true', 'ArrowLeft wraps to Dark: ' + JSON.stringify(s));
+    await page.keyboard.press('Home');
+    s = await st();
+    ok(s[3].focus === 'auto' && s[0].checked === 'true', 'Home: ' + JSON.stringify(s));
+    // Back from another page (iPhone keeps the page in memory): the switch shows what was saved there.
+    await page.evaluate(function () { localStorage.setItem('cx:beta:look', 'light'); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+    s = await st();
+    ok(s[1].checked === 'true' && s[1].tab === '0' && s[0].checked === 'false', 'after pageshow: ' + JSON.stringify(s));
+  } },
   { name: 'typing on the Start screen hides the tab bar; leaving the field brings it back', size: 'phone', opts: { noTrip: true }, run: async function (page) {
     await page.waitForSelector('#capName', { state: 'visible' });
     ok((await barsHidden(page))[0] === false, 'tab bar not showing before focus');
@@ -1083,9 +1112,9 @@ function fakeHours() {
   for (var i = 0; i < 120; i++) out.push(new Date(base + i * 3600e3).toISOString().slice(0, 16));
   return out;
 }
-function fakeOne(kind, models) {
+function fakeOne(kind, models, add) {
   var T = fakeHours(), w = function (i) { return Math.sin(i / 7); };
-  var wave = T.map(function (_, i) { return +(1.4 + 0.4 * w(i)).toFixed(1); });
+  var wave = T.map(function (_, i) { return +(1.4 + (add || 0) + 0.4 * w(i)).toFixed(1); });
   if (models) {   // the three wave models: the US one runs 1.5 ft higher, so they differ by more than 1 ft
     return { utc_offset_seconds: -18000, hourly: { time: T, wave_height_ecmwf_wam025: wave,
       wave_height_ncep_gfswave016: wave.map(function (v) { return +(v + 1.5).toFixed(1); }),
@@ -1102,10 +1131,10 @@ function fakeOne(kind, models) {
     precipitation_probability: T.map(function () { return 10; }), weather_code: T.map(function () { return 1; }), temperature_2m: T.map(function () { return 76; }) },
     daily: { time: days, sunrise: days.map(function (d) { return d + 'T07:05'; }), sunset: days.map(function (d) { return d + 'T17:32'; }) } };
 }
-function fakeForecast(url) {
+function fakeForecast(url, add) {
   var u = new URL(url), kind = u.hostname.indexOf('marine') === 0 ? 'marine' : 'wind';
   var n = (u.searchParams.get('latitude') || '').split(',').length, models = !!u.searchParams.get('models');
-  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models));
+  var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add));
   return n > 1 ? arr : arr[0];
 }
 // NOAA high and low tides every ~6 h 12 min from the day asked for, for 3 days.
@@ -1127,7 +1156,7 @@ function planSeed(opts) {
   var now = Date.now();
   var data = {
     'cx:beta:setup': JSON.stringify({ boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 },
-      limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
+      limits: opts.limits || { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
     'cx:beta:setupOffered': String(now)
   };
   if (opts.trip === 'ended') data['cx:beta:trip'] = JSON.stringify({ tripKey: 'old-trip', familyKey: 'old-family', dir: 'over',
@@ -1139,15 +1168,16 @@ async function openPlan(browser, base, sizeName, opts) {
   opts = opts || {};
   var s = SIZES[sizeName], state = { fail: !!opts.failForecast };
   var ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale,
-    isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York' });
+    isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York',
+    colorScheme: opts.scheme || 'light' });
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
     if (url.indexOf(base) === 0) return route.continue();
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
-    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url));
-    if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: [] });
+    if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd));
+    if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: opts.alerts || [] });
     if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return json(opts.noTides ? { predictions: [] } : fakeTides(url));
     return route.abort();      // tiles, radar, anything else
   });
@@ -1367,10 +1397,52 @@ var PLAN_CHECKS = [
     var t = await page.$eval('.nfn', function (e) { return e.checkVisibility() ? e.textContent.trim() : ''; });
     ok(t === 'Planning aid, not for navigation. The captain decides.', t);
   } },
+  { name: 'Route points table fits without sideways scrolling, or shows a scroll cue', run: async function (page) {
+    await legsFit(page);
+  } },
   { name: 'no script errors on the Plan page', run: async function (page, size, h) {
     ok(!h.errors.length, h.errors.join(' | '));
   } }
 ];
+async function legsFit(page) {   // fix wave b5 item 3: no sideways scroll without a cue
+  var r = await page.evaluate(function () {
+    var t = document.getElementById('legs'), box = t && t.parentElement;
+    if (!t || !box || !t.rows.length) return null;
+    var cue = document.querySelector('#legsCard .scrollcue');
+    return { sw: box.scrollWidth, cw: box.clientWidth, cue: !!(cue && cue.checkVisibility()) };
+  });
+  ok(r, 'no route-point table');
+  ok(r.sw <= r.cw + 1 || r.cue, 'route-point table is ' + r.sw + ' px wide in a ' + r.cw + ' px box, with no scroll cue');
+}
+async function tideNoOverlap(h) {   // fix wave b5 item 2: today selected, the chart's words never overlap
+  await h.page.click('#days button:nth-child(1)');
+  await h.page.waitForFunction(function () { return /now|Now/.test(document.getElementById('tideCard').textContent); }, null, { timeout: 10000 });
+  await h.page.waitForTimeout(300);
+  var r = await h.page.evaluate(function () {
+    var out = { charts: [], nowShown: false };
+    ['tidePB', 'tideGT'].forEach(function (id) {
+      var svg = document.getElementById(id); if (!svg || !svg.childNodes.length) return;
+      var ts = Array.prototype.filter.call(svg.querySelectorAll('text'), function (t) { return getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().width > 0; })
+        .map(function (t) { var b = t.getBoundingClientRect(); return { text: t.textContent, cls: t.getAttribute('class') || '', l: b.left, r: b.right, t: b.top, b: b.bottom }; });
+      out.charts.push({ id: id, texts: ts, hl: svg.querySelectorAll('text.tl').length });
+    });
+    out.nowShown = Array.prototype.some.call(document.querySelectorAll('#tideCard text, #tideCard .tideline'), function (e) {
+      return /(^|\n)[Nn]ow \d/m.test(e.textContent + "\n" + (e.innerText || "")) && e.getBoundingClientRect().width > 0;
+    });
+    return out;
+  });
+  ok(r.charts.length === 2, r.charts.length + ' tide charts drawn');
+  ok(r.nowShown, 'no "now" reading shows with today selected');
+  r.charts.forEach(function (c) {
+    ok(c.texts.some(function (t) { return /TIDE/.test(t.text); }), c.id + ': no title');
+    ok(c.texts.some(function (t) { return /^[HL] /.test(t.text); }), c.id + ': no high or low label shows');
+    for (var i = 0; i < c.texts.length; i++) for (var j = i + 1; j < c.texts.length; j++) {
+      var a = c.texts[i], b = c.texts[j], gap = 2;
+      var apart = a.r + gap <= b.l || b.r + gap <= a.l || a.b <= b.t || b.b <= a.t;
+      ok(apart, c.id + ': "' + a.text + '" and "' + b.text + '" overlap or touch');
+    }
+  });
+}
 var PLAN_SCENARIOS = [
   { name: 'Plan: no tide highs or lows for the day leaves no "Palm Beach:" label hanging', size: 'phone', opts: { noTides: true }, run: async function (h) {
     var r = await h.page.evaluate(function () {
@@ -1445,7 +1517,10 @@ var PLAN_SCENARIOS = [
     ok(fuel === 'Forecast not loaded', 'Fuel and arrival says "' + fuel + '"');
     var src = await h.page.$eval('#sourcesRow', function (e) { return e.checkVisibility(); });
     ok(src, 'Check the sources row is not showing');
-  } }
+  } },
+  { name: 'Plan, today selected: tide title, "now" reading and high/low labels never overlap', size: 'phone', opts: { clockEt: 10 }, shot: 'tide-today', run: tideNoOverlap },
+  { name: 'Plan, today selected: tide title, "now" reading and high/low labels never overlap', size: 'small', opts: { clockEt: 10 }, shot: 'tide-today', run: tideNoOverlap },
+  { name: 'Plan: route points table fits at 320 px, or shows a scroll cue', size: 'small', opts: {}, run: async function (h) { await legsFit(h.page); } }
 ];
 
 async function runPlan(browser, base, report, shot) {
@@ -1478,7 +1553,7 @@ async function runPlan(browser, base, report, shot) {
   }
 }
 
-(async function main() {
+async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
   var browser = await chromium.launch();
@@ -1543,4 +1618,8 @@ async function runPlan(browser, base, report, shot) {
   srv.close();
   console.log(passes + ' passed, ' + fails + ' failed' + (SHOTS ? '; screenshots in ' + SHOTS : ''));
   process.exit(fails ? 1 : 0);
-})();
+}
+
+// contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
+if (require.main === module) main();
+module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };

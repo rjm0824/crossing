@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Crossing">
-<meta name="theme-color" content="#0b1d2c"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Menu · Crossing</title>
-<link rel="stylesheet" href="css/app.css?v=ux4b">
-<link rel="stylesheet" href="css/frame.css?v=ux4">
+<link rel="stylesheet" href="css/look.css?v=ux5b">
+<script src="js/look.js?v=ux5b"></script>
+<link rel="stylesheet" href="css/app.css?v=ux5b">
+<link rel="stylesheet" href="css/frame.css?v=ux5">
 </head>
 <body data-tab="menu">
 <div class="preview" id="previewBar">BETA · trying new features, not the crossing copy</div>
@@ -25,6 +27,15 @@
     <li><a href="log.html" data-keep-trip><span class="txt"><b>Crossing log</b><small>Tap to note times for the trip debrief (use on iPhone)</small></span><span class="chev" aria-hidden="true">›</span></a></li>
     <li><a href="safety.html" data-keep-trip><span class="txt"><b>Safety</b><small>Gear checklist, reset each trip</small></span><span class="chev" aria-hidden="true">›</span></a></li>
   </ul>
+</section>
+<section class="card" id="lookBox">
+  <div class="ptitle" id="lookTitle">Light or dark</div>
+  <div class="seg" id="lookSeg" role="radiogroup" aria-labelledby="lookTitle">
+    <button type="button" role="radio" data-look="auto" aria-checked="true" tabindex="0" class="on">Auto</button>
+    <button type="button" role="radio" data-look="light" aria-checked="false" tabindex="-1">Light</button>
+    <button type="button" role="radio" data-look="dark" aria-checked="false" tabindex="-1">Dark</button>
+  </div>
+  <p class="note" id="lookNote">Auto follows your phone's setting. Saved on this device.</p>
 </section>
 <section class="card" id="offlineBox" hidden>
   <h2>No signal</h2>
