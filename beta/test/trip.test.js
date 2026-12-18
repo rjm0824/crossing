@@ -1164,6 +1164,33 @@
     eq(w.followers[0].name, 'Haile'); eq(w.followers[0].phone, '1');
     eq(w.friend, true, 'a friend\u2019s setup is marked');
   });
+  check('Setup page: friend-link limits keep half feet; a missing preset shows Custom unless the numbers match one', function () {
+    var r = SF.validate(form({ limits: { preset: 'custom', seasFt: 4.5, windKt: 15.5, noNorthInStream: true } }));
+    eq(r.parts.limits.seasFt, 4.5, 'seas 4.5 kept'); eq(r.parts.limits.windKt, 15.5, 'wind 15.5 kept');
+    eq(SF.validate(form({ limits: { preset: 'custom', seasFt: 4.3, windKt: 15, noNorthInStream: true } })).parts.limits.seasFt, 4.5, 'to the nearest half foot');
+    eq(SF.fromSaved({ limits: { seasFt: 4.5, windKt: 15 } }).limits.seasFt, 4.5);
+    eq(SF.fromSaved({ limits: { seasFt: 4.5, windKt: 15 } }).limits.preset, 'custom', 'no preset, own numbers');
+    eq(SF.fromSaved({ limits: { seasFt: 3, windKt: 12 } }).limits.preset, 'cautious', 'no preset, Cautious numbers');
+    eq(SF.fromSaved({ limits: { preset: 'experienced', seasFt: 5, windKt: 18 } }).limits.preset, 'experienced');
+    eq(SF.fromSaved({}).limits.preset, 'standard', 'nothing saved: Standard');
+  });
+  check('Setup page: old unsaved question answers fill only the empty boxes', function () {
+    var answers = [{ text: 'Sea Breeze', chip: false }, { text: 'Center console', chip: true }, { text: '31 ft · twin outboards', chip: true },
+      { text: '26 kt · 215 gal', chip: true }, { text: 'Not sure', chip: true }, { skip: true }, { text: 'Haile, Mom', chip: false }];
+    var v = SF.fromSaved({ boat: { name: 'Typed in My Boat' }, answers: answers, answersAt: 10, boatCheckedAt: 5 });
+    eq(v.name, 'Typed in My Boat', 'a saved name is not replaced');
+    eq(v.length, '31'); eq(v.cruise, '26'); eq(v.tank, '215'); eq(v.engines, 'Twin outboards'); eq(v.type, 'Center console');
+    eq(v.burn, '17'); eq(v.burnEstimate, true, 'Not sure gives the marked estimate');
+    eq(v.followers.map(function (f) { return f.name; }).join(','), 'Haile,Mom');
+    var old = SF.fromSaved({ boat: {}, answers: answers, answersAt: 4, boatCheckedAt: 5, followersCheckedAt: 5 });
+    eq(old.length, '', 'answers older than the last save are not used'); eq(old.followers.length, 0);
+    eq(SF.fromAnswers([{ text: 'No name yet', chip: true }]).name, '');
+  });
+  check('Setup page: a friend’s link lists what it carried', function () {
+    eq(JSON.stringify(SF.fromSaved({ prefilled: 'friend', prefilledKeys: ['cruise', 'limits'] }).friendKeys), JSON.stringify(['cruise', 'limits']));
+    eq(SF.fromSaved({ prefilled: 'friend' }).friendKeys, null, 'older links: no list');
+    eq(SF.fromSaved({ prefilledKeys: ['cruise'] }).friendKeys, null, 'not a friend’s setup');
+  });
 
   // ---- Run ----
   if (inNode) {

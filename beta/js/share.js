@@ -182,7 +182,12 @@
     $('openUse').onclick = function () {
       var ok;
       if (kind === 's') {
-        var parts = { boat: d.boat, prefilled: 'friend' };
+        // prefilledKeys: what this link carried, so Setup marks only those boxes "From your friend".
+        var BOX = { length: 'length', cruiseKt: 'cruise', tankGal: 'tank', burnGph: 'burn', type: 'type', engines: 'engines' };
+        var keys = Object.keys(d.boat || {}).map(function (k) { return BOX[k]; }).filter(Boolean);
+        if (d.limits) keys.push('limits');
+        if (d.route) keys.push('route');
+        var parts = { boat: d.boat, prefilled: 'friend', prefilledKeys: keys };
         if (d.limits) parts.limits = d.limits;
         if (d.route) parts.route = d.route;
         if (d.myRoute) parts.myRoute = d.myRoute;

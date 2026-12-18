@@ -1283,6 +1283,135 @@ SCENARIOS.push({ name: 'Setup page: a friend\u2019s setup is pre-filled and mark
   ok(await page.locator('.ftag.friend').count() === 0, 'a backup is marked as a friend\u2019s');
 } });
 
+// Review fixes (Dec 18): the Save bar never hides the box being typed in.
+SCENARIOS.push({ name: 'Setup page: a focused box never sits behind the Save bar (390x450 and 390x844; Enter, Tab and a tap)', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: { 'cx:beta:setup': { v: 1, boat: {}, followers: [{ name: 'Haile', phone: '' }, { name: 'Mom', phone: '' }] } } }, run: async function (page) {
+  async function where(page) {
+    return page.evaluate(function () {
+      var a = document.activeElement, r = a.getBoundingClientRect(), f = document.querySelector('.ob-foot').getBoundingClientRect();
+      return { id: a.id, bottom: Math.round(r.bottom), top: Math.round(r.top), foot: Math.round(f.top) };
+    });
+  }
+  for (var hgt of [450, 844]) {
+    await page.setViewportSize({ width: 390, height: hgt });
+    await page.goto(page.url().replace(/[^\/]*$/, 'setup.html'), { waitUntil: 'load' });
+    await page.click('#obStart'); await page.waitForSelector('#f_name');
+    var ids = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('.obform main input[type=text]'), function (e) { return e.id; }); });
+    ok(ids.length >= 8, 'boxes: ' + ids.join(','));
+    // Enter moves to the next box, which comes out from behind the bar.
+    await page.focus('#f_name');
+    for (var i = 1; i < ids.length; i++) {
+      await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+      var w = await where(page);
+      ok(w.id === ids[i], hgt + ': Enter went to ' + w.id + ', not ' + ids[i]);
+      ok(w.bottom <= w.foot && w.top >= 0, hgt + ': ' + w.id + ' is behind the Save bar after Enter: ' + JSON.stringify(w));
+    }
+    // Tab, the same.
+    await page.evaluate(function () { window.scrollTo(0, 0); });
+    await page.focus('#f_name');
+    for (var t = 0; t < 12; t++) {
+      await page.keyboard.press('Tab'); await page.waitForTimeout(80);
+      var x = await where(page);
+      if (!x.id || /^ob(Save)$/.test(x.id)) continue;
+      ok(x.bottom <= x.foot, hgt + ': ' + x.id + ' is behind the Save bar after Tab: ' + JSON.stringify(x));
+    }
+    // A tap on a box half under the bar: it moves up above the bar.
+    await page.evaluate(function () {
+      var e = document.getElementById('f_tank'), f = document.querySelector('.ob-foot').getBoundingClientRect();
+      window.scrollBy(0, e.getBoundingClientRect().top - (f.top - 20));
+      e.focus({ preventScroll: true });
+    });
+    await page.waitForTimeout(150);
+    var tp = await where(page);
+    ok(tp.id === 'f_tank' && tp.bottom <= tp.foot, hgt + ': the tapped box stayed behind the Save bar: ' + JSON.stringify(tp));
+  }
+} });
+
+// Review fixes (Dec 18): typing is kept on Back and a reload; leaving asks only when something changed;
+// a renamed follower's saved phone number is dropped; the first agreement time is kept.
+var SAVED7 = { 'cx:beta:setup': { v: 1, boat: { name: 'Goof n Off', cruiseKt: 26 }, limits: { preset: 'standard', seasFt: 4, windKt: 15, noNorthInStream: true },
+  route: { id: 'abaco' }, followers: [{ name: 'Haile', phone: '5550100' }, { name: 'Mom', phone: '5550111' }], agreedAt: 1700000000000, doneAt: 1700000000001, savedAt: 1700000000002 } };
+SCENARIOS.push({ name: 'Setup page: unsaved typing survives Back and a reload; leaving asks only when something changed; a renamed follower loses the saved number', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: SAVED7 }, run: async function (page) {
+  var asked = 0, answer = 'dismiss';
+  page.on('dialog', function (d) { asked++; ok(/Leave without saving\?/.test(d.message()), 'dialog: ' + d.message()); d[answer](); });
+  var setupUrl = page.url().replace(/[^\/]*$/, 'setup.html');
+  // Nothing changed: Back, then Menu leaves without asking.
+  await page.click('#obStart'); await page.waitForSelector('#f_name');
+  await page.click('.ob-back'); await page.click('.welcome .exit'); await page.waitForTimeout(400);
+  ok(asked === 0 && /menu\.html$/.test(pathOf(page)), 'asked with nothing changed, or did not leave: ' + asked + ' ' + pathOf(page));
+  // Back keeps what was typed.
+  await page.goto(setupUrl, { waitUntil: 'load' });
+  await page.click('#obStart'); await page.waitForSelector('#f_name');
+  await typeIn(page, 'f_name', 'Typed');
+  await page.click('.ob-back'); await page.click('#obStart');
+  ok(await page.inputValue('#f_name') === 'Typed', 'Back lost the typing: ' + await page.inputValue('#f_name'));
+  // A reload (iOS can reload a tab in the background) keeps it too, with a note.
+  await page.reload({ waitUntil: 'load' });
+  ok(/Carry on/.test(await page.textContent('#obStart')), 'welcome button after reload: ' + await page.textContent('#obStart'));
+  await page.click('#obStart'); await page.waitForSelector('#f_name');
+  ok(await page.inputValue('#f_name') === 'Typed' && await page.isVisible('#obDraft'), 'the reload lost the typing');
+  // Leaving now asks; Cancel stays.
+  await page.click('.ob-back'); await page.click('.welcome .exit'); await page.waitForTimeout(300);
+  ok(asked === 1 && /setup\.html$/.test(pathOf(page)), 'did not ask, or left on Cancel: ' + asked + ' ' + pathOf(page));
+  // OK leaves and drops the typing.
+  answer = 'accept';
+  await page.click('.welcome .exit'); await page.waitForTimeout(400);
+  ok(asked === 2 && /menu\.html$/.test(pathOf(page)), 'did not leave on OK: ' + pathOf(page));
+  await page.goto(setupUrl, { waitUntil: 'load' });
+  await page.click('#obStart'); await page.waitForSelector('#f_name');
+  ok(await page.inputValue('#f_name') === 'Goof n Off' && !(await page.isVisible('#obDraft')), 'typing came back after leaving without saving');
+  // Rename Haile: her saved number is dropped; Mom's stays.
+  await typeIn(page, 'fn_0', 'Sam');
+  await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
+  var s = await savedSetup(page);
+  ok(JSON.stringify(s.followers) === JSON.stringify([{ name: 'Sam', phone: '' }, { name: 'Mom', phone: '5550111' }]), 'followers: ' + JSON.stringify(s.followers));
+  ok(s.agreedAt === 1700000000000, 'the first agreement time changed: ' + s.agreedAt);
+  ok(await page.evaluate(function () { return sessionStorage.getItem('cx:beta:setupDraft'); }) === null, 'the draft was not cleared on Save');
+} });
+
+// Review fixes (Dec 18): only what a friend's link carried is marked; half-foot limits; Use my route waits for Save.
+SCENARIOS.push({ name: 'Setup page: a friend\u2019s link marks only what it carried; 4.5 ft stays 4.5; Use my route waits for Save', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: { 'cx:beta:setup': { v: 1, prefilled: 'friend', prefilledKeys: ['cruise', 'limits'],
+    boat: { length: '30', cruiseKt: 26, tankGal: 300 }, limits: { seasFt: 4.5, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' },
+    myRoute: { name: 'My route', points: [{ name: 'Start', lat: 26.77, lon: -80.03 }, { name: 'End', lat: 26.77, lon: -77.33 }] } } } }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#f_name');
+  ok(await page.locator('#w_cruise .ftag.friend').count() === 1, 'cruise not marked');
+  ok(await page.locator('#w_length .ftag.friend, #w_tank .ftag.friend').count() === 0, 'boxes the link did not carry are marked');
+  ok(await page.locator('#hLimits .ftag.friend').count() === 1 && await page.locator('#hRoute .ftag.friend').count() === 0, 'limits or route marks');
+  ok((await page.textContent('#v_seasFt')).trim() === '4.5 ft', 'seas: ' + await page.textContent('#v_seasFt'));
+  ok(await page.getAttribute('#pre_standard', 'aria-pressed') === 'false', 'a preset is shown for 4.5 ft');
+  // Error lines: the "!" is not read out.
+  await page.click('#obSave'); await page.waitForTimeout(300);
+  ok(await page.locator('#e_name .bang[aria-hidden=true]').count() === 1, 'the ! is read aloud');
+  await typeIn(page, 'f_name', 'Friend boat');
+  await page.click('#rtMine'); await page.waitForSelector('#obNext');
+  await page.click('#obNext'); await page.waitForSelector('#f_name');
+  ok(await page.getAttribute('#rt_mine', 'aria-pressed') === 'true', 'my route not picked on the page');
+  var s = await savedSetup(page);
+  ok(s.route.id === 'abaco', 'Use my route saved before Save: ' + JSON.stringify(s.route));
+  ok(await page.inputValue('#f_name') === 'Friend boat', 'the map lost the name');
+  await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
+  s = await savedSetup(page);
+  ok(s.route.id === 'mine' && s.myRoute.points.length === 2 && s.limits.seasFt === 4.5 && s.prefilled == null && s.prefilledKeys == null, 'after Save: ' + JSON.stringify({ r: s.route, l: s.limits, p: s.prefilledKeys }));
+} });
+
+SCENARIOS.push({ name: 'Setup page: opening a friend\u2019s link records what it carried (share.js), and Setup marks only those', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn' }, run: async function (page) {
+  var link = await page.evaluate(function () {
+    return location.pathname + '#s=' + window.CXShare.encode({ v: 1, k: 's', boat: { cruiseKt: 24, tankGal: 250 }, limits: { preset: 'custom', seasFt: 4.5, windKt: 16, noNorthInStream: true } });
+  });
+  await page.goto(page.url().replace(/\/beta\/.*$/, '') + link, { waitUntil: 'load' });
+  await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  var s = await savedSetup(page);
+  ok(JSON.stringify(s.prefilledKeys) === JSON.stringify(['cruise', 'tank', 'limits']) && s.prefilled === 'friend', 'recorded: ' + JSON.stringify(s));
+  await page.goto(page.url().replace(/[^\/]*$/, 'setup.html'), { waitUntil: 'load' });
+  await page.click('#obStart'); await page.waitForSelector('#f_name');
+  ok(await page.locator('#w_cruise .ftag.friend, #w_tank .ftag.friend').count() === 2 && await page.locator('#w_length .ftag.friend, #w_burn .ftag.friend, #hRoute .ftag.friend').count() === 0, 'marks');
+  ok((await page.textContent('#v_seasFt')).trim() === '4.5 ft', 'seas: ' + await page.textContent('#v_seasFt'));
+} });
+
 // Screenshots for RJ: the page in each look, and at 200 % text.
 [['phone', 'light'], ['phone', 'dark'], ['phone', 'night'], ['text200', 'light']].forEach(function (v) {
   SCENARIOS.push({ name: 'Setup page: shots (' + v[0] + ', ' + v[1] + ')', size: v[0],

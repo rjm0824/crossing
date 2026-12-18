@@ -45,7 +45,13 @@ var SetupForm = (function () {
     var f = NUMS[k];
     return 'Enter a number from ' + f.min + ' to ' + f.max + ' ' + f.unit + ', like ' + f.eg + '.';
   }
-  function clamp(v, r, dflt) { v = Number(v); return isFinite(v) ? Math.max(r[0], Math.min(r[1], Math.round(v))) : dflt; }
+  // Limits keep half steps (a friend's link can carry 4.5 ft); never rounded to a whole foot.
+  function clamp(v, r, dflt) { v = Number(v); return isFinite(v) ? Math.max(r[0], Math.min(r[1], Math.round(v * 2) / 2)) : dflt; }
+  // The preset whose numbers these are, else 'custom'.
+  function presetFor(seas, wind) {
+    for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i][2] === seas && PRESETS[i][3] === wind) return PRESETS[i][0];
+    return 'custom';
+  }
 
   // Rough fuel burn for "Estimate for me": by length, engines and boat type.
   function estimateBurn(length, engines, type) {
@@ -99,26 +105,78 @@ var SetupForm = (function () {
     };
   }
 
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  // The old question answers (before Batch 7b) as box values, as the old
+  // Setup read them: chips exactly, typed answers as written, for the captain
+  // to check. Only used to fill boxes that are still empty.
+  function fromAnswers(a) {
+    var f = { name: '', type: '', length: '', engines: '', cruise: '', tank: '', burn: '', burnEstimate: false, followers: [] };
+    a = Array.isArray(a) ? a : [];
+    function A(i) { return a[i] && !a[i].skip && typeof a[i].text === 'string' ? a[i] : null; }
+    var m;
+    if (A(0)) f.name = A(0).chip && A(0).text === 'No name yet' ? '' : A(0).text;
+    if (A(1)) f.type = A(1).text;
+    if (A(2)) {
+      if (A(2).chip && (m = /^(\d+) ft · (.+)$/.exec(A(2).text))) { f.length = m[1]; f.engines = cap(m[2]); }
+      else f.engines = A(2).text;
+    }
+    if (A(3)) {
+      if (A(3).chip && (m = /^(\d+) kt · (\d+) gal$/.exec(A(3).text))) { f.cruise = m[1]; f.tank = m[2]; }
+      else f.cruise = A(3).text;
+    }
+    if (A(4)) {
+      if (A(4).chip && A(4).text === 'Not sure') {
+        var est = estimateBurn(f.length, f.engines, f.type);
+        if (est) { f.burn = String(est); f.burnEstimate = true; }
+      } else if (A(4).chip && (m = /^(\d+) gph$/.exec(A(4).text))) f.burn = m[1];
+      else f.burn = A(4).text;
+    }
+    if (A(6)) {
+      var t = A(6).text;
+      if (A(6).chip && t === 'Set up later') f.followers = [];
+      else if (A(6).chip && t === 'Just one person') f.followers = [''];
+      else f.followers = t.split(/\s*(?:,|\+|&|\band\b)\s*/i).map(function (n) { return clip(n, 40); }).filter(Boolean).slice(0, 6);
+    }
+    return f;
+  }
+
   // The page's starting values: what is saved, else sensible starting values
-  // (Standard limits, the Abaco route, no followers).
+  // (Standard limits, the Abaco route, no followers). Old question answers
+  // that were never saved into the boat fill only the boxes still empty.
   function fromSaved(s) {
     s = s || {};
     var b = s.boat || {}, L = s.limits || {};
     var str = function (x) { return x == null || x === '' ? '' : String(x); };
     var inR = function (x, r, d) { return typeof x === 'number' && x >= r[0] && x <= r[1] ? x : d; };
-    return {
+    var seas = inR(L.seasFt, LIMITS.seasFt, 4), wind = inR(L.windKt, LIMITS.windKt, 15);
+    var preset = ['cautious', 'standard', 'experienced', 'custom'].indexOf(L.preset) >= 0 ? L.preset
+      : s.limits ? presetFor(seas, wind) : 'standard';
+    var v = {
       name: str(b.name), captain: str(b.captain), length: str(b.length),
       cruise: str(b.cruiseKt), tank: str(b.tankGal), burn: str(b.burnGph), burnEstimate: !!b.burnEstimate,
       type: str(b.type), engines: str(b.engines),
-      limits: { preset: L.preset || 'standard', seasFt: inR(L.seasFt, LIMITS.seasFt, 4), windKt: inR(L.windKt, LIMITS.windKt, 15), noNorthInStream: L.noNorthInStream !== false },
+      limits: { preset: preset, seasFt: seas, windKt: wind, noNorthInStream: L.noNorthInStream !== false },
       routeId: (s.route && s.route.id) || 'abaco',
       followers: Array.isArray(s.followers) ? s.followers.map(function (f) { return { name: str(f && f.name), phone: str(f && f.phone) }; }) : [],
-      friend: s.prefilled === 'friend'
+      friend: s.prefilled === 'friend',
+      // What the friend's link carried (share.js); null for links from before the list was kept.
+      friendKeys: s.prefilled === 'friend' && Array.isArray(s.prefilledKeys) ? s.prefilledKeys.slice() : null
     };
+    if (Array.isArray(s.answers) && s.answers.length) {
+      var f = fromAnswers(s.answers);
+      if ((s.answersAt || 0) > (s.boatCheckedAt || 0)) {
+        ['name', 'type', 'length', 'engines', 'cruise', 'tank'].forEach(function (k) { if (v[k] === '' && f[k]) v[k] = f[k]; });
+        if (v.burn === '' && f.burn) { v.burn = f.burn; v.burnEstimate = f.burnEstimate; }
+      }
+      if ((s.answersAt || 0) > (s.followersCheckedAt || 0) && !v.followers.length && f.followers.length) {
+        v.followers = f.followers.map(function (n) { return { name: n, phone: '' }; });
+      }
+    }
+    return v;
   }
 
   return { NUMS: NUMS, ORDER: ORDER, PRESETS: PRESETS, LIMITS: LIMITS, MAX_FOLLOWERS: MAX_FOLLOWERS,
-    readNum: readNum, validate: validate, fromSaved: fromSaved, estimateBurn: estimateBurn, clip: clip };
+    readNum: readNum, validate: validate, fromSaved: fromSaved, fromAnswers: fromAnswers, presetFor: presetFor, estimateBurn: estimateBurn, clip: clip };
 })();
 if (typeof window !== 'undefined') window.SetupForm = SetupForm;
 if (typeof module !== 'undefined') module.exports = SetupForm;

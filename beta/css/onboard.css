@@ -31,7 +31,7 @@ button,input{font:inherit}
 /* Step header */
 .ob-head{background:var(--ob-navy);color:#fff}
 .ob-head .ob-in{padding:12px 20px 14px;display:flex;flex-direction:column;gap:10px}
-.ob-head .row{display:flex;align-items:center;justify-content:space-between}
+.ob-head .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
 .ob-back{min-width:64px;min-height:44px;border:1px solid var(--ob-navyline);background:transparent;color:#fff;border-radius:10px;font-size:14px;padding:0 12px;cursor:pointer}
 .ob-count{font-size:14px;color:var(--ob-mist)}
 .ob-bars{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:4px}
@@ -209,6 +209,8 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 .ftag.friend{color:var(--ob-go);background:var(--ob-gobg)}
 .ferr{margin:0;font-size:15px;font-weight:700;color:var(--bad);background:var(--badbg);border-left:4px solid var(--badline);border-radius:6px;padding:6px 10px}
 .ferr:empty{display:none}
+/* A focused box stays clear of the Save bar (its height is --obfoot, set by onboard.js). */
+.obform input,.obform button{scroll-margin-bottom:calc(var(--obfoot,96px) + 12px)}
 .obfield.bad input{border:2px solid var(--bad)}
 .obfield .linkbtn{align-self:flex-start}
 .obform .photocard .addphoto{min-height:96px}

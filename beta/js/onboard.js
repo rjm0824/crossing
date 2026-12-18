@@ -30,6 +30,31 @@
   function clip(s, n) { return F.clip(s, n); }
   function go(screen) { st.screen = screen; render(); window.scrollTo(0, 0); }
 
+  // ---------- Unsaved typing (review fix, Dec 18) ----------
+  // What the page holds is kept for this tab only (sessionStorage), so going
+  // Back, the route map, or iOS reloading the tab never loses it. It is used
+  // only while the saved setup is the one it started from, and cleared on Save
+  // or when the captain chooses to leave without saving.
+  var DRAFT = 'cx:beta:setupDraft';
+  var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'followers', 'myRoute'];
+  function pick(v) { var o = {}; DRAFT_KEYS.forEach(function (k) { o[k] = v[k] === undefined ? null : v[k]; }); return o; }
+  function baseOf() { var s = S.load(); return (s && s.savedAt) || 0; }
+  function readDraft() {
+    try {
+      var d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null');
+      if (d && d.v && typeof d.v === 'object' && d.base === baseOf()) return d;
+    } catch (e) {}
+    return null;
+  }
+  function clearDraft() { try { sessionStorage.removeItem(DRAFT); } catch (e) {} }
+  function unsaved() { return st.formEl && st.dirty ? st.dirty() : !!readDraft(); }
+  // Leaving Setup (Menu, Skip): ask only when something changed.
+  function leaveGuard(e) {
+    if (!unsaved()) return;
+    if (!window.confirm('Leave without saving?')) { e.preventDefault(); return; }
+    clearDraft(); st.formEl = null;
+  }
+
   function previewBanner() {
     var bar = h('div', { class: 'preview', text: 'BETA · trying new features, not the crossing copy' });
     // Inside a panel over Live the Live page already shows the bar.
@@ -62,17 +87,17 @@
     var fromLive = /[?&]from=live(&|$)/.test(location.search);
     return h('div', { class: 'welcome' }, [h('div', { class: 'ob-in' }, [
       h('div', { class: 'top' }, [
-        h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu' }),
+        h('a', { class: 'exit', href: 'menu.html', text: '‹ Menu', onclick: leaveGuard }),
         h('span', { class: 'appname', text: 'Crossing' }),     // working name until the real one is picked
         h('h1', { text: 'Know when to go.' }),
         h('p', { class: 'lede', text: 'Seas, wind and tides along your whole route, checked against your limits. And the people who worry about you can watch you cross, live, from one link.' })
       ]),
       art(),
       h('div', { class: 'acts' }, [
-        h('button', { type: 'button', class: 'bigwhite', id: 'obStart', text: finished ? 'Change my setup' : started ? 'Carry on setting up' : 'Set up my boat', onclick: function () { go('form'); } }),
+        h('button', { type: 'button', class: 'bigwhite', id: 'obStart', text: unsaved() ? 'Carry on setting up' : finished ? 'Change my setup' : started ? 'Carry on setting up' : 'Set up my boat', onclick: function () { go('form'); } }),
         h('span', { class: 'small', text: 'One page. About 2 minutes. Free while we test it with friends.' }),
         // First open (sent here once by the Plan page or Live): a way straight there.
-        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', id: 'obSkip', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan' }) : null,
+        !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', id: 'obSkip', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan', onclick: leaveGuard }) : null,
         planningAid()
       ])
     ])]);
@@ -101,13 +126,28 @@
   // back keeps every box as typed and the page where it was. Nothing here
   // redraws the page while typing; parts change in place.
   function formPage() {
-    var v = F.fromSaved(S.load());
+    var s0 = S.load() || {};
+    var v = F.fromSaved(s0);
+    var start = JSON.stringify(pick(v));
+    var draft = readDraft(), restored = false;
+    if (draft) { Object.assign(v, JSON.parse(JSON.stringify(draft.v))); restored = JSON.stringify(pick(v)) !== start; }
+    if (!restored) clearDraft();
     st.v = v;
+    st.dirty = function () { return JSON.stringify(pick(v)) !== start; };
+    function saveDraft() {
+      if (st.formEl !== page) return;   // saved (or left) since
+      try {
+        if (st.dirty()) sessionStorage.setItem(DRAFT, JSON.stringify({ base: baseOf(), at: Date.now(), v: pick(v) }));
+        else sessionStorage.removeItem(DRAFT);
+      } catch (e) {}
+    }
+    st.saveDraft = saveDraft;
     var errs = {};   // field -> its error line
     var msg = h('div', { class: 'obresult', id: 'obMsg', 'aria-live': 'polite' });
 
     function tag(text, cls) { return h('span', { class: 'ftag ' + (cls || ''), text: text }); }
-    function friendHas(k) { return v.friend && v[k] !== ''; }
+    // Only what the friend's link carried is marked (share.js lists it; older links: what is filled in).
+    function friendHas(k) { return v.friend && (v.friendKeys ? v.friendKeys.indexOf(k) >= 0 : v[k] !== ''); }
     // One box: label, input, a short hint, and the place for its problem.
     function field(k, label, o) {
       o = o || {};
@@ -131,7 +171,8 @@
     }
     function setErr(k, text) {
       var e = errs[k]; if (!e) return;
-      e.err.textContent = text ? '! ' + text : '';
+      // The "!" is drawn, not read out ("exclamation") by screen readers.
+      e.err.replaceChildren.apply(e.err, text ? [h('span', { class: 'bang', 'aria-hidden': 'true', text: '! ' }), text] : []);
       e.wrap.classList.toggle('bad', !!text);
       if (text) e.inp.setAttribute('aria-invalid', 'true'); else e.inp.removeAttribute('aria-invalid');
     }
@@ -199,7 +240,7 @@
     }
     drawLimits();
     var limSec = h('section', { class: 'ob-sec', id: 'secLimits', 'aria-labelledby': 'hLimits' }, [
-      h('h2', { id: 'hLimits' }, ['Your limits', v.friend ? tag('From your friend', 'friend') : null]),
+      h('h2', { id: 'hLimits' }, ['Your limits', friendHas('limits') ? tag('From your friend', 'friend') : null]),
       h('p', { class: 'ob-help', text: 'Your limits decide GO or NO-GO. Standard is a good start; change it any time.' }),
       limBox,
       h('p', { class: 'ob-help', text: 'Seas over your max, or north wind at your max in the Stream, is NO-GO. Wind over your max anywhere else is CROSSABLE, not comfortable.' })
@@ -207,9 +248,11 @@
 
     // --- Your route ---
     var routeBox = h('div', { class: 'routes' });
+    // A route tapped on the map waits on the page until Save (v.myRoute).
+    function withMine() { var s = S.load() || {}; return v.myRoute ? Object.assign({}, s, { myRoute: v.myRoute }) : s; }
     function drawRoutes() {
-      var list = readyRoutes(S.load());
-      if (!list.some(function (r) { return r.id === v.routeId; })) v.routeId = routeById(v.routeId, S.load()).id;
+      var list = readyRoutes(withMine());
+      if (!list.some(function (r) { return r.id === v.routeId; })) v.routeId = routeById(v.routeId, withMine()).id;
       var focused = document.activeElement && routeBox.contains(document.activeElement) ? document.activeElement.id : null;
       var cards = list.map(function (r) {
         var on = v.routeId === r.id;
@@ -232,7 +275,7 @@
     st.drawRoutes = drawRoutes;
     drawRoutes();
     var routeSec = h('section', { class: 'ob-sec', id: 'secRoute', 'aria-labelledby': 'hRoute' }, [
-      h('h2', { id: 'hRoute' }, ['Your route', v.friend ? tag('From your friend', 'friend') : null]),
+      h('h2', { id: 'hRoute' }, ['Your route', friendHas('route') ? tag('From your friend', 'friend') : null]),
       h('p', { class: 'ob-help', text: 'Pick your usual crossing. The crossing home flips it. \u201cStream\u201d marks where the no-north-wind rule applies.' }),
       routeBox
     ]);
@@ -246,7 +289,10 @@
       var ini = h('span', { class: 'ini', 'aria-hidden': 'true', text: (clip(fo.name, 1) || '?').toUpperCase() });
       var rm = h('button', { type: 'button', class: 'rm', 'aria-label': 'Remove ' + (clip(fo.name, 40) || 'this follower'), text: '×' });
       var row = h('div', { class: 'follower' }, [ini, h('div', { class: 'fins' }, [nm]), rm]);
-      nm.addEventListener('input', function () { fo.name = nm.value; ini.textContent = (clip(nm.value, 1) || '?').toUpperCase(); rm.setAttribute('aria-label', 'Remove ' + (clip(nm.value, 40) || 'this follower')); });
+      // A saved phone number belongs to the name it was saved with: change the
+      // name and the number is dropped, so it never moves to someone else.
+      var name0 = clip(fo.name, 40), phone0 = fo.phone || '';
+      nm.addEventListener('input', function () { fo.name = nm.value; fo.phone = clip(nm.value, 40) === name0 ? phone0 : ''; ini.textContent = (clip(nm.value, 1) || '?').toUpperCase(); rm.setAttribute('aria-label', 'Remove ' + (clip(nm.value, 40) || 'this follower')); });
       rm.addEventListener('click', function () {
         var i = v.followers.indexOf(fo); if (i >= 0) v.followers.splice(i, 1);
         // Focus moves to the next row, or the Add button, without scrolling.
@@ -289,16 +335,23 @@
       msg.textContent = '';
       var p = r.parts, now = Date.now();
       // Keep what this page doesn't show (type, engines, My Boat's details) by merging the boat.
-      var ok = S.save({ boat: p.boat, limits: p.limits, route: p.route, followers: p.followers,
-        boatCheckedAt: now, followersCheckedAt: now, agreedAt: now, doneAt: now, prefilled: null });
+      var parts = { boat: p.boat, limits: p.limits, route: p.route, followers: p.followers,
+        boatCheckedAt: now, followersCheckedAt: now, agreedAt: (S.load() || {}).agreedAt || now, doneAt: now };
+      // A friend's setup is now the captain's own: drop the marks.
+      if ((S.load() || {}).prefilled) parts.prefilled = null;
+      if ((S.load() || {}).prefilledKeys) parts.prefilledKeys = null;
+      if (v.myRoute) parts.myRoute = v.myRoute;
+      var ok = S.save(parts);
       if (!ok) { msg.textContent = 'Couldn’t save on this device. Check that private browsing is off.'; return; }
+      clearDraft();
       st.formEl = null;
       go('done');
     }
 
-    var s0 = S.load() || {};
-    var page = frame('Your setup', function () { st.formEl = null; go('welcome'); }, [
+    // Back keeps the page as typed (and the tab keeps a copy, above).
+    var page = frame('Your setup', function () { go('welcome'); }, [
       h('p', { class: 'ob-lede', text: 'Fill in what you know. Only the boat name and cruise speed are needed to start; the rest can wait.' }),
+      restored ? h('p', { class: 'ob-ok', id: 'obDraft', text: 'What you typed last time is back. It isn’t saved until you tap Save my setup.' }) : null,
       v.friend ? h('p', { class: 'ob-ok', id: 'obFriend', text: 'Pre-filled from your friend’s setup (marked below). Add your boat’s name and change anything that’s different.' }) : null,
       !s0.doneAt && !v.friend ? h('p', { class: 'ob-help', text: 'Moving from another phone? Open your backup link (Menu \u2192 Share or back up) and it fills this page.' }) : null,
       boatSec, limSec, routeSec, followSec,
@@ -309,14 +362,34 @@
       planningAid()
     ], h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obSave', text: 'Save my setup', onclick: save })]), 'Saved on this phone only');
     page.classList.add('obform');
+    var foot = page.querySelector('.ob-foot');
+    // The Save bar stays at the bottom of the screen: a box that gets focus is
+    // moved up just enough to sit above it (and above the keyboard), never more.
+    function clearBar(el) {
+      if (!el || !foot || !page.contains(el) || foot.contains(el)) return;
+      var r = el.getBoundingClientRect(), f = foot.getBoundingClientRect(), vv = window.visualViewport;
+      var limit = Math.min(f.top, vv ? vv.offsetTop + vv.height : window.innerHeight) - 12;
+      if (r.bottom > limit) window.scrollBy(0, Math.ceil(r.bottom - limit));
+    }
+    function sizeBar() { page.style.setProperty('--obfoot', Math.ceil(foot.getBoundingClientRect().height) + 'px'); }
+    if (window.ResizeObserver) new ResizeObserver(sizeBar).observe(foot);
+    page.addEventListener('focusin', function (e) {
+      var t = e.target;
+      if (!t || t.tagName !== 'INPUT') return;
+      sizeBar();
+      requestAnimationFrame(function () { if (document.activeElement === t) clearBar(t); });
+    });
     // Enter in a box moves on, like a paper form; it never saves by surprise.
     page.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || !e.target || e.target.tagName !== 'INPUT' || e.target.type === 'checkbox') return;
       e.preventDefault();
       var ins = Array.prototype.slice.call(page.querySelectorAll('main input[type=text]'));
       var nx = ins[ins.indexOf(e.target) + 1];
-      if (nx) nx.focus(); else e.target.blur();
+      if (nx) { nx.focus(); clearBar(nx); } else e.target.blur();
     });
+    // Every change is kept for this tab until Save (see DRAFT above).
+    page.addEventListener('input', saveDraft);
+    page.addEventListener('click', function () { setTimeout(saveDraft, 0); });
     return page;
   }
 
@@ -406,7 +479,7 @@
     return 2 * R * Math.asin(Math.sqrt(x));
   }
   function mymap() {
-    var saved = (S.load() || {}).myRoute || {};
+    var saved = (st.v && st.v.myRoute) || (S.load() || {}).myRoute || {};
     if (!st.myPts) st.myPts = Array.isArray(saved.points) ? saved.points.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }) : [];
     if (st.myName == null) st.myName = saved.name || 'My route';
     var pts = st.myPts, msg = h('div', { class: 'obresult', 'aria-live': 'polite' });
@@ -462,9 +535,11 @@
     ], h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Use my route', onclick: function () {
       if (pts.length < 2) { msg.textContent = 'Add at least 2 points: a start and a finish.'; return; }
       var out = pts.map(function (p, i) { return { name: clip(p.name, 30) || 'Point ' + (i + 1), lat: p.lat, lon: p.lon, stream: !!p.stream }; });
-      if (!S.save({ myRoute: { name: clip(st.myName, 40) || 'My route', points: out }, route: { id: 'mine' } })) { msg.textContent = 'Couldn\u2019t save on this device. Check that private browsing is off.'; return; }
+      // Held on the page with everything else until Save my setup.
+      st.v.myRoute = { name: clip(st.myName, 40) || 'My route', points: out };
       st.v.routeId = 'mine'; st.myPts = null; st.myName = null;
       backToForm();
+      if (st.saveDraft) st.saveDraft();
     } })]));
 
     drawList();
