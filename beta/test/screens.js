@@ -4330,7 +4330,7 @@ PLAN_SCENARIOS.push({ name: 'Radar slider at 200% text: the Radar button and the
   if (SHOTS) await barShot(page, 'b10-plan-radar-text200');
 } });
 // The dark chart (captain maps in Dark and Night; the tracking page keeps the light chart).
-PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart tiles are darkened, the satellite and radar are not; one screenshot per style option', size: 'phone',
+PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart looks the same as in Light (RJ, Dec 18); the satellite and radar are never filtered; one screenshot per style option', size: 'phone',
   opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (h) {
   var page = h.page;
   if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
@@ -4339,7 +4339,7 @@ PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart tiles are darken
     return { style: m.getAttribute('data-chart'), styles: window.CHART_STYLES || null, chart: c ? getComputedStyle(c).filter : null };
   });
   ok(st.styles && st.styles.length >= 2 && st.styles.indexOf(st.style) >= 0, 'no chart style options: ' + JSON.stringify(st));
-  ok(st.chart && st.chart !== 'none', 'Dark: the chart is not darkened: ' + st.chart);
+  ok(st.style === 'plain' && (!st.chart || st.chart === 'none'), 'Dark: the chart is filtered, but it should look as in Light: ' + JSON.stringify(st));
   for (var i = 0; i < st.styles.length; i++) {
     await page.evaluate(function (k) { document.getElementById('map').setAttribute('data-chart', k); }, st.styles[i]);
     await page.waitForTimeout(150);
@@ -4363,11 +4363,11 @@ PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Light): the chart keeps its own c
   ok(f === 'none', 'Light: the chart is filtered: ' + f);
   await barShot(page, 'b10-chart-light');
 } });
-SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slider under the Live map; the chart is dark', size: 'phone',
+SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slider under the Live map; the chart looks as in Light (RJ, Dec 18)', size: 'phone',
   opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (page) {
   await radarFlow(page, '#map', 'Live', 'b10-live-radar');
   var f = await page.evaluate(function () { var c = document.querySelector('#map .tm-chart'); return c ? getComputedStyle(c).filter : null; });
-  ok(f && f !== 'none', 'Live Dark: the chart is not darkened: ' + f);
+  ok(!f || f === 'none', 'Live Dark: the chart is filtered, but it should look as in Light: ' + f);
 } });
 // Merge of Batch 9 and Batch 10: the radar bar sits between the Live map and the views. Turning radar
 // on re-fits the map (the same layout re-fit as a view change), so the views and Trip tools stay
