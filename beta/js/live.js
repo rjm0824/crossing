@@ -103,6 +103,11 @@
       map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule })
         : makeTripMap($('map'), { line: TRACK, points: RULES.points });
       map.kind = want;
+      // The radar bar (Batch 10, radar.js) sits between the map and the views: when radar is
+      // turned on or off, or its bar grows (a message, large text), the map is re-fitted so
+      // the views and Trip tools stay above the thumb bar.
+      var rb = $('map').parentNode.querySelector('.rbar');
+      if (rb && ro) ro.observe(rb);
     }
     setTimeout(function () { map.invalidate(); }, 50);
   }
@@ -666,6 +671,8 @@
     text('stopsAt', trip.endRule && trip.endRule.kind === 'dest' ? 'Stops by itself within about ' + ydText(tripYd()) + ' of ' + trip.newDest.name + '.'
       : trip.endRule && trip.endRule.kind === 'home'
       ? 'Stops by itself within about ' + ydText(tripYd()) + ' of your home port.' : 'Stops by itself at ' + DEST + '.');
+    // Every trip opens on the Live view (Batch 9). A fault there must not stop the trip screen.
+    try { if (window.CXViews) window.CXViews.reset(); } catch (e) {}
     ensureMap();
     var trail = store.get('trail') || [];
     if (trail.length) map.setTrail(trail);
@@ -732,7 +739,12 @@
     m.style.height = '';
     mapMax = m.offsetHeight;                            // the CSS height is the most it gets
     var sc = document.getElementById('scroller');      // the page scrolls in here (frame.js, F9)
-    var room = window.innerHeight - barsH - 8 - (tb.getBoundingClientRect().bottom + (sc ? sc.scrollTop : window.pageYOffset));
+    // The view tabs and dots sit under Trip tools (Batch 9): room for them too when there is any.
+    // Measured from the Live view's own place (Trip tools is its last line), whichever view
+    // shows: a long Route weather list must not squeeze the map.
+    var vt = document.querySelector('#views .viewTabs');
+    var low = tb.getBoundingClientRect().bottom + (vt && vt.offsetHeight ? vt.offsetHeight + (parseFloat(getComputedStyle(vt.parentNode).rowGap) || 0) : 0);
+    var room = window.innerHeight - barsH - 8 - (low + (sc ? sc.scrollTop : window.pageYOffset));
     // Never shorter than its buttons plus 60 px of map (they wrap at 200 % text).
     var btns = m.querySelector('.tm-btns');
     var least = Math.max(120, btns ? Math.ceil(btns.getBoundingClientRect().height) + 60 : 0);
@@ -745,9 +757,12 @@
   window.addEventListener('resize', layoutSoon);
   window.addEventListener('orientationchange', layoutSoon);
   window.addEventListener('load', layoutSoon);
+  window.addEventListener('cx:views', layoutSoon);    // views.js: a view was chosen (Batch 9)
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(layoutSoon);
     ['awake', 'odAlert', 'started', 'tripStatus', 'thumbBar'].forEach(function (id) { ro.observe($(id)); });
+    var rb0 = $('map').parentNode.querySelector('.rbar');   // a map made before this line ran
+    if (rb0) ro.observe(rb0);
   }
 
   function heading() {
@@ -800,6 +815,10 @@
       : 'Overdue notice at ' + tz(trip.overdueAt) + ' if you\'re not in.');
 
     renderStatus($('status'), Queue.status());
+
+    // Route weather (Batch 9, views.js) works from the same position and speed. Last, and
+    // on its own: a fault there must never stop the overdue notice or the status line.
+    try { if (window.CXViews) window.CXViews.update({ pos: cur, sog: cur ? sp : null, cruise: CRUISE_KT, trip: trip }); } catch (e) {}
   }
 
   function renderStatus(el, q) {

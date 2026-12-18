@@ -12,6 +12,7 @@
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
   var TO = inNode ? require('../js/tour.js') : window.Tour;
   var TI = inNode ? require('../js/tips.js') : window.Tips;
+  var RW = inNode ? require('../js/route-weather.js') : window.RouteWeather;
   var SF = inNode ? require('../js/setup-form.js') : window.SetupForm;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var RD = inNode ? (function () { try { return require('../js/radar.js'); } catch (e) { return null; } })() : (window.CXRadar || null);
@@ -1163,6 +1164,129 @@
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
   });
 
+  // ---- Route weather on Live (Batch 9): the rest of the route from the boat ----
+  var OVER_POINTS = HOME_POINTS.slice(2).reverse();   // Palm Beach Inlet ... Green Turtle Cay
+  check('RouteWeather.ahead: from a boat between the Gulf Stream and Memory Rock, the points still ahead, in order, the next first', function () {
+    var boat = { lat: 26.885, lon: -79.33 };
+    var a = RW.ahead(boat, OVER_POINTS);
+    eq(a.map(function (p) { return p.name; }).join(' | '),
+      'Memory Rock (outside) | Bank (Mangrove Cay) | Bank (north of Great Sale) | Crab Cay | Green Turtle Cay');
+    eq(a[0].i, 2, 'index into the route');
+    for (var i = 1; i < a.length; i++) ok(a[i].nm > a[i - 1].nm, 'distances grow: ' + a[i - 1].nm + ' then ' + a[i].nm);
+    near(a[a.length - 1].nm, TM.leftNm(boat, OVER_POINTS), 0.01, 'the last point is "left to go" away');
+    near(a[0].nm, TM.leftNm(boat, OVER_POINTS) - TM.lineLength(OVER_POINTS.slice(2)), 0.01, 'next point');
+  });
+  check('RouteWeather.ahead: no position yet means the whole route from the start; past the end means none', function () {
+    var a = RW.ahead(null, OVER_POINTS);
+    eq(a.length, OVER_POINTS.length); eq(a[0].nm, 0); eq(a[0].name, 'Palm Beach Inlet');
+    eq(RW.ahead({ lat: 26.77, lon: -77.30 }, OVER_POINTS).length, 0, 'beyond Green Turtle Cay');
+    eq(RW.ahead({ lat: 26.9, lon: -79.3 }, []).length, 0, 'no route');
+    // A point the boat is right on (within 0.1 nm) counts as passed.
+    eq(RW.ahead({ lat: 26.8575, lon: -79.5633 }, OVER_POINTS)[0].name, 'Memory Rock (outside)');
+  });
+  check('RouteWeather.speedFor: the current speed when moving; cruise speed when stopped or unknown, and says so', function () {
+    var s = RW.speedFor(21.6, 26); eq(s.kt, 21.6); eq(s.atCruise, false);
+    s = RW.speedFor(1.2, 26); eq(s.kt, 26); eq(s.atCruise, true);
+    s = RW.speedFor(null, 26); eq(s.kt, 26); eq(s.atCruise, true);
+  });
+  check('RouteWeather.withTimes: the time each point is passed at that speed', function () {
+    var now = Date.UTC(2026, 11, 18, 15, 0);
+    var r = RW.withTimes([{ name: 'A', nm: 13 }, { name: 'B', nm: 52 }], now, 26);
+    eq(r[0].t, now + 30 * 60e3, '13 nm at 26 kt is 30 min');
+    eq(r[1].t, now + 2 * 3600e3, '52 nm at 26 kt is 2 h');
+    eq(r[0].name, 'A');
+  });
+  check('RouteWeather.limits: the saved limits, else the Plan page\'s 4 ft and 15 kt with the north-wind rule', function () {
+    var d = RW.limits(null);
+    eq(d.seasFt, 4); eq(d.windKt, 15); eq(d.noNorth, true); eq(d.windRule, false);
+    d = RW.limits({ limits: { seasFt: 3, windKt: 18, noNorthInStream: false } });
+    eq(d.seasFt, 3); eq(d.windKt, 18); eq(d.noNorth, false); eq(d.windRule, true);
+    d = RW.limits({ limits: { seasFt: 'x', windKt: 99 } });
+    eq(d.seasFt, 4); eq(d.windKt, 15);
+  });
+  check('RouteWeather.levelOf: the same colours and words as the Plan page\'s route points', function () {
+    var L = RW.limits(null), sea = { name: 'Bank', ocean: false }, stream = { name: 'Gulf Stream', ocean: true };
+    var r = RW.levelOf({ wave: 2.1, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'g'); eq(r.wind, 'g'); eq(r.lv, 0); eq(RW.WORD[r.lv], 'Within your limits'); eq(RW.LV[r.lv], 'go');
+    r = RW.levelOf({ wave: 3.2, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'm'); eq(r.lv, 1); eq(RW.WORD[r.lv], 'Near your limits');
+    r = RW.levelOf({ wave: 4.5, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'n'); eq(r.lv, 2); eq(RW.WORD[r.lv], 'Over your limits');
+    r = RW.levelOf({ wave: 2, wind: 11, dir: 10 }, stream, L);
+    eq(r.wind, 'm', 'north 11 kt in the Stream'); eq(r.lv, 1);
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, stream, L);
+    eq(r.wind, 'n', 'north 16 kt in the Stream'); eq(r.lv, 2);
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, sea, L);
+    eq(r.lv, 0, 'over 15 kt off the Stream is not rated until limits are saved');
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 200 }, sea, RW.limits({ limits: { seasFt: 4, windKt: 15 } }));
+    eq(r.lv, 1, 'with saved limits, wind over the max is near the limits (Plan: CROSSABLE)');
+    r = RW.levelOf({ wave: 2, wind: 9, dir: 100, gust: 26 }, sea, L); eq(r.lv, 1, 'gusts 25 kt and up');
+    r = RW.levelOf({ wave: 2, wind: 9, dir: 100, code: 95 }, sea, L); eq(r.lv, 1, 'thunderstorms');
+    r = RW.levelOf({ wave: null, wind: null }, sea, L); eq(r.lv, -1, 'no forecast for that hour');
+  });
+  check('RouteWeather.fromLine: says honestly how old the forecast is, or that there is none', function () {
+    var fmt = function (ms) { return 'T' + ms; };
+    eq(RW.fromLine({ at: 5, saved: false }, fmt), 'Forecast from T5.');
+    eq(RW.fromLine({ at: 5, saved: true }, fmt), 'Forecast from T5, saved on this phone (no signal for a newer one).');
+    ok(/^No forecast on this phone yet/.test(RW.fromLine(null, fmt)), RW.fromLine(null, fmt));
+    // The service answered with an error (busy, too many asks) or took too long: not "no signal".
+    eq(RW.fromLine(null, fmt, 'server'), 'Couldn\'t get the forecast right now.');
+    eq(RW.fromLine({ at: 5, saved: true }, fmt, 'server'), 'Forecast from T5, saved on this phone (couldn\'t get a newer one).');
+  });
+  check('RouteWeather.WORD: Live says where each point is against the captain\'s limits, never GO or NO-GO', function () {
+    eq(RW.WORD.join(' | '), 'Within your limits | Near your limits | Over your limits');
+    RW.WORD.forEach(function (w) { ok(!/\bGO\b|NO-GO|CROSSABLE/i.test(w), w); });
+  });
+  check('RouteWeather.cruiseKt: the captain\'s saved cruise speed (5 to 60 kt), else the fallback', function () {
+    eq(RW.cruiseKt({ boat: { cruiseKt: 22 } }, 26), 22);
+    eq(RW.cruiseKt({ boat: { cruiseKt: 4 } }, 26), 26, 'too slow');
+    eq(RW.cruiseKt({ boat: { cruiseKt: 61 } }, 26), 26, 'too fast');
+    eq(RW.cruiseKt({ boat: { cruiseKt: '22' } }, 26), 26, 'not a number');
+    eq(RW.cruiseKt({ done: true }, 26), 26); eq(RW.cruiseKt(null, 26), 26);
+  });
+  // The Live view's per-point level must match the Plan page's own scoring (forecast.js scoreRun)
+  // for the same hour, so the two can't drift apart. Node only: it loads the Plan page's scripts.
+  if (inNode) check('RouteWeather.levelOf matches the Plan page\'s scoreRun level, point by point, for the same hours, with the wave period switch off and on', function () {
+    var PREFS = null;
+    var vm = require('vm'), fs = require('fs'), path = require('path');
+    var ctx = vm.createContext({ location: { search: '', hash: '' }, URLSearchParams: URLSearchParams, Intl: Intl, Date: Date, Math: Math,
+      JSON: JSON, console: console, localStorage: { getItem: function () { return PREFS; }, setItem: function () {} } });
+    ['settings.js', 'helpers.js', 'trip-math.js', 'period.js', 'forecast.js'].forEach(function (f) {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+    });
+    var dep = new Date(Date.UTC(2026, 11, 18, 15, 0));
+    var pers = [null, 4, 5.9, 6, 9], switches = [false, true], waves = [null, 1.5, 2.6, 3.0, 3.4, 4.0, 4.2, 6], winds = [null, 8, 10, 12, 14.9, 15, 16, 21], dirs = [10, 120, 200, 330];
+    var extras = [{}, { gust: 26 }, { code: 95 }, { gust: 24, code: 80 }];
+    var setups = [null, { limits: { seasFt: 4, windKt: 15 } }, { limits: { seasFt: 3, windKt: 12, noNorthInStream: false } }, { limits: { seasFt: 2, windKt: 10, noNorthInStream: true } }];
+    var wps = [{ id: 'inlet', name: 'Palm Beach Inlet', lat: 26.77, lon: -80.03 }, { id: 'stream', name: 'Gulf Stream', lat: 26.86, lon: -79.56, ocean: true },
+      { id: 'bank', name: 'Bank', lat: 27.05, lon: -78.21 }];
+    var n = 0, seen = 0;
+    switches.forEach(function (sw) {
+    PREFS = sw ? JSON.stringify({ wavePeriod: true }) : null;
+    setups.forEach(function (setup) {
+      var L = RW.limits(setup);
+      ctx.MY = { cruiseKt: 26, seasFt: L.seasFt, windKt: L.windKt, noNorth: L.noNorth, windRule: L.windRule };
+      wps.forEach(function (wp) {
+        ctx.RT = { wp: [wp], cum: [0] };
+        pers.forEach(function (per) { waves.forEach(function (wave) { winds.forEach(function (wind) { dirs.forEach(function (dir) { extras.forEach(function (x) {
+          var key = vm.runInContext('hourKey', ctx)(dep);
+          var hourly = { time: [key], wave_height: [wave], wave_period: [per] }, wh = { time: [key], wind_speed_10m: [wind], wind_direction_10m: [dir],
+            wind_gusts_10m: [x.gust == null ? null : x.gust], weather_code: [x.code == null ? null : x.code] };
+          var pt = { p: wp, m: { hourly: hourly }, w: { hourly: wh }, mi: {}, wi: {} };
+          pt.mi[key] = 0; pt.wi[key] = 0;
+          vm.runInContext('FC = { route: [__pt] }', Object.assign(ctx, { __pt: pt }));
+          var plan = vm.runInContext('scoreRun', ctx)(dep).level;
+          var v = vm.runInContext('at', ctx)(pt, key);
+          var live = RW.levelOf(v, wp, L, { on: sw }).lv;
+          eq(live, plan, 'level for ' + JSON.stringify({ wp: wp.id, wave: wave, wind: wind, dir: dir, x: x, setup: setup, per: per, periodOn: sw }));
+          if (sw && per != null && per < 6 && wave != null && wave >= 2 && plan >= 0) seen++;
+          n++;
+        }); }); }); }); });
+      });
+    });
+    });
+    ok(n > 1000, 'cases: ' + n); ok(seen > 100, 'cases where the period rule applies: ' + seen);
+  });
 
   // ---- Setup as one page (Batch 7b, RJ Dec 18) ----
   // Each box holds one answer: "31 ft" in Length is 31 feet, "215 gal" in Fuel tank is 215 gallons.
