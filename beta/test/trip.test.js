@@ -985,6 +985,86 @@
     eq(TI.place({ tab: 'menu' }), null);
   });
 
+  // ---- Sun times and the Night look (Batch 6b) ----
+  // Reference times from the PyEphem library (the sun's centre 50' below the horizon: NOAA's
+  // sunrise and sunset, the top edge on the horizon with the air bending the light), worked out once.
+  var SUN = inNode ? require('../js/sun.js') : window.Sun;
+  var LK = inNode ? require('../js/look.js') : window.CXLookRules;
+  var WPB = { lat: 26.7, lon: -80.05 }, GTC = { lat: 26.77, lon: -77.33 };
+  function utc(s) { return Date.parse(s); }
+  function nearMin(got, want, msg) { near(Math.round((got - utc(want)) / 6e3) / 10, 0, 3, msg + ' (minutes off)'); }
+  check('Sun.times: West Palm Beach and Green Turtle Cay, December and June, within 3 minutes', function () {
+    var cases = [
+      [WPB, '2026-12-18T17:00:00Z', '2026-12-18T12:02:54Z', '2026-12-18T22:30:51Z'],
+      [WPB, '2026-06-21T17:00:00Z', '2026-06-21T10:27:27Z', '2026-06-22T00:16:39Z'],
+      [GTC, '2026-12-18T17:00:00Z', '2026-12-18T11:52:10Z', '2026-12-18T22:19:48Z'],
+      [GTC, '2026-06-21T17:00:00Z', '2026-06-21T10:16:25Z', '2026-06-22T00:05:56Z']
+    ];
+    cases.forEach(function (c) {
+      var t = SUN.times(utc(c[1]), c[0].lat, c[0].lon);
+      nearMin(t.rise, c[2], 'sunrise ' + c[1] + ' ' + c[0].lon);
+      nearMin(t.set, c[3], 'sunset ' + c[1] + ' ' + c[0].lon);
+    });
+  });
+  check('Sun.times: the day makes sense (sunset after solar noon, December days shorter than June, about 10.5 and 13.8 hours)', function () {
+    var d = SUN.times(utc('2026-12-18T17:00:00Z'), WPB.lat, WPB.lon), j = SUN.times(utc('2026-06-21T17:00:00Z'), WPB.lat, WPB.lon);
+    ok(d.rise < d.noon && d.noon < d.set, 'rise, noon, set in order');
+    near((d.set - d.rise) / 3600e3, 10.5, 0.2, 'December day length');
+    near((j.set - j.rise) / 3600e3, 13.85, 0.2, 'June day length');
+  });
+  check('Sun.times: the far north never breaks (midnight sun and polar night)', function () {
+    var s = SUN.times(utc('2026-06-21T12:00:00Z'), 78, 15), w = SUN.times(utc('2026-12-21T12:00:00Z'), 78, 15);
+    eq(s.rise, null); eq(s.always, 'day');
+    eq(w.set, null); eq(w.always, 'night');
+    eq(SUN.isDark(utc('2026-06-21T00:00:00Z'), 78, 15), false, 'midnight sun');
+    eq(SUN.isDark(utc('2026-12-21T12:00:00Z'), 78, 15), true, 'polar night at noon');
+  });
+  check('Sun.isDark: West Palm at noon is day; at 10 PM and 5 AM Eastern it is dark; 5 minutes either side of sunset', function () {
+    eq(SUN.isDark(utc('2026-12-18T17:00:00Z'), WPB.lat, WPB.lon), false, 'noon');
+    eq(SUN.isDark(utc('2026-12-19T03:00:00Z'), WPB.lat, WPB.lon), true, '10 PM');
+    eq(SUN.isDark(utc('2026-12-18T10:00:00Z'), WPB.lat, WPB.lon), true, '5 AM');
+    var set = SUN.times(utc('2026-12-18T17:00:00Z'), WPB.lat, WPB.lon).set;
+    eq(SUN.isDark(set - 5 * 60e3, WPB.lat, WPB.lon), false, 'just before sunset');
+    eq(SUN.isDark(set + 5 * 60e3, WPB.lat, WPB.lon), true, 'just after sunset');
+  });
+  check('Look.pick: Auto is Dark by day and Night after sunset; Dark, Night and Light stay as chosen', function () {
+    var noon = utc('2026-12-18T17:00:00Z'), ten = utc('2026-12-19T03:00:00Z');
+    eq(LK.pick('auto', noon, WPB), 'dark');
+    eq(LK.pick('auto', ten, WPB), 'night');
+    eq(LK.pick('auto', ten, null), 'night', 'no place: West Palm Beach');
+    eq(LK.pick(null, ten, WPB), 'night', 'nothing saved is Auto');
+    eq(LK.pick('dark', ten, WPB), 'dark');
+    eq(LK.pick('night', noon, WPB), 'night');
+    eq(LK.pick('light', ten, WPB), 'light');
+    eq(LK.pick('nonsense', noon, WPB), 'dark');
+    // 22:00 Eastern at Green Turtle: dark; at 12:00 there: day.
+    eq(LK.pick('auto', utc('2026-06-21T16:00:00Z'), GTC), 'dark');
+    eq(LK.pick('auto', utc('2026-06-22T02:00:00Z'), GTC), 'night');
+  });
+  check('Look.place: the boat on Live during a trip, else the route start, else the home port, else West Palm Beach', function () {
+    function from(o) { return function (k) { return o[k] === undefined ? null : o[k]; }; }
+    var trip = { status: 'underway', startPoint: { lat: 26.77, lon: -80.03 } };
+    var trail = [{ lat: 26.8, lon: -79.9, t: 1 }, { lat: 26.9, lon: -79.1, t: 2 }];
+    var mine = { route: { id: 'mine' }, myRoute: { points: [{ lat: 25.76, lon: -80.13 }, { lat: 25.72, lon: -79.3 }] } };
+    var hp = { lat: 26.5, lon: -80.06 };
+    var p = LK.place(from({ trip: trip, trail: trail, setup: mine, homeport: hp }));
+    ok(p.from === 'boat' && p.lat === 26.9 && p.lon === -79.1, 'last fix: ' + JSON.stringify(p));
+    p = LK.place(from({ trip: trip, setup: mine, homeport: hp }));
+    ok(p.from === 'boat' && p.lat === 26.77, 'trip start point with no trail yet: ' + JSON.stringify(p));
+    p = LK.place(from({ trip: { status: 'ended' }, trail: trail, setup: mine, homeport: hp }));
+    ok(p.from === 'route' && p.lat === 25.76 && p.lon === -80.13, 'ended trip: own route start: ' + JSON.stringify(p));
+    p = LK.place(from({ setup: { route: { id: 'abaco' } }, homeport: hp }));
+    ok(p.from === 'route' && p.lat === 26.7722 && p.lon === -80.0301, 'Abaco route: Palm Beach Inlet: ' + JSON.stringify(p));
+    p = LK.place(from({ setup: { done: true }, homeport: hp }));
+    ok(p.from === 'home' && p.lat === 26.5, 'home port: ' + JSON.stringify(p));
+    p = LK.place(from({ trail: 'not a list', setup: 'junk', homeport: { lat: 'x' } }));
+    ok(p.from === 'default' && Math.abs(p.lat - 26.7) < 0.1 && Math.abs(p.lon + 80.05) < 0.1, 'West Palm Beach: ' + JSON.stringify(p));
+  });
+  check('Look.saved: old choices keep working; anything else is Auto', function () {
+    eq(LK.norm('light'), 'light'); eq(LK.norm('dark'), 'dark'); eq(LK.norm('night'), 'night');
+    eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');

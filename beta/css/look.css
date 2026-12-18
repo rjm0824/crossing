@@ -1,10 +1,13 @@
-/* One look for the whole app (F11, F16, Dec 17): light by default, dark when the
-   phone is set to dark, unless Menu > Light or dark says otherwise.
-   js/look.js puts data-look="light" or "dark" on <html> before the page draws
-   (saved as cx:beta:look); "auto" leaves it off and the phone decides.
-   The family tracking page saves nothing, so it always follows the phone.
-   Every colour on every page comes from these names; the two lists have the same names.
+/* One look for the whole app (F11, F16, Dec 17; Night and Dark as the standard: Batch 6b, Dec 18).
+   js/look.js puts data-look="dark", "night" or "light" on <html> before the page draws, from
+   Menu > Screen look (saved as cx:beta:look). Auto, the default, is Dark by day and Night from sunset
+   to sunrise where the boat is. Captain pages always carry data-look.
+   The family tracking page saves nothing and has no data-look, so it follows the phone (light or dark).
+   Every colour on every page comes from these names; the lists have the same names.
    Light: Plan A (quiet lists). Dark: Plan D, in the app's own teal.
+   Night: dim red on true black for the helm after dark (red light barely touches night vision; dimness
+   matters most). No white, blue, green or yellow: GO, Crossable and No-go differ by their words and shape
+   (filled, outlined, dashed). The Night rules for single parts of pages are at the end of this file.
    Undo: delete this file and its <link> lines; the pages fall back to their old colours in app.css. */
 :root{color-scheme:light;
   --bg:#F4F7F8;--panel:#FFFFFF;--ink:#0E2433;--soft:#4A5D6B;--line:#DCE4E9;--edge:#7A8FA0;--field:#FFFFFF;
@@ -16,7 +19,8 @@
   --scrim:rgba(14,36,51,.45);--shadow:rgba(14,36,51,.18);
   --bar:#0E2433;--barink:#C3D1DB;--baron:#FFFFFF;--barmark:#5CC3E6;--barline:#0E2433;--barpress:#1A3A52;
   --mapbg:#DCEAF2;--mapline:#BFD4E1;--mapbtn:#FFFFFF;--onmapbtn:#0E2433;--tagbg:#EDE7F6;--tagink:#4B2A86}
-@media (prefers-color-scheme:dark){:root:not([data-look=light]){color-scheme:dark;
+/* The family tracking page (no data-look) on a phone set to dark. */
+@media (prefers-color-scheme:dark){:root:not([data-look]){color-scheme:dark;
   --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--field:#0E2131;
   --accent:#5CC3E6;--onaccent:#04121C;--sel:#5CC3E6;--onsel:#04121C;--tint:#16354D;
   --go:#3FBF73;--gofill:#3FBF73;--ongo:#06131C;--gobg:#123B2A;--goline:#2F7A50;
@@ -36,3 +40,86 @@
   --scrim:rgba(0,0,0,.6);--shadow:rgba(0,0,0,.5);
   --bar:#08141E;--barink:#B5C6D2;--baron:#5CC3E6;--barmark:#5CC3E6;--barline:#24425A;--barpress:#16354D;
   --mapbg:#16324A;--mapline:#24425A;--mapbtn:#12283A;--onmapbtn:#EAF1F5;--tagbg:#2E1F52;--tagink:#D9CCF5}
+/* Night (Batch 6b). Text: --ink 5.6:1 on black, --soft 4.9:1 (4.7:1 on the panels), --accent 5.6:1;
+   filled buttons are a deeper red (--accent, 4.8:1 as text on black) with black words (4.8:1). Lines are faint reds so the cards still show. */
+:root[data-look=night]{color-scheme:dark;
+  --bg:#000000;--panel:#140504;--ink:#E0583F;--soft:#D44E3A;--line:#3D110C;--edge:#6E2017;--field:#0B0302;
+  --accent:#CF4E38;--onaccent:#000000;--sel:#CF4E38;--onsel:#000000;--tint:#2A0A07;
+  --go:#E0583F;--gofill:#CF4E38;--ongo:#000000;--gobg:#1F0806;--goline:#6E2017;
+  --maybe:#E0583F;--maybefill:#1F0806;--onmaybe:#E0583F;--warn:#E0583F;--warnbg:#1F0806;--warnline:#6E2017;
+  --no:#E0583F;--nofill:#000000;--onno:#E0583F;--bad:#E0583F;--badbg:#240806;--badline:#B5361F;--badink:#EE6A50;
+  --nafill:#2A0A07;--onna:#E0583F;
+  --scrim:rgba(0,0,0,.72);--shadow:rgba(0,0,0,.6);
+  --bar:#000000;--barink:#D44E3A;--baron:#E8604A;--barmark:#DE5A40;--barline:#3D110C;--barpress:#1F0806;
+  --mapbg:#0A0202;--mapline:#3D110C;--mapbtn:#140504;--onmapbtn:#E0583F;--tagbg:#2A0A07;--tagink:#E0583F;
+  /* Onboarding's own navy shades (css/onboard.css) */
+  --ob-navy2:#140504;--ob-navyline:#6E2017;--ob-mist:#D44E3A}
+
+/* ---- Night: single parts of pages that do not use the names above ---- */
+/* The BETA banner: dim red, no violet. */
+:root[data-look=night] .preview{background:#1F0806;color:var(--ink);border-bottom:1px solid var(--line)}
+/* GO, Crossable and No-go by shape as well as words: filled, outlined, dashed. */
+:root[data-look=night] .badge.maybe,:root[data-look=night] .vbadge.maybe,:root[data-look=night] .bestday .lv.maybe{border:3px solid var(--ink)}
+:root[data-look=night] .badge.no,:root[data-look=night] .vbadge.no,:root[data-look=night] .bestday .lv.no{border:3px dashed var(--ink)}
+/* The big GO circle: deeper still (its 22 px bold word needs 3:1; black on it is 3.4:1). */
+:root[data-look=night] .badge.go{background:#A8402C}
+/* Buttons with no fill of their own in Night keep a clear edge. */
+:root[data-look=night] .tp .bigbtn.danger{border:2px solid var(--ink)}
+/* Tips: a dark red card with a red edge (a big bright card would dazzle). */
+:root[data-look=night] .cxtip{background:var(--tint);color:var(--ink);border:2px solid var(--ink)}
+:root[data-look=night] .cxtip p{color:var(--ink)}
+:root[data-look=night] .cxtip .cxgot{background:var(--accent);color:#000}
+:root[data-look=night] .cxtip .cxgot:focus-visible{outline-color:var(--ink)}
+:root[data-look=night] .cxtip .cxarrow{background:var(--tint);border:2px solid var(--ink);border-right:0;border-bottom:0;top:-9px}
+:root[data-look=night] .cxtip.up .cxarrow{top:auto;bottom:-9px;border:2px solid var(--ink);border-left:0;border-top:0}
+:root[data-look=night] .badge.na{border:1px solid var(--edge)}
+/* The overdue notice stays plainly an alert: a heavy edge and bold words. */
+:root[data-look=night] .tp .alert{border-width:3px;border-color:var(--badline)}
+:root[data-look=night] #odAlertText{font-weight:700}
+/* Green "live" dots and the Menu panel's top bar over Live (js/livemenu.js, frame.css). */
+:root[data-look=night] .tabbar a .live,:root[data-look=night] .tp .tabbar a .live{background:var(--ink)}
+:root[data-look=night] .lp-top{color:var(--ink)!important}
+:root[data-look=night] .lp-back{border-color:var(--edge)!important;background:var(--tint)!important;color:var(--ink)!important}
+:root[data-look=night] .lp-state{color:var(--soft)!important}
+:root[data-look=night] .lp-state b{color:var(--ink)!important}
+:root[data-look=night] .dot.live{box-shadow:0 0 0 4px rgba(222,90,64,.25)}
+/* Map hints and the home-port cross-hair. */
+:root[data-look=night] .tm-hint{background:rgba(0,0,0,.7);color:var(--ink)}
+:root[data-look=night] .tp .hpCross{background:linear-gradient(var(--ink),var(--ink)) center/3px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) center/100% 3px no-repeat;box-shadow:0 0 0 2px #000 inset}
+:root[data-look=night] .tp .hpCross:after{background:var(--ink);border-color:#000}
+:root[data-look=night] .xhair::before{border-color:var(--ink);box-shadow:0 0 0 2px #000}
+:root[data-look=night] .xhair::after{background:var(--ink);border-color:#000}
+:root[data-look=night] .ptpin{background:var(--tint);color:var(--ink);border-color:var(--ink)}
+:root[data-look=night] .ptpin.stream{background:#000}
+/* Maps (captain pages only; the tracking page has no data-look): the tiles turned dark (light chart colours go black), dimmed and tinted red,
+   the route, markers and the boat in reds. */
+:root[data-look=night] .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.6) sepia(1) hue-rotate(-35deg) saturate(12) brightness(.45)}
+:root[data-look=night] .leaflet-overlay-pane path{stroke:var(--ink)}
+:root[data-look=night] .leaflet-overlay-pane path.leaflet-interactive[fill]:not([fill=none]){fill:var(--tint);fill-opacity:1}
+:root[data-look=night] .boat-ico path,:root[data-look=night] .boat-ico rect{stroke:#000}
+:root[data-look=night] .boat-ico>path:first-child{fill:var(--ink)}
+:root[data-look=night] .boat-ico rect{fill:var(--tint)}
+:root[data-look=night] .boat-ico path+rect+path{stroke:#000}
+:root[data-look=night] .boat-ico{filter:none}
+:root[data-look=night] .leaflet-container a{color:var(--accent)}
+:root[data-look=night] .leaflet-attribution-flag{display:none!important}   /* the small blue and yellow flag in the map credit */
+/* Onboarding (css/onboard.css): the navy welcome and step headers. */
+:root[data-look=night] .welcome,:root[data-look=night] .ob-head,:root[data-look=night] .ob-back{color:var(--ink)}
+:root[data-look=night] .welcome .lede,:root[data-look=night] .welcome .small,:root[data-look=night] .welcome .nfn{color:var(--soft)}
+:root[data-look=night] .welcome .nfn b{color:var(--ink)}
+:root[data-look=night] .welcome .linkbtn{color:var(--soft)!important}
+:root[data-look=night] .bigwhite{background:var(--accent);color:#000}
+:root[data-look=night] .ob-bars span.on{background:var(--ink)}
+:root[data-look=night] .sw::after{background:#000}
+:root[data-look=night] .welcome .art svg [fill="#23405A"]{fill:#2A0A07}
+:root[data-look=night] .welcome .art svg [stroke="#5CC8FF"]{stroke:var(--ink)}
+:root[data-look=night] .welcome .art svg [fill="#A9C3D3"],:root[data-look=night] .welcome .art svg [fill="#2FBF71"]{fill:var(--ink)}
+:root[data-look=night] .welcome .art svg rect[fill="#FFFFFF"]{fill:#1F0806}
+:root[data-look=night] .welcome .art svg text{fill:var(--ink)}
+/* The hand-over QR square: cameras need contrast, so a pale red panel with dark red squares, only
+   while the box is open, with a line to raise the brightness. */
+.nightOnly{display:none}
+:root[data-look=night] #contQr{background:#E8B4AE}
+:root[data-look=night] #contQr svg rect{fill:#E8B4AE}
+:root[data-look=night] #contQr svg path{fill:#5A140E}
+:root[data-look=night] #contQr:not([hidden])+.nightOnly{display:block}
