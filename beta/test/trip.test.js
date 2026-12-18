@@ -12,9 +12,12 @@
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
   var TO = inNode ? require('../js/tour.js') : window.Tour;
   var TI = inNode ? require('../js/tips.js') : window.Tips;
+  var RW = inNode ? require('../js/route-weather.js') : window.RouteWeather;
+  var SF = inNode ? require('../js/setup-form.js') : window.SetupForm;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var BS = inNode ? require('../js/boat-speed.js') : window.BoatSpeed;
   var PT = inNode ? require('../js/practice-tracker.js') : window.PracticeTracker;
+  var RD = inNode ? (function () { try { return require('../js/radar.js'); } catch (e) { return null; } })() : (window.CXRadar || null);
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -594,6 +597,81 @@
     eq(TE.replacedBy({ replacedBy: 'bad' }, []), null);
   });
 
+
+  // ---- Radar time slider (Batch 10; RJ, Dec 17) ----
+  // RainViewer's public list of radar pictures: radar.past (about 2 hours, 10-minute steps) and,
+  // when it offers any, radar.nowcast (a short look ahead, shown as "forecast").
+  function rvList(nPast, nCast, last) {
+    var past = [], cast = [];
+    for (var i = nPast - 1; i >= 0; i--) past.push({ time: last - i * 600, path: '/v2/radar/' + (last - i * 600) });
+    for (var j = 1; j <= nCast; j++) cast.push({ time: last + j * 600, path: '/v2/radar/nowcast_' + j });
+    return { version: '2.0', generated: last + 30, host: 'https://tilecache.rainviewer.com', radar: { past: past, nowcast: cast } };
+  }
+  var T0 = Date.UTC(2026, 11, 18, 20, 50) / 1000;   // 3:50 PM in West Palm (EST)
+  function needRD() { ok(RD, 'beta/js/radar.js (CXRadar) is missing'); }
+  check('Radar: frames are the last ~2 hours of pictures, then the forecast ones; it opens on the latest real picture', function () {
+    needRD();
+    var f = RD.frames(rvList(16, 3, T0));
+    eq(f.list.length, 13 + 3, '13 past (2 hours in 10-minute steps) + 3 forecast');
+    eq(f.list[0].time, T0 - 7200, 'oldest is 2 hours back');
+    eq(f.nowIdx, 12, 'opens on the latest past picture');
+    ok(!f.list[12].forecast && f.list[13].forecast, 'nowcast frames are marked forecast');
+    eq(f.tile(f.list[12]), 'https://tilecache.rainviewer.com/v2/radar/' + T0 + '/256/{z}/{x}/{y}/2/1_1.png');
+  });
+  check('Radar: no nowcast offered (or a broken list) still works; nothing at all gives no frames', function () {
+    needRD();
+    var f = RD.frames(rvList(13, 0, T0));
+    eq(f.list.length, 13); eq(f.nowIdx, 12);
+    var j = rvList(13, 0, T0); delete j.radar.nowcast;
+    eq(RD.frames(j).list.length, 13);
+    eq(RD.frames({}).list.length, 0); eq(RD.frames(null).list.length, 0);
+    eq(RD.frames({ host: 'h', radar: { past: [{ time: 'x' }, null] } }).list.length, 0, 'bad entries dropped');
+  });
+  check('Radar label: Eastern time, then how long ago, "latest" on the newest picture, "forecast" ahead', function () {
+    needRD();
+    var now = (T0 + 8 * 60) * 1000;                // 3:58 PM
+    eq(RD.label({ time: T0 - 1200 }, now, false), '3:30 PM \u00b7 28 min ago');
+    eq(RD.label({ time: T0 }, now, true), '3:50 PM \u00b7 latest, 8 min ago');
+    eq(RD.label({ time: T0 - 6600 }, now, false), '2:00 PM \u00b7 1 hr 58 min ago');
+    eq(RD.label({ time: T0 - 3600 }, (T0 + 0) * 1000, false), '2:50 PM \u00b7 1 hr ago');
+    eq(RD.label({ time: T0 }, (T0 + 20) * 1000, true), '3:50 PM \u00b7 latest, just now');
+    eq(RD.label({ time: T0 + 1200, forecast: true }, now, false), '4:10 PM \u00b7 forecast');
+  });
+  check('Radar label on the tracking page: the follower\'s own time with its zone name, like the rest of that page', function () {
+    needRD();
+    var now = (T0 + 8 * 60) * 1000;
+    eq(RD.label({ time: T0 - 1200 }, now, false, 'America/Chicago'), '2:30 PM CST \u00b7 28 min ago');
+    eq(RD.label({ time: T0 + 1200, forecast: true }, now, false, 'UTC'), '9:10 PM UTC \u00b7 forecast');
+  });
+  check('Radar loading order: the picture shown first, then its nearest neighbours, never more than asked', function () {
+    needRD();
+    eq(RD.order(12, 16, 3).join(), '12,11,13');
+    eq(RD.order(0, 16, 3).join(), '0,1,2');
+    eq(RD.order(15, 16, 2).join(), '15,14');
+  });
+  check('Radar keeps at most a few picture layers: the ones farthest from the shown picture go first', function () {
+    needRD();
+    eq(RD.drop([3, 4, 9, 12, 11], 12, 3).sort().join(), '3,4');
+    eq(RD.drop([12, 11], 12, 3).length, 0);
+  });
+  check('Radar downloads nothing while the page is hidden, offline, or on Data Saver / 2G signal', function () {
+    needRD();
+    ok(RD.mayLoad({ hidden: false, onLine: true, conn: { effectiveType: '4g' } }).ok, 'normal signal');
+    ok(RD.mayLoad({ hidden: false, onLine: true }).ok, 'no connection info (iPhone Safari)');
+    eq(RD.mayLoad({ hidden: true, onLine: true }).why, 'hidden');
+    eq(RD.mayLoad({ hidden: false, onLine: false }).why, 'offline');
+    eq(RD.mayLoad({ hidden: false, onLine: true, conn: { saveData: true } }).why, 'weak');
+    eq(RD.mayLoad({ hidden: false, onLine: true, conn: { effectiveType: '2g' } }).why, 'weak');
+    eq(RD.mayLoad({ hidden: false, onLine: true, conn: { effectiveType: 'slow-2g' } }).why, 'weak');
+  });
+  check('Radar after a refresh: on the latest picture it moves to the new latest; on an older one it stays on that time', function () {
+    needRD();
+    var a = RD.frames(rvList(13, 0, T0)), b = RD.frames(rvList(13, 2, T0 + 600));
+    eq(RD.keep(a, 12, b), b.nowIdx, 'was on the latest');
+    eq(b.list[RD.keep(a, 5, b)].time, a.list[5].time, 'was on an older picture');
+    eq(RD.keep(a, 0, b), b.nowIdx, 'that picture has dropped off: back to the latest');
+  });
+
   // ---- Sending more often (RJ, Dec 16) ----
   check('Positions: every minute while moving, every 5 minutes when stopped', function () {
     eq(TE.recordEveryMs(24), 60e3);
@@ -1090,6 +1168,233 @@
     eq(LK.norm('auto'), 'auto'); eq(LK.norm(null), 'auto'); eq(LK.norm('blue'), 'auto');
   });
 
+  // ---- Route weather on Live (Batch 9): the rest of the route from the boat ----
+  var OVER_POINTS = HOME_POINTS.slice(2).reverse();   // Palm Beach Inlet ... Green Turtle Cay
+  check('RouteWeather.ahead: from a boat between the Gulf Stream and Memory Rock, the points still ahead, in order, the next first', function () {
+    var boat = { lat: 26.885, lon: -79.33 };
+    var a = RW.ahead(boat, OVER_POINTS);
+    eq(a.map(function (p) { return p.name; }).join(' | '),
+      'Memory Rock (outside) | Bank (Mangrove Cay) | Bank (north of Great Sale) | Crab Cay | Green Turtle Cay');
+    eq(a[0].i, 2, 'index into the route');
+    for (var i = 1; i < a.length; i++) ok(a[i].nm > a[i - 1].nm, 'distances grow: ' + a[i - 1].nm + ' then ' + a[i].nm);
+    near(a[a.length - 1].nm, TM.leftNm(boat, OVER_POINTS), 0.01, 'the last point is "left to go" away');
+    near(a[0].nm, TM.leftNm(boat, OVER_POINTS) - TM.lineLength(OVER_POINTS.slice(2)), 0.01, 'next point');
+  });
+  check('RouteWeather.ahead: no position yet means the whole route from the start; past the end means none', function () {
+    var a = RW.ahead(null, OVER_POINTS);
+    eq(a.length, OVER_POINTS.length); eq(a[0].nm, 0); eq(a[0].name, 'Palm Beach Inlet');
+    eq(RW.ahead({ lat: 26.77, lon: -77.30 }, OVER_POINTS).length, 0, 'beyond Green Turtle Cay');
+    eq(RW.ahead({ lat: 26.9, lon: -79.3 }, []).length, 0, 'no route');
+    // A point the boat is right on (within 0.1 nm) counts as passed.
+    eq(RW.ahead({ lat: 26.8575, lon: -79.5633 }, OVER_POINTS)[0].name, 'Memory Rock (outside)');
+  });
+  check('RouteWeather.speedFor: the current speed when moving; cruise speed when stopped or unknown, and says so', function () {
+    var s = RW.speedFor(21.6, 26); eq(s.kt, 21.6); eq(s.atCruise, false);
+    s = RW.speedFor(1.2, 26); eq(s.kt, 26); eq(s.atCruise, true);
+    s = RW.speedFor(null, 26); eq(s.kt, 26); eq(s.atCruise, true);
+  });
+  check('RouteWeather.withTimes: the time each point is passed at that speed', function () {
+    var now = Date.UTC(2026, 11, 18, 15, 0);
+    var r = RW.withTimes([{ name: 'A', nm: 13 }, { name: 'B', nm: 52 }], now, 26);
+    eq(r[0].t, now + 30 * 60e3, '13 nm at 26 kt is 30 min');
+    eq(r[1].t, now + 2 * 3600e3, '52 nm at 26 kt is 2 h');
+    eq(r[0].name, 'A');
+  });
+  check('RouteWeather.limits: the saved limits, else the Plan page\'s 4 ft and 15 kt with the north-wind rule', function () {
+    var d = RW.limits(null);
+    eq(d.seasFt, 4); eq(d.windKt, 15); eq(d.noNorth, true); eq(d.windRule, false);
+    d = RW.limits({ limits: { seasFt: 3, windKt: 18, noNorthInStream: false } });
+    eq(d.seasFt, 3); eq(d.windKt, 18); eq(d.noNorth, false); eq(d.windRule, true);
+    d = RW.limits({ limits: { seasFt: 'x', windKt: 99 } });
+    eq(d.seasFt, 4); eq(d.windKt, 15);
+  });
+  check('RouteWeather.levelOf: the same colours and words as the Plan page\'s route points', function () {
+    var L = RW.limits(null), sea = { name: 'Bank', ocean: false }, stream = { name: 'Gulf Stream', ocean: true };
+    var r = RW.levelOf({ wave: 2.1, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'g'); eq(r.wind, 'g'); eq(r.lv, 0); eq(RW.WORD[r.lv], 'Within your limits'); eq(RW.LV[r.lv], 'go');
+    r = RW.levelOf({ wave: 3.2, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'm'); eq(r.lv, 1); eq(RW.WORD[r.lv], 'Near your limits');
+    r = RW.levelOf({ wave: 4.5, wind: 9, dir: 100 }, sea, L);
+    eq(r.seas, 'n'); eq(r.lv, 2); eq(RW.WORD[r.lv], 'Over your limits');
+    r = RW.levelOf({ wave: 2, wind: 11, dir: 10 }, stream, L);
+    eq(r.wind, 'm', 'north 11 kt in the Stream'); eq(r.lv, 1);
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, stream, L);
+    eq(r.wind, 'n', 'north 16 kt in the Stream'); eq(r.lv, 2);
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 350 }, sea, L);
+    eq(r.lv, 0, 'over 15 kt off the Stream is not rated until limits are saved');
+    r = RW.levelOf({ wave: 2, wind: 16, dir: 200 }, sea, RW.limits({ limits: { seasFt: 4, windKt: 15 } }));
+    eq(r.lv, 1, 'with saved limits, wind over the max is near the limits (Plan: CROSSABLE)');
+    r = RW.levelOf({ wave: 2, wind: 9, dir: 100, gust: 26 }, sea, L); eq(r.lv, 1, 'gusts 25 kt and up');
+    r = RW.levelOf({ wave: 2, wind: 9, dir: 100, code: 95 }, sea, L); eq(r.lv, 1, 'thunderstorms');
+    r = RW.levelOf({ wave: null, wind: null }, sea, L); eq(r.lv, -1, 'no forecast for that hour');
+  });
+  check('RouteWeather.fromLine: says honestly how old the forecast is, or that there is none', function () {
+    var fmt = function (ms) { return 'T' + ms; };
+    eq(RW.fromLine({ at: 5, saved: false }, fmt), 'Forecast from T5.');
+    eq(RW.fromLine({ at: 5, saved: true }, fmt), 'Forecast from T5, saved on this phone (no signal for a newer one).');
+    ok(/^No forecast on this phone yet/.test(RW.fromLine(null, fmt)), RW.fromLine(null, fmt));
+    // The service answered with an error (busy, too many asks) or took too long: not "no signal".
+    eq(RW.fromLine(null, fmt, 'server'), 'Couldn\'t get the forecast right now.');
+    eq(RW.fromLine({ at: 5, saved: true }, fmt, 'server'), 'Forecast from T5, saved on this phone (couldn\'t get a newer one).');
+  });
+  check('RouteWeather.WORD: Live says where each point is against the captain\'s limits, never GO or NO-GO', function () {
+    eq(RW.WORD.join(' | '), 'Within your limits | Near your limits | Over your limits');
+    RW.WORD.forEach(function (w) { ok(!/\bGO\b|NO-GO|CROSSABLE/i.test(w), w); });
+  });
+  check('RouteWeather.cruiseKt: the captain\'s saved cruise speed (5 to 60 kt), else the fallback', function () {
+    eq(RW.cruiseKt({ boat: { cruiseKt: 22 } }, 26), 22);
+    eq(RW.cruiseKt({ boat: { cruiseKt: 4 } }, 26), 26, 'too slow');
+    eq(RW.cruiseKt({ boat: { cruiseKt: 61 } }, 26), 26, 'too fast');
+    eq(RW.cruiseKt({ boat: { cruiseKt: '22' } }, 26), 26, 'not a number');
+    eq(RW.cruiseKt({ done: true }, 26), 26); eq(RW.cruiseKt(null, 26), 26);
+  });
+  // The Live view's per-point level must match the Plan page's own scoring (forecast.js scoreRun)
+  // for the same hour, so the two can't drift apart. Node only: it loads the Plan page's scripts.
+  if (inNode) check('RouteWeather.levelOf matches the Plan page\'s scoreRun level, point by point, for the same hours, with the wave period switch off and on', function () {
+    var PREFS = null;
+    var vm = require('vm'), fs = require('fs'), path = require('path');
+    var ctx = vm.createContext({ location: { search: '', hash: '' }, URLSearchParams: URLSearchParams, Intl: Intl, Date: Date, Math: Math,
+      JSON: JSON, console: console, localStorage: { getItem: function () { return PREFS; }, setItem: function () {} } });
+    ['settings.js', 'helpers.js', 'trip-math.js', 'period.js', 'forecast.js'].forEach(function (f) {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+    });
+    var dep = new Date(Date.UTC(2026, 11, 18, 15, 0));
+    var pers = [null, 4, 5.9, 6, 9], switches = [false, true], waves = [null, 1.5, 2.6, 3.0, 3.4, 4.0, 4.2, 6], winds = [null, 8, 10, 12, 14.9, 15, 16, 21], dirs = [10, 120, 200, 330];
+    var extras = [{}, { gust: 26 }, { code: 95 }, { gust: 24, code: 80 }];
+    var setups = [null, { limits: { seasFt: 4, windKt: 15 } }, { limits: { seasFt: 3, windKt: 12, noNorthInStream: false } }, { limits: { seasFt: 2, windKt: 10, noNorthInStream: true } }];
+    var wps = [{ id: 'inlet', name: 'Palm Beach Inlet', lat: 26.77, lon: -80.03 }, { id: 'stream', name: 'Gulf Stream', lat: 26.86, lon: -79.56, ocean: true },
+      { id: 'bank', name: 'Bank', lat: 27.05, lon: -78.21 }];
+    var n = 0, seen = 0;
+    switches.forEach(function (sw) {
+    PREFS = sw ? JSON.stringify({ wavePeriod: true }) : null;
+    setups.forEach(function (setup) {
+      var L = RW.limits(setup);
+      ctx.MY = { cruiseKt: 26, seasFt: L.seasFt, windKt: L.windKt, noNorth: L.noNorth, windRule: L.windRule };
+      wps.forEach(function (wp) {
+        ctx.RT = { wp: [wp], cum: [0] };
+        pers.forEach(function (per) { waves.forEach(function (wave) { winds.forEach(function (wind) { dirs.forEach(function (dir) { extras.forEach(function (x) {
+          var key = vm.runInContext('hourKey', ctx)(dep);
+          var hourly = { time: [key], wave_height: [wave], wave_period: [per] }, wh = { time: [key], wind_speed_10m: [wind], wind_direction_10m: [dir],
+            wind_gusts_10m: [x.gust == null ? null : x.gust], weather_code: [x.code == null ? null : x.code] };
+          var pt = { p: wp, m: { hourly: hourly }, w: { hourly: wh }, mi: {}, wi: {} };
+          pt.mi[key] = 0; pt.wi[key] = 0;
+          vm.runInContext('FC = { route: [__pt] }', Object.assign(ctx, { __pt: pt }));
+          var plan = vm.runInContext('scoreRun', ctx)(dep).level;
+          var v = vm.runInContext('at', ctx)(pt, key);
+          var live = RW.levelOf(v, wp, L, { on: sw }).lv;
+          eq(live, plan, 'level for ' + JSON.stringify({ wp: wp.id, wave: wave, wind: wind, dir: dir, x: x, setup: setup, per: per, periodOn: sw }));
+          if (sw && per != null && per < 6 && wave != null && wave >= 2 && plan >= 0) seen++;
+          n++;
+        }); }); }); }); });
+      });
+    });
+    });
+    ok(n > 1000, 'cases: ' + n); ok(seen > 100, 'cases where the period rule applies: ' + seen);
+  });
+
+  // ---- Setup as one page (Batch 7b, RJ Dec 18) ----
+  // Each box holds one answer: "31 ft" in Length is 31 feet, "215 gal" in Fuel tank is 215 gallons.
+  function form(o) {
+    return Object.assign({ name: 'Goof n Off', captain: '', length: '', cruise: '26', tank: '', burn: '', burnEstimate: false,
+      limits: { preset: 'standard', seasFt: 4, windKt: 15, noNorthInStream: true }, routeId: 'abaco', followers: [] }, o || {});
+  }
+  check('Setup page: each number lands in its own field, units and all', function () {
+    var r = SF.validate(form({ length: '31 feet', tank: '215 gal', burn: '28 gph', cruise: '26 kt' }));
+    ok(r.ok, JSON.stringify(r.errors));
+    eq(r.parts.boat.length, '31', 'length');
+    eq(r.parts.boat.tankGal, 215, 'tank');
+    eq(r.parts.boat.burnGph, 28, 'burn');
+    eq(r.parts.boat.cruiseKt, 26, 'cruise');
+    eq(r.parts.boat.name, 'Goof n Off', 'name');
+    eq(SF.validate(form({ tank: '1,200' })).parts.boat.tankGal, 1200, 'a thousands comma');
+    eq(SF.validate(form({ cruise: '26,5' })).parts.boat.cruiseKt, 26.5, 'a decimal comma');
+    eq(SF.validate(form({ length: "31'" })).parts.boat.length, '31', 'feet mark');
+  });
+  check('Setup page: two answers in one box are not split or guessed (RJ: "31 feet, 215 gallons")', function () {
+    var r = SF.validate(form({ length: '31 feet, 215 gallons' }));
+    ok(!r.ok, 'saved two numbers as a length');
+    ok(/one number/i.test(r.errors.length) && /tank/i.test(r.errors.length), r.errors.length);
+    eq(r.first, 'length');
+  });
+  check('Setup page: only boat name and cruise speed are needed', function () {
+    var r = SF.validate(form({ name: '', cruise: '' }));
+    ok(!r.ok);
+    ok(r.errors.name && r.errors.cruise, JSON.stringify(r.errors));
+    eq(r.first, 'name', 'first problem is the top one');
+    eq(Object.keys(r.errors).length, 2, 'nothing else is required');
+    var r2 = SF.validate(form());
+    ok(r2.ok, JSON.stringify(r2.errors));
+    eq(r2.parts.boat.length, '', 'blank length clears it');
+    eq(r2.parts.boat.tankGal, null, 'blank tank clears it (Plan falls back to today\u2019s numbers)');
+    eq(r2.parts.boat.burnGph, null);
+  });
+  check('Setup page: the same ranges as before (length 10-200, cruise 5-60, tank 10-2000, burn 1-200)', function () {
+    [['length', '5', '10 to 200'], ['length', '201', '10 to 200'], ['cruise', '70', '5 to 60'], ['cruise', '4', '5 to 60'],
+     ['tank', '5000', '10 to 2000'], ['burn', '0', '1 to 200'], ['burn', 'lots', '1 to 200']].forEach(function (c) {
+      var o = {}; o[c[0]] = c[1];
+      var r = SF.validate(form(o));
+      ok(!r.ok && r.errors[c[0]] && r.errors[c[0]].indexOf(c[2]) >= 0, c[0] + '=' + c[1] + ': ' + JSON.stringify(r.errors));
+      eq(r.first, c[0]);
+    });
+    ok(SF.validate(form({ length: '10', cruise: '60', tank: '2000', burn: '1' })).ok, 'the edges are fine');
+    eq(SF.validate(form({ length: '31.6' })).parts.boat.length, '32', 'length is whole feet');
+  });
+  check('Setup page: limits, route and followers go where Plan, Live and My Trips read them', function () {
+    var r = SF.validate(form({ limits: { preset: 'custom', seasFt: 12, windKt: 2, noNorthInStream: false }, routeId: 'mine',
+      captain: '  Nick ', followers: [{ name: ' Haile ', phone: '555 0100' }, { name: '' }, { name: 'Mom' }] }));
+    ok(r.ok, JSON.stringify(r.errors));
+    eq(JSON.stringify(r.parts.limits), JSON.stringify({ preset: 'custom', seasFt: 8, windKt: 5, noNorthInStream: false }), 'limits kept in range');
+    eq(r.parts.route.id, 'mine');
+    eq(r.parts.boat.captain, 'Nick');
+    eq(JSON.stringify(r.parts.followers), JSON.stringify([{ name: 'Haile', phone: '555 0100' }, { name: 'Mom', phone: '' }]), 'blank rows dropped, phones kept');
+    var many = []; for (var i = 0; i < 20; i++) many.push({ name: 'F' + i });
+    eq(SF.validate(form({ followers: many })).parts.followers.length, 12, 'at most 12 followers');
+  });
+  check('Setup page: an estimated burn stays marked only while it is unchanged', function () {
+    eq(SF.validate(form({ burn: '17', burnEstimate: true })).parts.boat.burnEstimate, true);
+    eq(SF.validate(form({ burn: '', burnEstimate: true })).parts.boat.burnEstimate, false);
+    eq(SF.estimateBurn(31, 'twin outboards', 'Center console'), 17);
+    eq(SF.estimateBurn('', '', ''), null, 'no length, no estimate');
+  });
+  check('Setup page: starts from what is saved, else sensible starting values', function () {
+    var v = SF.fromSaved(null);
+    eq(v.name, ''); eq(v.cruise, '');
+    eq(JSON.stringify(v.limits), JSON.stringify({ preset: 'standard', seasFt: 4, windKt: 15, noNorthInStream: true }));
+    eq(v.routeId, 'abaco'); eq(v.followers.length, 0); eq(v.friend, false);
+    var w = SF.fromSaved({ prefilled: 'friend', boat: { name: 'X', length: '31', cruiseKt: 26, tankGal: 215, burnGph: 28, burnEstimate: true, captain: 'Nick' },
+      limits: { preset: 'cautious', seasFt: 3, windKt: 12, noNorthInStream: false }, route: { id: 'mine' }, followers: [{ name: 'Haile', phone: '1' }] });
+    eq(w.length, '31'); eq(w.cruise, '26'); eq(w.tank, '215'); eq(w.burn, '28'); eq(w.burnEstimate, true); eq(w.captain, 'Nick');
+    eq(w.limits.seasFt, 3); eq(w.limits.noNorthInStream, false); eq(w.routeId, 'mine');
+    eq(w.followers[0].name, 'Haile'); eq(w.followers[0].phone, '1');
+    eq(w.friend, true, 'a friend\u2019s setup is marked');
+  });
+  check('Setup page: friend-link limits keep half feet; a missing preset shows Custom unless the numbers match one', function () {
+    var r = SF.validate(form({ limits: { preset: 'custom', seasFt: 4.5, windKt: 15.5, noNorthInStream: true } }));
+    eq(r.parts.limits.seasFt, 4.5, 'seas 4.5 kept'); eq(r.parts.limits.windKt, 15.5, 'wind 15.5 kept');
+    eq(SF.validate(form({ limits: { preset: 'custom', seasFt: 4.3, windKt: 15, noNorthInStream: true } })).parts.limits.seasFt, 4.5, 'to the nearest half foot');
+    eq(SF.fromSaved({ limits: { seasFt: 4.5, windKt: 15 } }).limits.seasFt, 4.5);
+    eq(SF.fromSaved({ limits: { seasFt: 4.5, windKt: 15 } }).limits.preset, 'custom', 'no preset, own numbers');
+    eq(SF.fromSaved({ limits: { seasFt: 3, windKt: 12 } }).limits.preset, 'cautious', 'no preset, Cautious numbers');
+    eq(SF.fromSaved({ limits: { preset: 'experienced', seasFt: 5, windKt: 18 } }).limits.preset, 'experienced');
+    eq(SF.fromSaved({}).limits.preset, 'standard', 'nothing saved: Standard');
+  });
+  check('Setup page: old unsaved question answers fill only the empty boxes', function () {
+    var answers = [{ text: 'Sea Breeze', chip: false }, { text: 'Center console', chip: true }, { text: '31 ft · twin outboards', chip: true },
+      { text: '26 kt · 215 gal', chip: true }, { text: 'Not sure', chip: true }, { skip: true }, { text: 'Haile, Mom', chip: false }];
+    var v = SF.fromSaved({ boat: { name: 'Typed in My Boat' }, answers: answers, answersAt: 10, boatCheckedAt: 5 });
+    eq(v.name, 'Typed in My Boat', 'a saved name is not replaced');
+    eq(v.length, '31'); eq(v.cruise, '26'); eq(v.tank, '215'); eq(v.engines, 'Twin outboards'); eq(v.type, 'Center console');
+    eq(v.burn, '17'); eq(v.burnEstimate, true, 'Not sure gives the marked estimate');
+    eq(v.followers.map(function (f) { return f.name; }).join(','), 'Haile,Mom');
+    var old = SF.fromSaved({ boat: {}, answers: answers, answersAt: 4, boatCheckedAt: 5, followersCheckedAt: 5 });
+    eq(old.length, '', 'answers older than the last save are not used'); eq(old.followers.length, 0);
+    eq(SF.fromAnswers([{ text: 'No name yet', chip: true }]).name, '');
+  });
+  check('Setup page: a friend’s link lists what it carried', function () {
+    eq(JSON.stringify(SF.fromSaved({ prefilled: 'friend', prefilledKeys: ['cruise', 'limits'] }).friendKeys), JSON.stringify(['cruise', 'limits']));
+    eq(SF.fromSaved({ prefilled: 'friend' }).friendKeys, null, 'older links: no list');
+    eq(SF.fromSaved({ prefilledKeys: ['cruise'] }).friendKeys, null, 'not a friend’s setup');
+  });
   // ---- Wave period in the GO call (Batch 8, beta/js/period.js) ----
   var WV = inNode ? require('../js/period.js') : window.WavePeriod;
   var ON = { on: true }, OFF = { on: false };
