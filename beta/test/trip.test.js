@@ -10,6 +10,8 @@
   var TE = inNode ? require('../js/trip-events.js') : window.TripEvents;
   var FO = inNode ? require('../js/first-open.js') : window.FirstOpen;
   var SU = inNode ? require('../js/self-update.js') : window.SelfUpdate;
+  var TO = inNode ? require('../js/tour.js') : window.Tour;
+  var TI = inNode ? require('../js/tips.js') : window.Tips;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
@@ -877,6 +879,110 @@
   check('shortDeps: after-dark times only fill in behind the daylight ones', function () {
     var o = [dopt(14.5, 0, 1.0, true), dopt(15, 0, 1.0, true), dopt(10, 1, 2.5), dopt(10.5, 1, 2.6)];
     eq(hrsOf(TM.shortDeps(o, null)), '10,10.5,14.5');
+  });
+
+  // ---- Show me around (Batch 6) ----
+  check('Tour: Done and Skip go back to Menu', function () {
+    eq(TO.DONE, 'menu.html');
+  });
+  check('Tour.leaveBy: back when it came from Menu (no Menu → Menu history), else replace with Menu', function () {
+    var o = 'https://rjm0824.github.io';
+    eq(TO.leaveBy(o + '/crossing/beta/menu.html', o), 'back');
+    eq(TO.leaveBy(o + '/crossing/beta/menu.html?panel=1', o), 'back');
+    eq(TO.leaveBy('', o), 'replace', 'opened straight from a link');
+    eq(TO.leaveBy(o + '/crossing/beta/live.html', o), 'replace');
+    eq(TO.leaveBy('https://example.com/menu.html', o), 'replace', 'another site');
+    eq(TO.leaveBy('not a url', o), 'replace');
+  });
+  check('Tour card 3 says "when you left", as the Start tip and the panel label (Left at) do', function () {
+    ok(/when you left/.test(TO.CARDS[2].text.join(' ')), 'card 3: ' + TO.CARDS[2].text.join(' '));
+    ok(/when you left/.test(TI.LIST[1].text), 'Start tip: ' + TI.LIST[1].text);
+  });
+  var BANNED = new RegExp('\\bsa' + 'fe(ly)?\\b', 'i');   // the house rule's banned word, spelt so pr-check's scan passes
+  check('Tour.CARDS: 5 cards, short title, 2-3 sentences, the last holds the Planning aid line; no banned wording', function () {
+    eq(TO.CARDS.length, 5, 'five cards');
+    TO.CARDS.forEach(function (c, i) {
+      ok(c.title && c.title.length <= 40, 'card ' + (i + 1) + ' title');
+      var n = c.text.join(' ').split(/[.!?](?:\s|$)/).filter(function (x) { return x.trim(); }).length;
+      ok(n >= 2 && n <= 4, 'card ' + (i + 1) + ' has ' + n + ' sentences');
+      ok(!BANNED.test(c.title + ' ' + c.text.join(' ')), 'card ' + (i + 1) + ' uses the banned word');
+      ok(!/family link/i.test(c.text.join(' ')), 'card ' + (i + 1) + ' says "family link"');
+    });
+    ok(/you decide/i.test(TO.CARDS[0].text.join(' ')), 'card 1: you decide');
+    eq(TO.CARDS[4].aid, 'Planning aid, not for navigation. The captain decides.', 'card 5 aid line');
+    var t2 = TO.CARDS[1].text.join(' '), t5 = TO.CARDS[4].text.join(' ');
+    ['Get ready', 'Inside water', 'Fuel and arrival', 'Check the sources', 'best day to leave'].forEach(function (w) { ok(t2.indexOf(w) >= 0, 'card 2 names "' + w + '"'); });
+    ok(!/calmest/i.test(t2), 'card 2 still says calmest');
+    eq(t5, 'Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again). The people who follow you need no app.', 'card 5 text');
+  });
+
+  // ---- One-at-a-time tips (Batch 6) ----
+  check('Tips: four tips, one per place, ids unique, saved as one cx:beta: key', function () {
+    eq(TI.KEY, 'cx:beta:tipsSeen');
+    eq(TI.LIST.map(function (t) { return t.place; }).join(','), 'plan,live-ready,live-trip,family');
+    var ids = TI.LIST.map(function (t) { return t.id; });
+    eq(ids.filter(function (x, i) { return ids.indexOf(x) === i; }).length, 4, 'unique ids');
+  });
+  check('Tips: texts are short and plain, name the real buttons, no banned wording', function () {
+    var by = {}; TI.LIST.forEach(function (t) { by[t.place] = t.text; });
+    eq(by.plan, 'This is the call for the selected day and time. It\'s a planning aid: you decide.');
+    eq(by['live-ready'], 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.');
+    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.');
+    eq(by.family, 'Tap Share again to send the tracking link to the people who follow you. They need no app.');
+    eq(TI.LIST[3].target, '#famShare', 'the Family tip points at Share again');
+    TI.LIST.forEach(function (t) {
+      ok(t.text.length <= 120, t.id + ' is ' + t.text.length + ' characters');
+      ok(!BANNED.test(t.text), t.id + ' uses the banned word');
+      ok(!/family link/i.test(t.text), t.id + ' says "family link"');
+    });
+  });
+  check('Tips.parseSeen: a list of ids; anything else reads as none seen', function () {
+    eq(TI.parseSeen(null).length, 0);
+    eq(TI.parseSeen('not json').length, 0);
+    eq(TI.parseSeen('{"a":1}').length, 0);
+    eq(TI.parseSeen('["plan-call",3,"family-link"]').join(','), 'plan-call,family-link');
+  });
+  check('Tips.addSeen: adds once, keeps the old ones', function () {
+    eq(TI.addSeen(['plan-call'], 'family-link').join(','), 'plan-call,family-link');
+    eq(TI.addSeen(['plan-call'], 'plan-call').join(','), 'plan-call');
+  });
+  check('Tips.nextFor: the place\'s tip on a fresh phone; none once seen', function () {
+    eq(TI.nextFor('plan', [], {}).id, 'plan-call');
+    eq(TI.nextFor('live-ready', [], {}).id, 'live-start');
+    eq(TI.nextFor('live-trip', [], {}).id, 'live-bar');
+    eq(TI.nextFor('family', [], { underway: true }).id, 'family-link');
+    eq(TI.nextFor('plan', ['plan-call'], {}), null);
+    eq(TI.nextFor('nowhere', [], {}), null);
+  });
+  check('Tips.nextFor: never two in one visit (the next waits for a later visit)', function () {
+    eq(TI.nextFor('live-trip', ['live-start'], { shownThisVisit: true }), null);
+    eq(TI.nextFor('live-trip', ['live-start'], { shownThisVisit: false }).id, 'live-bar');
+  });
+  check('Tips.nextFor: in a panel over Live only the Family tip; none on the tracking page, or while something is open', function () {
+    eq(TI.nextFor('plan', [], { inPanel: true }), null);
+    eq(TI.nextFor('family', [], { inPanel: true, underway: true }).id, 'family-link', 'Family panel during a trip');
+    eq(TI.nextFor('family', [], { trackingPage: true, underway: true }), null);
+    eq(TI.nextFor('live-ready', [], { busy: true }), null);
+    eq(TI.nextFor('family', [], { underway: true, busy: true }), null);
+  });
+  check('Tips.nextFor: the Family tip only while a trip is underway (not after it ends, not with no trip)', function () {
+    eq(TI.nextFor('family', [], {}), null);
+    eq(TI.nextFor('family', [], { underway: false }), null);
+    eq(TI.nextFor('family', [], { underway: true }).id, 'family-link');
+  });
+  check('Tips.nextFor: no tip at all while an overdue notice shows', function () {
+    eq(TI.nextFor('live-trip', [], { overdue: true }), null);
+    eq(TI.nextFor('family', [], { overdue: true, underway: true, inPanel: true }), null);
+    eq(TI.nextFor('live-trip', [], { overdue: false }).id, 'live-bar');
+  });
+  check('Tips.place: which place a page is', function () {
+    eq(TI.place({ tab: 'plan', hash: '#captain' }), 'plan');
+    eq(TI.place({ tab: 'plan', hash: '' }), null, 'the plain Plan link is not captain mode');
+    eq(TI.place({ tab: 'live', screen: 'ready' }), 'live-ready');
+    eq(TI.place({ tab: 'live', screen: 'live' }), 'live-trip');
+    eq(TI.place({ tab: 'live', screen: 'ended' }), null);
+    eq(TI.place({ tab: 'family' }), 'family');
+    eq(TI.place({ tab: 'menu' }), null);
   });
 
   // ---- Run ----

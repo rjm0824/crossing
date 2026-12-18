@@ -173,7 +173,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (function 
       typing: typing(),
       edited: edited,
       // Pop-ups, sheets and anything opened in place (an expander).
-      dialogOpen: anyShown('dialog[open], .dialog:not([hidden]), #adjPanel:not([hidden]), details[open], [aria-expanded="true"]'),
+      // A one-time tip (tips.js, Batch 6) counts too: no reload under it.
+      dialogOpen: anyShown('dialog[open], .dialog:not([hidden]), #adjPanel:not([hidden]), details[open], [aria-expanded="true"], .cxtip'),
       heldPosition: isFamily && shown($('amber')),   // "not sharing right now / last position …"
       recentTouch: Date.now() - lastTouch < IDLE_MS,
       hidden: document.visibilityState === 'hidden'
