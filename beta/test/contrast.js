@@ -66,6 +66,10 @@ var PAGES = [
   // mouse-wheel words, in each look (held on here without its fade).
   { name: 'Plan, map gesture cover', open: plan({}), only: '#map .mapgest', prep: gestCover('two') },
   { name: 'Plan, map wheel cover', open: plan({}), only: '#map .mapgest', prep: gestCover('wheel') },
+  // Radar with its time slider (Batch 10): the bar under the map, on the latest picture and on a forecast one.
+  { name: 'Plan, radar bar', open: plan({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
+  { name: 'Plan, radar bar on a forecast picture', open: plan({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(true) },
+  { name: 'Plan, radar bar with no radar', open: plan({ radar: { fail: true }, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Live Start', open: live({ noTrip: true }), prep: async function (page) {
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
   } },
@@ -120,11 +124,27 @@ var PAGES = [
   } },
   { name: 'Setup welcome', open: other('setup.html', '.ob', { seed: { 'cx:beta:setup': { done: false } } }) },
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
+  { name: 'Live trip, radar bar', open: live({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
+  { name: 'Tracking page (family), radar bar', open: live(Object.assign({ radar: {}, tiles: true }, FAMILY)), only: '.rbar', prep: radarBar(false) },
   { name: 'Tracking page (family), overdue', open: live(Object.assign({ familyOverdue: true }, FAMILY)), prep: async function (page) {
     await page.waitForFunction(function () { return !document.getElementById('odAlert').hidden; }, null, { timeout: 10000 });
   } }
 ];
 
+// Radar on (the button in the map's corner), the bar settled; ahead: the last (forecast) picture.
+function radarBar(ahead) {
+  return async function (page) {
+    await page.locator('#map .tm-radar').scrollIntoViewIfNeeded();
+    await page.click('#map .tm-radar');
+    await page.waitForFunction(function () {
+      var t = document.querySelector('.rbar .rbar-time'), m = document.querySelector('.rbar .rbar-msg');
+      return (t && /\u00b7/.test(t.textContent) && t.getBoundingClientRect().height > 0) || (m && m.textContent.trim() && !/Loading/.test(m.textContent) && m.getBoundingClientRect().height > 0);
+    }, null, { timeout: 8000 });
+    if (ahead) { await page.focus('.rbar input[type=range]'); await page.keyboard.press('End'); }
+    await page.$eval('.rbar', function (e) { e.scrollIntoView({ block: 'center' }); });
+    await page.waitForTimeout(400);
+  };
+}
 function gestCover(kind) {
   return async function (page) {
     await page.waitForSelector('#map .mapgest', { state: 'attached', timeout: 8000 });

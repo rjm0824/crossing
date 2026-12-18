@@ -71,6 +71,91 @@ function serve() {
 
 var ALL_TIPS = require('../js/tips.js').LIST.map(function (t) { return t.id; });
 
+
+// ---- Stand-in map tiles and radar (Batch 10) ----
+// Map tile servers and RainViewer are blocked from the test computer, so with opts.tiles the chart
+// and satellite tiles are pictures made here (a made-up coast with depth lines), and with opts.radar
+// RainViewer's list of radar pictures and its tiles are answered here too: 13 past pictures (2 hours,
+// 10-minute steps) plus opts.radar.cast forecast ones (default 3), each with a rain patch that moves
+// with the picture's time, so the slider visibly changes the map. Every radar request is logged in
+// window-independent page._cxRadar (list and tile requests, in order).
+var zlib = require('zlib');
+var CRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function pngChunk(type, data) {
+  var len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  var td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  var crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+// A 256 x 256 RGBA picture; fn(x, y) gives [r, g, b, a].
+function makePng(fn) {
+  var W = 256, raw = Buffer.alloc((W * 4 + 1) * W);
+  for (var y = 0; y < W; y++) {
+    raw[y * (W * 4 + 1)] = 0;
+    for (var x = 0; x < W; x++) { var c = fn(x, y), o = y * (W * 4 + 1) + 1 + x * 4; raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2]; raw[o + 3] = c[3]; }
+  }
+  var hdr = Buffer.alloc(13); hdr.writeUInt32BE(W, 0); hdr.writeUInt32BE(W, 4); hdr[8] = 8; hdr[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', hdr), pngChunk('IDAT', zlib.deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0))]);
+}
+var TILE_CACHE = {};
+// A made-up chart in the colours of Esri's ocean map: pale water getting deeper away from a sandy coast, depth lines, a faint grid.
+function chartTile(z, x, y, sat) {
+  var key = (sat ? 's' : 'c') + z + '/' + x + '/' + y;
+  if (TILE_CACHE[key]) return TILE_CACHE[key];
+  var k = Math.pow(2, 8 - z);
+  return (TILE_CACHE[key] = makePng(function (px, py) {
+    var gx = (x * 256 + px) * k, gy = (y * 256 + py) * k;
+    var f = Math.sin(gx / 2300) + Math.cos(gy / 1700) + 0.6 * Math.sin((gx + gy) / 900);
+    if (f > 1.7) return sat ? [92 + (f * 40 % 30), 104, 70, 255] : [237, 230, 208, 255];               // land
+    var d = Math.max(0, Math.min(1, (1.7 - f) / 2.6));
+    if (!sat && Math.abs((f * 4) % 1) < 0.05) return [120, 165, 196, 255];                               // a depth line
+    if (!sat && (px === 0 || py === 0)) return [200, 216, 228, 255];
+    return sat ? [Math.round(30 - 20 * d), Math.round(80 - 40 * d), Math.round(110 - 30 * d), 255]
+      : [Math.round(214 - 70 * d), Math.round(233 - 45 * d), Math.round(244 - 20 * d), 255];
+  }));
+}
+// A rain patch for the radar picture taken at time t (seconds): it drifts east 12 px per 10 minutes.
+function radarTile(t, z, x, y) {
+  var key = 'r' + t + '/' + z + '/' + x + '/' + y;
+  if (TILE_CACHE[key]) return TILE_CACHE[key];
+  var k = Math.pow(2, 7 - z), step = Math.round(t / 600) % 30;
+  return (TILE_CACHE[key] = makePng(function (px, py) {
+    var gx = (x * 256 + px) * k, gy = (y * 256 + py) * k;
+    var cx = 8960 + step * 12, cy = 13900;            // off South Florida at zoom 7
+    var r = Math.hypot((gx - cx) / 1.6, gy - cy) + 6 * Math.sin(gx / 9) ;
+    if (r > 60) return [0, 0, 0, 0];
+    if (r > 40) return [110, 200, 240, 200];          // light rain
+    if (r > 20) return [30, 110, 210, 220];
+    return [250, 210, 40, 235];                       // heavy
+  }));
+}
+var RV_HOST = 'https://tilecache.rainviewer.com';
+function rvList(opts) {
+  var cast = opts.radar.cast == null ? 3 : opts.radar.cast;
+  var last = Math.floor((opts.radar.at || Date.now()) / 600e3) * 600 - 600;    // the latest picture: 10-20 min ago
+  var past = [], nc = [];
+  for (var i = 14; i >= 0; i--) past.push({ time: last - i * 600, path: '/v2/radar/' + (last - i * 600) });
+  for (var j = 1; j <= cast; j++) nc.push({ time: last + j * 600, path: '/v2/radar/nc' + (last + j * 600) });
+  return { version: '2.0', generated: last + 60, host: RV_HOST, radar: { past: past, nowcast: nc } };
+}
+// Answers a map-tile or radar request when the check asks for it; null otherwise.
+function stubMap(route, url, opts, log) {
+  if (opts && opts.radar && /^https:\/\/api\.rainviewer\.com\/public\/weather-maps\.json/.test(url)) {
+    log.push({ list: true, t: Date.now() });
+    if (opts.radar.fail) return route.abort();
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(rvList(opts)) });
+  }
+  var m = /^https:\/\/tilecache\.rainviewer\.com\/v2\/radar\/(?:nc)?(\d+)\/256\/(\d+)\/(\d+)\/(\d+)\//.exec(url);
+  if (opts && opts.radar && m) {
+    log.push({ tile: +m[1], z: +m[2], t: Date.now() });
+    return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: radarTile(+m[1], +m[2], +m[3], +m[4]) });
+  }
+  var c = /arcgisonline\.com\/ArcGIS\/rest\/services\/(Ocean\/World_Ocean_Base|World_Imagery)\/MapServer\/tile\/(\d+)\/(\d+)\/(\d+)/.exec(url);
+  if (opts && opts.tiles && c) return route.fulfill({ status: 200, contentType: 'image/png', body: chartTile(+c[2], +c[4], +c[3], c[1] === 'World_Imagery') });
+  return null;
+}
+
 // ---- The seeded trip ----
 // The fewest fields live.js needs to pick a trip up as under way (a practice run:
 // a made-up boat moves along the route and nothing real is sent).
@@ -123,9 +208,10 @@ async function openLive(browser, base, sizeName, opts) {
     timezoneId: opts && opts.forecast ? 'America/New_York' : undefined
   });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  var codeGiven = false;
+  var codeGiven = false, radarLog = [];
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
+    var sm = stubMap(route, url, opts, radarLog); if (sm) return sm;
     // Self-update checks (F10): the site's version.json says what opts.su.v says.
     if (opts && opts.su && /\/beta\/version\.json(\?|$)/.test(url)) {
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ version: opts.su.v }) });
@@ -167,12 +253,14 @@ async function openLive(browser, base, sizeName, opts) {
     }
     return route.abort();      // tiles, radar, address search, anything else
   });
+  if (opts && opts.radarInit) await ctx.addInitScript(opts.radarInit);
   await ctx.addInitScript(seedScript(opts || {}));
   // The page's clock (Batch 6b, Auto look): opts.clockAt (ms) installs a clock that starts then and runs on.
   if (opts && opts.clockAt != null) await ctx.clock.install({ time: opts.clockAt });
   // Self-update checks: short timers through the test hook (the app's own are 5 min and 60 s).
   if (opts && opts.su) await ctx.addInitScript('window.__selfUpdateTest={checkMs:500,idleMs:1500,tickMs:200,saveWaitMs:2000};');
   var page = await ctx.newPage();
+  page._cxRadar = radarLog;
   page.setDefaultTimeout(4000);
   var errors = [];
   page.on('pageerror', function (e) { errors.push(e.message); });
@@ -210,7 +298,7 @@ function mapButtons(page, mapSel) {
       var r = b.getBoundingClientRect();
       return {
         text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label') || b.textContent.trim(),
-        pressed: b.hasAttribute('aria-pressed'), h: r.height, w: r.width,
+        pressed: b.hasAttribute('aria-pressed'), h: r.height, w: r.width, l: r.left, r: r.right, t: r.top, b: r.bottom,
         inside: r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5 && r.left >= mr.left - 0.5 && r.right <= mr.right + 0.5,
         shown: r.height > 0 && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden'
       };
@@ -235,9 +323,14 @@ async function checkMapButtons(page, mapSel, want) {
     ok(b.h >= 44, b.text + ' is ' + px(b.h) + ' tall');
     ok(b.inside, b.text + ' is not fully inside the ' + px(r.mapH) + ' map');
     // The Chart | Satellite switch (RJ, Dec 18): its two sides carry aria-pressed; no other map button does.
-    if (b.text === 'Chart' || b.text === 'Satellite') ok(b.pressed, b.text + ' (switch side) has no aria-pressed');
+    // Radar (Batch 10) is an on/off button: it carries aria-pressed too.
+    if (b.text === 'Chart' || b.text === 'Satellite' || b.text === 'Radar') ok(b.pressed, b.text + ' (switch side or on/off) has no aria-pressed');
     else ok(!b.pressed, b.text + ' has aria-pressed');
   });
+  // No button covers another (the Radar button in the bottom-left corner and a wrapped top row; Batch 10).
+  r.buttons.forEach(function (a, i) { r.buttons.slice(i + 1).forEach(function (c) {
+    ok(!(a.l < c.r - 0.5 && a.r > c.l + 0.5 && a.t < c.b - 0.5 && a.b > c.t + 0.5), a.text + ' and ' + c.text + ' overlap on the ' + px(r.mapH) + ' map');
+  }); });
   if (want.indexOf('Chart') >= 0) {
     var g = await page.evaluate(function (mapSel) {
       var s = document.querySelector(mapSel + ' .tm-seg');
@@ -311,7 +404,7 @@ async function checkFindBoat(page, mapSel) {
   ok(d !== null, 'no boat on the map');
   ok(d <= 4, 'boat is ' + px(d) + ' from the middle of the map');
 }
-var TRIP_BUTTONS = ['Chart', 'Satellite', 'Find boat', 'Whole route'];
+var TRIP_BUTTONS = ['Chart', 'Satellite', 'Find boat', 'Whole route', 'Radar'];   // Radar: Batch 10, in the map's bottom-left corner
 
 // ---- Helpers run in the page ----
 function rect(page, sel) {
@@ -575,8 +668,8 @@ var CHECKS = [
     await page.evaluate(function () { document.getElementById('map').style.height = '120px'; });
     await page.waitForTimeout(100);
     if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'live-map-120px-' + page.viewportSize().width + '.png') });
-    var tops = await page.$$eval('#map .tm-btn', function (l) { return l.filter(function (b) { return !b.hidden; }).map(function (b) { return Math.round(b.getBoundingClientRect().top); }); });
-    var widths = await page.$$eval('#map .tm-btn', function (l) { return l.map(function (b) { return Math.round(b.getBoundingClientRect().width); }).join('+') + ' in a ' + Math.round(document.getElementById('map').getBoundingClientRect().width) + ' px map'; });
+    var tops = await page.$$eval('#map .tm-btns .tm-btn', function (l) { return l.filter(function (b) { return !b.hidden; }).map(function (b) { return Math.round(b.getBoundingClientRect().top); }); });
+    var widths = await page.$$eval('#map .tm-btns .tm-btn', function (l) { return l.map(function (b) { return Math.round(b.getBoundingClientRect().width); }).join('+') + ' in a ' + Math.round(document.getElementById('map').getBoundingClientRect().width) + ' px map'; });
     // One row on a phone 360 px wide or more. On a narrower phone (320 px) the Chart | Satellite switch,
     // Find boat and Whole route need about 330 px, so Whole route goes to a second row (still inside a
     // 120 px map; live.js keeps the map at least the buttons' height + 60 px). The switch never splits.
@@ -782,7 +875,7 @@ var SCENARIOS = [
   { name: 'Plan map: no + and −; Satellite and Whole route; one finger scrolls the page, two fingers move the map', size: 'phone', shot: 'plan-map',
     opts: { noTrip: true, file: 'index.html', query: '#captain', waitFor: '#map .leaflet-control-container button' }, run: async function (page) {
     await page.locator('#map').scrollIntoViewIfNeeded();
-    await checkMapButtons(page, '#map', ['Chart', 'Satellite', 'Whole route']);
+    await checkMapButtons(page, '#map', ['Chart', 'Satellite', 'Whole route', 'Radar']);
     await checkSatToggle(page, '#map', true);
     await checkWholeRoute(page, '#map');
     var d = await page.evaluate(function () { return { drag: map.dragging.enabled(), pinch: map.touchZoom.enabled(), ta: getComputedStyle(document.getElementById('map')).touchAction }; });
@@ -1774,13 +1867,15 @@ function planSeed(opts) {
 }
 async function openPlan(browser, base, sizeName, opts) {
   opts = opts || {};
-  var s = SIZES[sizeName], state = { fail: !!opts.failForecast };
+  var s = SIZES[sizeName], state = { fail: !!opts.failForecast }, radarLog = [];
   var ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale,
     isMobile: s.w < 700 || sizeName === 'ipad', hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York',
     colorScheme: opts.scheme || 'light' });
+  if (opts.radarInit) await ctx.addInitScript(opts.radarInit);
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
     if (url.indexOf(base) === 0) return route.continue();
+    var sm = stubMap(route, url, opts, radarLog); if (sm) return sm;
     var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
     if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
@@ -1792,6 +1887,7 @@ async function openPlan(browser, base, sizeName, opts) {
   await ctx.addInitScript(planSeed(opts));
   if (opts.clockEt != null) await ctx.clock.setFixedTime(etAt(opts.clockEt));   // the page's clock, Eastern time today
   var page = await ctx.newPage();
+  page._cxRadar = radarLog;
   page.setDefaultTimeout(4000);
   var errors = [];
   page.on('pageerror', function (e) { errors.push(e.message); });
@@ -1898,10 +1994,15 @@ var PLAN_CHECKS = [
     ok(b.length >= 2, 'chips: ' + b.length);
     ok(b.every(function (x) { return x.h >= 44; }), 'a chip is ' + px(Math.min.apply(null, b.map(function (x) { return x.h; }))));
   } },
-  { name: 'Radar sits under the map; Whole route and full screen are on the map (Task 4.1; Dec 18)', run: async function (page) {
+  { name: 'Radar is a button on the map (Batch 10), off, with no bar or old Radar row under the map; Whole route and full screen are on the map', run: async function (page) {
     var m = await rect(page, '#map');
-    var r = await rect(page, '#radarBtn');
-    ok(r && r.shown && r.top >= m.bottom - 1, '#radarBtn not under the map');
+    ok(!(await page.$('#radarBtn')) && !(await page.$('#radarTime')), 'the old Radar on / Radar time row under the map is still there');
+    var bar = await rect(page, '#mapwrap .rbar');
+    ok(!bar || !bar.shown, 'the radar bar shows while Radar is off');
+    if (LEAFLET_DIR) {
+      var rb = await page.$eval('#map .tm-radar', function (b) { return b.getAttribute('aria-pressed'); }).catch(function () { return null; });
+      ok(rb === 'false', 'Radar button on the map is not there and off: ' + rb);
+    }
     ok(!(await page.$('#fullBtn')), 'the old Full screen button under the map is still there');
     ok(!(await page.$('#fitBtn')), 'the old Fit route button is still there');
     if (LEAFLET_DIR) {
@@ -2786,8 +2887,7 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures: nothing on load; a page scroll f
   });
   ok(!old.hint && !old.full && !old.fullWords, 'old hint or Full screen button still there: ' + JSON.stringify(old));
   ok(!old.words.length, 'two-finger words show outside the cover: ' + JSON.stringify(old.words));
-  var r = await rect(page, '#radarBtn'), m = await rect(page, '#map');
-  ok(r && r.shown && r.top >= m.bottom - 1, 'Radar on is not under the map');
+  ok(await page.$('#map .tm-radar'), 'no Radar button on the map');
   // A page scroll that starts above the map (the finger never starts on the map).
   await mapNearTop(page);
   var b0 = await gestState(page);
@@ -2893,7 +2993,7 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures: full-screen button in the top-ri
   ok(b.w >= 44 && b.h >= 44 && Math.abs(b.w - b.h) < 1, 'full-screen button not a 44 px square: ' + JSON.stringify(b));
   ok(b.svg && !b.text, 'full-screen button is not an icon: ' + JSON.stringify(b));
   ok(!b.overlap.length, 'buttons overlap the full-screen button: ' + b.overlap.join(', '));
-  await checkMapButtons(page, '#map', ['Chart', 'Satellite', 'Whole route']);
+  await checkMapButtons(page, '#map', ['Chart', 'Satellite', 'Whole route', 'Radar']);
   await gshot(page, 'fullscreen-button');
   await page.click('#map button[aria-label="View full screen"]'); await page.waitForTimeout(400);
   var s0 = await gestState(page);
@@ -2945,6 +3045,286 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures: a mouse wheel over the map scrol
   var lift = await fingers(page, [[mid[0], mid[1] + 100]], 0, -120, 0, false); await page.waitForTimeout(300);
   ok((await gestState(page)).text === 'Use two fingers to move the map', 'touch cover words after a wheel: ' + (await gestState(page)).text);
   await lift();
+} });
+
+// ---- Radar time slider and the dark chart (Batch 10; RJ, Dec 17) ----
+// Radar is off on every map until its button is tapped (Plan, Live and the tracking page). Then a slim
+// bar under the map holds a real slider through the last ~2 hours of radar pictures and any forecast
+// ones, opening on the latest real picture (a "Now" tick); no Play button and no animation. Pictures
+// load lazily (the one shown, then its neighbours) and nothing downloads while the page is hidden or on
+// Data Saver / 2G. One picture shows at a time; a few at most are kept.
+var RADAR = { radar: {}, tiles: true };
+var TIME_RE = /^\d{1,2}:\d\d [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7 /;
+function radarState(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel); if (!m) return null;
+    var mr = m.getBoundingClientRect();
+    var btn = m.querySelector('.tm-radar');
+    var bar = document.querySelector('.rbar');
+    var vis = function (e) { return !!e && !e.closest('[hidden]') && e.getBoundingClientRect().height > 0 && getComputedStyle(e).display !== 'none'; };
+    var r = bar && bar.querySelector('input[type=range]');
+    var pane = m.querySelector('.leaflet-cxRadar-pane');
+    var layers = pane ? Array.prototype.map.call(pane.querySelectorAll('.leaflet-layer'), function (l) {
+      var img = l.querySelector('img'), mt = img && /\/v2\/radar\/(?:nc)?(\d+)\//.exec(img.src);
+      return { op: parseFloat(l.style.opacity || '1'), time: mt ? +mt[1] : null, imgs: l.querySelectorAll('img').length };
+    }) : [];
+    var br = bar && bar.getBoundingClientRect();
+    var btns = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button'), function (b) { var q = b.getBoundingClientRect(); return { t: b.textContent.trim(), top: q.top, bottom: q.bottom, left: q.left, right: q.right }; });
+    var tick = bar && bar.querySelector('.rbar-now');
+    var tr = tick && vis(tick) ? tick.getBoundingClientRect() : null, rr = r && r.getBoundingClientRect();
+    var msg = bar && bar.querySelector('.rbar-msg');
+    return {
+      pressed: btn ? btn.getAttribute('aria-pressed') : null, btnText: btn ? btn.textContent.trim() : null,
+      bar: vis(bar), barTop: br ? br.top : 0, barBottom: br ? br.bottom : 0, mapBottom: mr.bottom, mapTop: mr.top,
+      overlap: br && vis(bar) ? btns.filter(function (b) { return b.left < br.right && b.right > br.left && b.top < br.bottom && b.bottom > br.top; }).map(function (b) { return b.t; }) : [],
+      range: r && vis(r) ? { type: r.type, min: +r.min, max: +r.max, value: +r.value, text: r.getAttribute('aria-valuetext'), label: r.getAttribute('aria-label') || (r.labels && r.labels[0] && r.labels[0].textContent), h: rr.height, w: rr.width, left: rr.left } : null,
+      label: bar && bar.querySelector('.rbar-time') && vis(bar.querySelector('.rbar-time')) ? bar.querySelector('.rbar-time').textContent.trim() : null,
+      msg: msg && vis(msg) ? msg.textContent.trim() : null,
+      tickX: tr ? (tr.left + tr.right) / 2 : null,
+      play: !!(bar && Array.prototype.some.call(bar.querySelectorAll('button'), function (b) { return /play|pause/i.test(b.textContent + (b.getAttribute('aria-label') || '')); })),
+      layers: layers, shown: layers.filter(function (l) { return l.op > 0; })
+    };
+  }, mapSel);
+}
+
+// Night: every pixel of the map picture (chart, radar, route, buttons) is near-black or a red, counted
+// from a screenshot (the Night scan above reads styles and cannot see inside map pictures).
+async function mapPixelsRed(page, mapSel) {
+  var buf = await page.locator(mapSel).screenshot();
+  var r = await page.evaluate(async function (b64) {
+    var img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    var c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    var x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    var d = x.getImageData(0, 0, c.width, c.height).data, bad = 0, n = 0, ex = null;
+    for (var i = 0; i < d.length; i += 4) {
+      var R = d[i], G = d[i + 1], B = d[i + 2], M = Math.max(R, G, B), m = Math.min(R, G, B); n++;
+      if (M <= 48) continue;
+      var h = 60 * ((G - B) / ((M - m) || 1)); if (h < 0) h += 360;
+      if (R < M || !((h <= 25 || h >= 335) && (M - m) / M >= 0.45)) { bad++; if (!ex) ex = [R, G, B]; }
+    }
+    return { bad: bad, n: n, ex: ex };
+  }, buf.toString('base64'));
+  ok(r.bad / r.n < 0.005, mapSel + ' in Night: ' + (Math.round(r.bad / r.n * 1000) / 10) + '% of pixels not red, e.g. rgb(' + r.ex + ')');
+}
+async function radarOn(page, mapSel) {
+  await page.locator(mapSel + ' .tm-radar').scrollIntoViewIfNeeded();
+  await page.click(mapSel + ' .tm-radar');
+  await page.waitForFunction(function () { var t = document.querySelector('.rbar .rbar-time'), m = document.querySelector('.rbar .rbar-msg'); return (t && /[AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7/.test(t.textContent) && t.getBoundingClientRect().height > 0) || (m && m.textContent.trim() && !/Loading/.test(m.textContent) && m.getBoundingClientRect().height > 0); }, null, { timeout: 5000 });
+}
+async function radarSettles(page, mapSel, time) {   // the picture taken at `time` is the one shown
+  await page.waitForFunction(function (a) {
+    var pane = document.querySelector(a[0] + ' .leaflet-cxRadar-pane'); if (!pane) return false;
+    var shown = Array.prototype.filter.call(pane.querySelectorAll('.leaflet-layer'), function (l) { return parseFloat(l.style.opacity || '1') > 0; });
+    return shown.length === 1 && shown[0].querySelector('img') && shown[0].querySelector('img').src.indexOf(a[1] + '/256/') > 0;
+  }, [mapSel, time], { timeout: 5000 });
+}
+function frameTimes(page) { return page.evaluate(function () { return window.CXRadar && CXRadar._last ? CXRadar._last.list.map(function (f) { return f.time; }) : null; }); }
+async function barShot(page, name) {
+  if (!SHOTS) return;
+  // The map and the bar under it, clear of the BETA banner and the tab bar.
+  await page.evaluate(function () {
+    var m = document.querySelector('#map'), b = document.querySelector('.rbar'); if (!m) return;
+    m.scrollIntoView({ block: 'start' });
+    var sc = document.getElementById('scroller') || document.scrollingElement;
+    sc.scrollTop -= 60;
+    if (b) { var nav = document.querySelector('nav.tabbar'), lim = nav ? nav.getBoundingClientRect().top : innerHeight; var over = b.getBoundingClientRect().bottom + 8 - lim; if (over > 0) sc.scrollTop += over; }
+  });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(SHOTS, name + '.png') });
+}
+// The whole slider check on one map (Plan, Live or the tracking page).
+async function radarFlow(page, mapSel, where, shotName) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: ' + where + ' radar check skipped)'); return; }
+  var s0 = await radarState(page, mapSel);
+  ok(s0.btnText === 'Radar' && s0.pressed === 'false', where + ': Radar button not there and off: ' + s0.btnText + ' ' + s0.pressed);
+  ok(!s0.bar, where + ': the radar bar shows while Radar is off');
+  ok(!page._cxRadar.length, where + ': radar downloaded while off: ' + page._cxRadar.length + ' requests');
+  await radarOn(page, mapSel);
+  var times = await frameTimes(page);
+  ok(times && times.length === 13 + 3, where + ': want 13 past + 3 forecast pictures, got ' + (times && times.length));
+  var now = 12;
+  await radarSettles(page, mapSel, times[now]);
+  var s = await radarState(page, mapSel);
+  ok(s.pressed === 'true', where + ': Radar not pressed after the tap');
+  ok(s.bar && s.barTop >= s.mapBottom - 1, where + ': the bar is not under the map (' + px(s.barTop) + ' vs map bottom ' + px(s.mapBottom) + ')');
+  ok(!s.overlap.length, where + ': the bar covers map buttons: ' + s.overlap.join(', '));
+  ok(s.range && s.range.type === 'range' && s.range.min === 0 && s.range.max === 15, where + ': no 0-15 slider: ' + JSON.stringify(s.range));
+  ok(s.range.value === now, where + ': does not open on the latest real picture: ' + s.range.value);
+  ok(s.range.h >= 44, where + ': the slider is ' + px(s.range.h) + ' tall (thumb under 44 px)');
+  ok(s.range.label && /radar/i.test(s.range.label), where + ': the slider has no name: ' + s.range.label);
+  ok(/^\d{1,2}:\d\d [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7 latest, (\d+ min ago|just now)$/.test(s.label), where + ': label "' + s.label + '"');
+  ok(s.range.text === s.label, where + ': aria-valuetext "' + s.range.text + '" is not the label');
+  ok(!s.play, where + ': there is a Play button');
+  ok(s.tickX !== null && Math.abs(s.tickX - (s.range.left + 22 + (s.range.w - 44) * now / 15)) <= 4, where + ': no "now" tick under the latest picture');
+  ok(s.shown.length === 1 && s.shown[0].time === times[now], where + ': shown layers ' + JSON.stringify(s.shown));
+  // No animation: the picture and its label stay put.
+  await page.waitForTimeout(2200);
+  var s2 = await radarState(page, mapSel);
+  ok(s2.range.value === now && s2.label === s.label && s2.shown.length === 1 && s2.shown[0].time === times[now], where + ': the radar moved by itself');
+  // Lazy: only the picture shown and its neighbours were fetched.
+  var got = {}; page._cxRadar.forEach(function (q) { if (q.tile) got[q.tile] = 1; });
+  var fetched = Object.keys(got).map(Number);
+  ok(fetched.every(function (t) { return Math.abs(times.indexOf(t) - now) <= 1; }), where + ': fetched pictures beyond the neighbours: ' + fetched.map(function (t) { return times.indexOf(t); }).join(','));
+  ok(fetched.indexOf(times[now]) >= 0, where + ': the latest picture was never fetched');
+  await barShot(page, shotName + '-now');
+  // Back one step with the keyboard: 10 minutes earlier.
+  await page.focus('.rbar input[type=range]');
+  await page.keyboard.press('ArrowLeft');
+  await radarSettles(page, mapSel, times[now - 1]);
+  s = await radarState(page, mapSel);
+  ok(TIME_RE.test(s.label) && /\d+ min ago$/.test(s.label) && !/latest/.test(s.label) && s.range.text === s.label, where + ': one step back: "' + s.label + '"');
+  ok(s.shown.length === 1, where + ': ' + s.shown.length + ' pictures showing at once');
+  // Ahead into the forecast.
+  await page.keyboard.press('End');
+  await radarSettles(page, mapSel, times[15]);
+  s = await radarState(page, mapSel);
+  ok(/^\d{1,2}:\d\d [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7 forecast$/.test(s.label) && s.range.value === 15, where + ': last step: "' + s.label + '"');
+  await barShot(page, shotName + '-forecast');
+  // All the way back: about 2 hours ago. A few layers kept at most.
+  await page.keyboard.press('Home');
+  await radarSettles(page, mapSel, times[0]);
+  s = await radarState(page, mapSel);
+  ok(/\u00b7 (1 hr \d+ min|2 hr( \d+ min)?) ago$/.test(s.label) && s.range.value === 0, where + ': first step: "' + s.label + '"');
+  ok(s.layers.length <= 4, where + ': ' + s.layers.length + ' radar layers kept');
+  // Off again: the bar and every radar layer go.
+  await page.click(mapSel + ' .tm-radar'); await page.waitForTimeout(200);
+  s = await radarState(page, mapSel);
+  ok(s.pressed === 'false' && !s.bar && !s.layers.length, where + ': after Radar off: ' + JSON.stringify({ p: s.pressed, bar: s.bar, layers: s.layers.length }));
+}
+PLAN_SCENARIOS.push({ name: 'Radar slider (Plan, Dark): off by default; on opens the latest picture with a Now tick; drag back and ahead; no animation; lazy', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (h) {
+  await radarFlow(h.page, '#map', 'Plan', 'b10-plan-radar-dark');
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider (Plan, Night): the bar and the radar are red only (Night scan)', size: 'phone',
+  opts: Object.assign({ look: 'night', scheme: 'dark' }, RADAR), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await barShot(page, 'b10-plan-radar-night');
+  await nightOk(page, 'Plan with radar on', '#mapwrap');
+  await mapPixelsRed(page, '#map');
+  var f = await page.$eval('#map .leaflet-cxRadar-pane', function (e) { return getComputedStyle(e).filter; });
+  ok(f && f !== 'none' && /sepia|hue-rotate/.test(f), 'Night: the radar picture is not turned red: ' + f);
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider (Plan, iPad, after an ended trip): the bar fits under the map', size: 'ipad',
+  opts: Object.assign({ look: 'dark', scheme: 'dark', trip: 'ended' }, RADAR), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  var s = await radarState(page, '#map');
+  ok(s.bar && s.barTop >= s.mapBottom - 1 && !s.overlap.length && s.range && s.range.h >= 44, 'iPad bar: ' + JSON.stringify({ bar: s.bar, top: s.barTop, mb: s.mapBottom, ov: s.overlap }));
+  await barShot(page, 'b10-plan-radar-ipad');
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider: no list fetched when RainViewer cannot be reached; a plain message, no errors', size: 'phone',
+  opts: { radar: { fail: true }, tiles: true }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var s = await radarState(page, '#map');
+  ok(s.bar && /Radar unavailable right now/.test(s.msg || ''), 'message: ' + s.msg);
+  ok(!s.range, 'a slider shows with no pictures');
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider: on Data Saver or 2G nothing downloads; the bar says why', size: 'phone',
+  opts: Object.assign({ radarInit: 'try{Object.defineProperty(navigator,"connection",{configurable:true,value:{saveData:true,effectiveType:"4g",addEventListener:function(){},removeEventListener:function(){}}});}catch(e){}' }, RADAR), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  await page.waitForTimeout(500);
+  var s = await radarState(page, '#map');
+  ok(!page._cxRadar.length, page._cxRadar.length + ' radar requests on Data Saver');
+  ok(s.bar && /Data Saver|weak signal/.test(s.msg || ''), 'message: ' + s.msg);
+} });
+PLAN_SCENARIOS.push({ name: 'Radar slider: while the page is hidden nothing downloads; it catches up when the page is back', size: 'phone',
+  opts: Object.assign({ radarInit: 'window.__hid=false;Object.defineProperty(document,"hidden",{configurable:true,get:function(){return window.__hid;}});Object.defineProperty(document,"visibilityState",{configurable:true,get:function(){return window.__hid?"hidden":"visible";}});' }, RADAR), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await page.evaluate(function () { window.__hid = true; document.dispatchEvent(new Event('visibilitychange')); });
+  var n = page._cxRadar.length;
+  await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.value = 3; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(700);
+  ok(page._cxRadar.length === n, (page._cxRadar.length - n) + ' radar requests while the page was hidden');
+  await page.evaluate(function () { window.__hid = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await radarSettles(page, '#map', t[3]);
+} });
+// The dark chart (captain maps in Dark and Night; the tracking page keeps the light chart).
+PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart tiles are darkened, the satellite and radar are not; one screenshot per style option', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  var st = await page.evaluate(function () {
+    var m = document.getElementById('map'), c = m.querySelector('.tm-chart');
+    return { style: m.getAttribute('data-chart'), styles: window.CHART_STYLES || null, chart: c ? getComputedStyle(c).filter : null };
+  });
+  ok(st.styles && st.styles.length >= 2 && st.styles.indexOf(st.style) >= 0, 'no chart style options: ' + JSON.stringify(st));
+  ok(st.chart && st.chart !== 'none', 'Dark: the chart is not darkened: ' + st.chart);
+  for (var i = 0; i < st.styles.length; i++) {
+    await page.evaluate(function (k) { document.getElementById('map').setAttribute('data-chart', k); }, st.styles[i]);
+    await page.waitForTimeout(150);
+    await barShot(page, 'b10-chart-dark-' + st.styles[i]);
+  }
+  await page.evaluate(function (k) { document.getElementById('map').setAttribute('data-chart', k); }, st.style);
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  var rp = await page.$eval('#map .leaflet-cxRadar-pane', function (e) { return getComputedStyle(e).filter; });
+  ok(rp === 'none', 'Dark: the radar picture is filtered too: ' + rp);
+  await page.click(mapBtn('#map', 'Satellite')); await page.waitForTimeout(300);
+  var sat = await page.evaluate(function () { var c = document.querySelector('#map .tm-sat'); return c ? getComputedStyle(c).filter : null; });
+  ok(sat === 'none', 'Dark: the satellite picture is filtered: ' + sat);
+  await page.click(mapBtn('#map', 'Chart')); await page.waitForTimeout(100);
+} });
+PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Light): the chart keeps its own colours', size: 'phone',
+  opts: { look: 'light', tiles: true }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  var f = await page.evaluate(function () { var c = document.querySelector('#map .tm-chart'); return c ? getComputedStyle(c).filter : null; });
+  ok(f === 'none', 'Light: the chart is filtered: ' + f);
+  await barShot(page, 'b10-chart-light');
+} });
+SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slider under the Live map; the chart is dark', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (page) {
+  await radarFlow(page, '#map', 'Live', 'b10-live-radar');
+  var f = await page.evaluate(function () { var c = document.querySelector('#map .tm-chart'); return c ? getComputedStyle(c).filter : null; });
+  ok(f && f !== 'none', 'Live Dark: the chart is not darkened: ' + f);
+} });
+SCENARIOS.push({ name: 'Radar slider (Live, Night): red only', size: 'phone',
+  opts: Object.assign({ look: 'night', scheme: 'dark' }, RADAR), run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await barShot(page, 'b10-live-radar-night');
+  await nightOk(page, 'Live with radar on');
+  await mapPixelsRed(page, '#map');
+} });
+SCENARIOS.push({ name: 'Radar slider (tracking page): off by default, works the same, saves nothing; the chart stays light', size: 'phone',
+  opts: Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, scheme: 'dark', waitFor: '#map .leaflet-control-container button' }, RADAR), run: async function (page) {
+  await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+  var before = await page.evaluate(function () { return Object.keys(localStorage).sort().join(); });
+  await radarFlow(page, '#map', 'tracking page', 'b10-family-radar');
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await barShot(page, 'b10-family-radar-on');
+  var after = await page.evaluate(function () { return Object.keys(localStorage).sort().join(); });
+  ok(after === before, 'the tracking page saved something: ' + before + ' -> ' + after);
+  var lab = await page.$eval('.rbar .rbar-time', function (e) { return e.textContent; });
+  ok(/^\d{1,2}:\d\d [AP]M [A-Z]{2,5} \u00b7 /.test(lab), 'tracking page radar time has no zone name: ' + lab);
+  var f = await page.evaluate(function () { var c = document.querySelector('#map .tm-chart'); return c ? getComputedStyle(c).filter : null; });
+  ok(f === 'none', 'the tracking page chart is darkened: ' + f);
+} });
+SCENARIOS.push({ name: 'Radar slider (tracking page, iPad)', size: 'ipad',
+  opts: Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, RADAR), run: async function (page) {
+  await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map');
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  var s = await radarState(page, '#map');
+  ok(s.bar && s.barTop >= s.mapBottom - 1 && !s.overlap.length, 'iPad tracking bar: ' + JSON.stringify({ bar: s.bar, top: s.barTop, mb: s.mapBottom }));
+  await barShot(page, 'b10-family-radar-ipad');
 } });
 
 async function runPlan(browser, base, report, shot) {

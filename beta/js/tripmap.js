@@ -26,20 +26,29 @@ function tripHeading(a, b) {
 // picture only up close (Auto). The side that is on is filled, like Crossing / Just
 // tracking. The captain's choice is remembered on his device; the family page saves
 // nothing, so there it lasts for the visit only.
+// The dark chart (Batch 10): on the captain's maps, in Dark, the chart tiles go dark like a
+// chartplotter (css/look.css, by data-chart); Night keeps its red chart; satellite and radar are
+// never filtered. The tracking page keeps the calm light chart. CHART_STYLE picks one of the
+// options for RJ to choose from screenshots: 'deep' (inverted to navy water and dark land, light
+// labels), 'dim' (the day chart dimmed) or 'teal' (inverted and tinted to the app's teal).
+// Only CSS filters on the same free Esri tiles: no new tile source.
+var CHART_STYLES = ['deep', 'dim', 'teal'];
+var CHART_STYLE = 'deep';
 function addChartLayers(map) {
   var KEY = 'cx:beta:mapSat';
   var remember = !/family\.html$/.test(location.pathname);
+  if (remember) { map.getContainer().classList.add('tm-captain'); map.getContainer().setAttribute('data-chart', CHART_STYLE); }
   var always = false;
   if (remember) { try { always = localStorage.getItem(KEY) === '1'; } catch (e) {} }
   var SAT_ZOOM = 11;
   var esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var ocean = L.layerGroup([
-    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, attribution: 'Tiles ©\uFE0E Esri, GEBCO, NOAA, Garmin' }),
-    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13 })
+    L.tileLayer(esri + 'Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, className: 'tm-chart', attribution: 'Tiles ©\uFE0E Esri, GEBCO, NOAA, Garmin' }),
+    L.tileLayer(esri + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 13, className: 'tm-chart' })
   ]);
   var sat = L.layerGroup([
-    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, attribution: 'Imagery ©\uFE0E Esri, Maxar, Earthstar Geographics' }),
-    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18 })
+    L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, className: 'tm-sat', attribution: 'Imagery ©\uFE0E Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 18, className: 'tm-sat' })
   ]);
   var seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 17, attribution: '©\uFE0E OpenSeaMap' });
   function pick() {
@@ -137,6 +146,10 @@ function makeTripMap(element, opts) {
   if (!opts.pick) {
     btn = chart.addButton('Find boat', function () { recenter(); });
     chart.addButton('Whole route', function () { wholeRoute(); showFollow(); });
+    // Radar with its time slider (Batch 10): Live and the tracking page too (followers can check
+    // the weather ahead of the boat; nothing is saved on their phone).
+    // On the tracking page, times are the follower's own, with the zone name, as on the rest of that page.
+    if (typeof CXRadar !== 'undefined') CXRadar.attach(map, { zone: /family\.html$/.test(location.pathname) ? 'local' : undefined });
   }
   function showFollow() {
     if (btn) btn.classList.toggle('tm-wait', !boatPos);   // unseen and untappable, its place kept
