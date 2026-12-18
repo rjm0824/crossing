@@ -8,7 +8,7 @@
 #
 # The argument is next/'s new version (next/sw.js VERSION and next/version.json).
 # Use a new one each run (n1, n2, ...) so phones swap the whole saved copy.
-# Safe to run again after more beta pull requests merge: next/ is always
+# Fine to run again after more beta pull requests merge: next/ is always
 # rebuilt from scratch from beta/ plus the next-only files in
 # tools/promote/next-only/ (the one-time data migration and its checks).
 #
