@@ -205,7 +205,7 @@ var TripMath = (function () {
     var route = read.route || {};
     var points = route.points || [];
     out.leftNm = points.length ? leftNm(last, points) : null;
-    out.sogKt = isNum(last.sog) ? last.sog : null;
+    out.sogKt = isNum(last.sog) && last.sog <= 80 ? last.sog : null;   // over 80 kt is a GPS jump (Batch 13)
     out.motion = motion(out.sogKt, route.cruiseKt);
     out.etaMs = etaMs(last.t, out.leftNm, out.sogKt);
     out.etaPast = out.etaMs !== null && out.etaMs < nowMs;

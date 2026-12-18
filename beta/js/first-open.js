@@ -22,7 +22,17 @@ var FirstOpen = (function () {
   function setupUrl(path) {
     return String(path || '').split('/').pop() === 'live.html' ? 'setup.html?first=1&from=live' : 'setup.html?first=1';
   }
-  return { needsSetup: needsSetup, setupUrl: setupUrl };
+  // Batch 13: the plain Plan link (/beta/) on a phone with a saved setup, boat
+  // or trip is the captain's: it opens as #captain, with the tab bar.
+  function captainMode(o) {
+    var page = String(o.path || '').split('/').pop();
+    if (page !== '' && page !== 'index.html') return false;
+    if (o.framed) return false;
+    if (String(o.hash || '').indexOf('#captain') === 0) return false;
+    var s = o.store;
+    return !!(s.get('cx:beta:setup') || s.get('cx:beta:boat') || s.get('cx:beta:trip'));
+  }
+  return { needsSetup: needsSetup, setupUrl: setupUrl, captainMode: captainMode };
 })();
 if (typeof window !== 'undefined') {
   (function () {
@@ -35,6 +45,12 @@ if (typeof window !== 'undefined') {
       })) {
         ls.setItem('cx:beta:setupOffered', String(Date.now()));
         location.replace(FirstOpen.setupUrl(location.pathname));
+      } else if (!location.hash && FirstOpen.captainMode({
+        path: location.pathname, hash: location.hash, search: location.search,
+        store: { get: function (k) { return ls.getItem(k); } },
+        framed: window.self !== window.top
+      }) && history.replaceState) {
+        history.replaceState(null, '', location.pathname + location.search + '#captain');
       }
     } catch (e) {}
   })();

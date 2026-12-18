@@ -141,6 +141,9 @@ body.tp{
 .tp .note.quiet{color:var(--soft);background:none;padding:2px 0}
 .tp .alert{border-radius:16px;padding:14px 16px;background:var(--badbg);border:1px solid var(--badline);color:var(--badink);display:flex;flex-direction:column;gap:8px;font-size:15px}
 .tp .alert b{font-size:17px}
+.tp .alert .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+.tp .alert .odSteps a{color:inherit;text-decoration:underline;font-weight:700;white-space:nowrap}
+#radioCard a{color:var(--accent);font-weight:700;text-decoration:underline}
 .tp .bigbtn{min-height:52px;border:none;border-radius:14px;background:var(--accent);color:var(--onaccent);font-size:17px;font-weight:700;cursor:pointer;padding:10px 14px;width:100%}
 .tp .bigbtn.go{background:var(--gofill);color:var(--ongo)}
 .tp .bigbtn.plain{background:var(--panel);color:var(--ink);border:1px solid var(--edge)}
@@ -260,6 +263,11 @@ header{flex-wrap:wrap}
 .tp #ready .firstSlot:empty,.tp #ready #nameSlot:empty,.tp #ready #inviteSlot:empty,.tp #ready #hpSlot:empty{display:none}
 .tp #ready .startBtn,.tp #ended .startBtn{min-height:58px;font-size:19px}
 .tp #ready .startSays{margin-top:-4px;text-align:center;font-size:14px}
+/* Batch 13: "This starts the trip now" above Start; the practice link under it */
+.tp #ready .startNow{margin:4px 0 0;font-size:15px;font-weight:600;text-align:center}
+.tp #ready .practiceRow{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:6px}
+.tp #ready .practiceRow .linkrow{min-height:44px;display:flex;align-items:center;font-weight:600;font-size:16px}
+.tp #live .linkLine{font-weight:700}
 .tp #ready .adj{border:1px solid var(--line);border-radius:14px}
 .tp #ready .adjBtn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 16px 2px 14px;background:none;border:0;font:inherit;font-size:17px;font-weight:700;color:var(--ink);text-align:left;cursor:pointer}
 .tp #ready .chev{flex:none;width:10px;height:10px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);margin-top:-5px;transition:transform .15s}
