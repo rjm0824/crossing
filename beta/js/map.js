@@ -34,18 +34,25 @@ function mapGestures(touch){
   const TWO='Use two fingers to move the map';
   const WHEEL='Use '+(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'\u2318':'ctrl')+' + scroll to zoom the map';
   cover.textContent=TWO;
-  let hideT=null,start=null;
-  const show=words=>{clearTimeout(hideT);if(cover.textContent!==words)cover.textContent=words;cover.classList.add('show');};
-  const hideSoon=()=>{clearTimeout(hideT);hideT=setTimeout(()=>cover.classList.remove('show'),1000);};
-  const hideNow=()=>{clearTimeout(hideT);cover.classList.remove('show');};
+  cover.setAttribute('aria-hidden','true');   // purely visual: a screen reader has nothing to say here
+  // Quiet period (RJ, Dec 18): after the cover hides it stays away for 3 s, unless the one finger
+  // has stayed down and moved for over 300 ms (a real drag, not another flick of page scrolling).
+  const QUIET=3000,HOLD=300;
+  let hideT=null,start=null,lastHid=-1e9;
+  const show=words=>{clearTimeout(hideT);if(cover.textContent!==words)cover.textContent=words;if(!cover.classList.contains('show'))cover.classList.add('show');};
+  const hideNow=()=>{clearTimeout(hideT);if(cover.classList.contains('show')){cover.classList.remove('show');lastHid=Date.now();}};
+  const hideSoon=()=>{clearTimeout(hideT);hideT=setTimeout(hideNow,1000);};
   box.addEventListener('touchstart',e=>{
-    if(e.touches.length===1){const t=e.touches[0];start={x:t.clientX,y:t.clientY};}
+    if(e.touches.length===1){const t=e.touches[0];start={x:t.clientX,y:t.clientY,t0:0};}
     else{start=null;hideNow();}           // two fingers: they move the map; no cover
   },{passive:true});
   box.addEventListener('touchmove',e=>{
     if(mapFull||!start||e.touches.length!==1||map.dragging.enabled())return;
     const t=e.touches[0];
-    if(Math.hypot(t.clientX-start.x,t.clientY-start.y)>8)show(TWO);   // a drag, not a tap
+    if(Math.hypot(t.clientX-start.x,t.clientY-start.y)<=8)return;   // a tap, not a drag
+    const now=Date.now();
+    if(!start.t0)start.t0=now;                                        // the drag began
+    if(now-lastHid>=QUIET||now-start.t0>HOLD)show(TWO);
   },{passive:true});
   const lifted=e=>{if(!e.touches.length){start=null;if(cover.classList.contains('show'))hideSoon();}};
   box.addEventListener('touchend',lifted,{passive:true});
@@ -53,7 +60,8 @@ function mapGestures(touch){
   // A plain wheel goes to the page, not the map (caught before Leaflet's own wheel zoom).
   box.addEventListener('wheel',e=>{
     if(mapFull||e.ctrlKey||e.metaKey){if(cover.textContent===WHEEL)hideNow();return;}
-    e.stopPropagation();show(WHEEL);hideSoon();
+    if(e.target===box)e.stopImmediatePropagation();else e.stopPropagation();   // on the container itself, Leaflet's own listener is on the same node
+    show(WHEEL);hideSoon();
   },{capture:true,passive:true});
   // The full-screen button: Google's corners-out icon; corners-in to close.
   const OUT='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/></svg>';
@@ -62,8 +70,23 @@ function mapGestures(touch){
   fs.type='button';
   box.classList.add('has-mapfs');
   L.DomEvent.disableClickPropagation(fs);
+  // While full screen is open, nothing behind it can be reached (Tab, a screen reader, a stray tap):
+  // every sibling along the way from the map up to <body> is made inert, and put back on close.
+  // The tab bar is already hidden in full screen (frame.css); a bottom thumb bar, if the page has one,
+  // is inert too, so Exit full screen (or Esc) is the only way out.
+  let inerted=[];
+  const lock=on=>{
+    inerted.forEach(el=>el.removeAttribute('inert'));inerted=[];
+    if(!on)return;
+    for(let n=document.getElementById('mapwrap');n&&n!==document.body;n=n.parentElement){
+      Array.prototype.forEach.call(n.parentElement.children,sib=>{
+        if(sib!==n&&!sib.hasAttribute('inert')&&!/^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)){sib.setAttribute('inert','');inerted.push(sib);}
+      });
+    }
+  };
   const setFs=on=>{
     mapFull=on;document.body.classList.toggle('mapfull',on);
+    lock(on);fs.setAttribute('aria-pressed',on?'true':'false');
     fs.innerHTML=on?IN:OUT;
     const words=on?'Exit full screen':'View full screen';
     fs.setAttribute('aria-label',words);fs.title=words;

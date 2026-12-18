@@ -2752,6 +2752,12 @@ async function fingers(page, pts, dx, dy, spread, lift) {
   if (lift === false) return end;
   await end(); return null;
 }
+async function flick(page, x, y, dy) {   // a quick flick: about 100 ms from touch to lift
+  var cdp = await page.context().newCDPSession(page), n = 6;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x, y: y, id: 0 }] });
+  for (var k = 1; k <= n; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x, y: y + dy * k / n, id: 0 }] }); await page.waitForTimeout(8); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
+}
 async function mapMid(page) {
   var m = await rect(page, '#map'), vh = await page.evaluate(function () { return innerHeight; });
   return [Math.round((m.left + m.right) / 2), Math.round(Math.max(m.top, 0) + (Math.min(m.bottom, vh) - Math.max(m.top, 0)) / 2)];
@@ -2821,6 +2827,31 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures (' + lk + '): one finger scrolls 
   ok(!s2.show && s2.op === 0, 'the cover still shows 1.7 s after lifting: ' + JSON.stringify(s2));
 } });
 });
+PLAN_SCENARIOS.push({ name: 'Plan map gestures: quiet period: two quick flicks on the map within 3 s show the cover once; a held drag over 300 ms brings it back; the cover is hidden from screen readers', size: 'phone', run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
+  await mapNearTop(page); await gestWatch(page);
+  ok(await page.$eval(GEST, function (g) { return g.getAttribute('aria-hidden') === 'true'; }), 'the cover is not aria-hidden');
+  var mid = await mapMid(page);
+  await flick(page, mid[0], mid[1] + 120, -60);   // flick one
+  await page.waitForTimeout(1500);                          // cover hidden (about 1 s after lifting)
+  ok(!(await gestState(page)).show, 'cover still showing 1.5 s after flick one');
+  await mapNearTop(page); mid = await mapMid(page);
+  await flick(page, mid[0], mid[1] + 120, -60);   // flick two, well inside 3 s of the hide
+  await page.waitForTimeout(300);
+  var s1 = await gestState(page);
+  ok(s1.shown === 1, 'two quick flicks showed the cover ' + s1.shown + ' times (want 1)');
+  ok(!s1.show, 'the cover showed again inside the quiet period');
+  // A finger that stays down and keeps moving for over 300 ms still brings it back.
+  await mapNearTop(page); mid = await mapMid(page);
+  var cdp = await page.context().newCDPSession(page);
+  var pt = function (k) { return [{ x: mid[0], y: mid[1] + 120 - k * 6, id: 0 }]; };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(0) });
+  for (var k = 1; k <= 14; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(k) }); await page.waitForTimeout(50); }
+  var s2 = await gestState(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
+  ok(s2.show && s2.shown === 2, 'a held drag did not bring the cover back inside the quiet period: ' + JSON.stringify({ show: s2.show, shown: s2.shown }));
+} });
 PLAN_SCENARIOS.push({ name: 'Plan map gestures: two fingers move and zoom the map, with no cover', size: 'phone', run: async function (h) {
   var page = h.page;
   if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: gesture check skipped)'); return; }
@@ -2868,10 +2899,19 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures: full-screen button in the top-ri
   var s1 = await gestState(page);
   ok(moved(s0, s1), 'in full screen one finger did not move the map');
   ok(s1.shown === 0, 'the cover showed in full screen');
+  var fsa = await page.evaluate(function () {
+    var f = document.querySelector('#map .mapfs'), sib = [];
+    for (var n = document.getElementById('mapwrap'); n && n !== document.body; n = n.parentElement)
+      Array.prototype.forEach.call(n.parentElement.children, function (x) { if (x !== n && !/^(SCRIPT|STYLE|LINK)$/.test(x.tagName) && !x.hasAttribute('inert')) sib.push(x.tagName + '.' + x.className); });
+    return { pressed: f.getAttribute('aria-pressed'), notInert: sib, wrapInert: !!document.getElementById('mapwrap').closest('[inert]') };
+  });
+  ok(fsa.pressed === 'true' && !fsa.notInert.length && !fsa.wrapInert, 'full screen: aria-pressed or inert wrong: ' + JSON.stringify(fsa));
   await gshot(page, 'fullscreen-open');
   await page.click('#map button[aria-label="Exit full screen"]'); await page.waitForTimeout(400);
   var s2 = await gestState(page);
   ok(!s2.full && await page.$('#map button[aria-label="View full screen"]'), 'Exit full screen did not close it');
+  var after = await page.evaluate(function () { return { pressed: document.querySelector('#map .mapfs').getAttribute('aria-pressed'), inert: document.querySelectorAll('[inert]').length }; });
+  ok(after.pressed === 'false' && after.inert === 0, 'after closing: ' + JSON.stringify(after));
   ok(!(await page.evaluate(function () { return map.dragging.enabled(); })), 'after full screen one finger still moves the map');
 } });
 PLAN_SCENARIOS.push({ name: 'Plan map gestures: a mouse wheel over the map scrolls the page and says "Use ctrl + scroll to zoom the map"; ctrl + wheel zooms', size: 'ipad', run: async function (h) {
