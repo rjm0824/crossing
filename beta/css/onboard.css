@@ -31,7 +31,7 @@ button,input{font:inherit}
 /* Step header */
 .ob-head{background:var(--ob-navy);color:#fff}
 .ob-head .ob-in{padding:12px 20px 14px;display:flex;flex-direction:column;gap:10px}
-.ob-head .row{display:flex;align-items:center;justify-content:space-between}
+.ob-head .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
 .ob-back{min-width:64px;min-height:44px;border:1px solid var(--ob-navyline);background:transparent;color:#fff;border-radius:10px;font-size:14px;padding:0 12px;cursor:pointer}
 .ob-count{font-size:14px;color:var(--ob-mist)}
 .ob-bars{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:4px}
@@ -200,3 +200,33 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 /* Map credits follow the look; the map tiles do not (Batch 10). */
 :root .leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
 :root .leaflet-container .leaflet-control-attribution a{color:var(--accent)}
+
+/* Setup as one page (Batch 7b): sections, hints, problems beside their box, a short sticky Save. */
+.obform .ob-body .ob-in{gap:14px;padding-bottom:24px}
+.ob-sec{display:flex;flex-direction:column;gap:10px;scroll-margin-top:12px}
+.ob-sec+.ob-sec{padding-top:10px;border-top:1px solid var(--ob-line)}
+.ob-sec h2{font-size:20px;font-weight:800;margin:6px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.obfield>label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;font-weight:600;color:var(--ob-ink)}
+.obfield .fhint{font-size:14px;color:var(--ob-soft)}
+.obfield.est .fhint{color:var(--ob-warn);font-weight:600}
+.ftag{display:inline-block;font-size:14px;font-weight:700;line-height:1.3;border-radius:999px;padding:1px 8px;letter-spacing:0}
+.ftag.need{color:var(--ob-accent);background:var(--tint)}
+.ftag.friend{color:var(--ob-go);background:var(--ob-gobg)}
+.ferr{margin:0;font-size:15px;font-weight:700;color:var(--bad);background:var(--badbg);border-left:4px solid var(--badline);border-radius:6px;padding:6px 10px}
+.ferr:empty{display:none}
+/* A focused box stays clear of the Save bar (its height is --obfoot, set by onboard.js). */
+.obform input,.obform button{scroll-margin-bottom:calc(var(--obfoot,96px) + 12px)}
+.obfield.bad input{border:2px solid var(--bad)}
+.obfield .linkbtn{align-self:flex-start}
+.obform .photocard .addphoto{min-height:96px}
+.obform .ob-foot .ob-in{padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+.obform .ob-foot .obresult{margin:0 0 6px;font-size:14px}
+.obform .ob-next{min-height:50px}
+.obform .ob-card.ob-help a{color:var(--ob-accent)}
+/* Batch 7b contrast fixes (the old steps' controls are now on the checked page): edges 3:1, Night tags on black. */
+.ob-back{border-color:var(--ob-mist)}
+.obfield.est input{border-color:var(--ob-warn)}
+.presets button,.obform .switchrow{border-color:var(--edge)}
+.presets button.on{border-color:var(--ob-accent)}
+:root[data-look=night] .ftag,:root[data-look=night] .stag{background:transparent;border:1px solid var(--edge)}
+:root[data-look=night] .presets button.on{background:var(--ob-panel)}

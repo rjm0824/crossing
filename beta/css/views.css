@@ -1,0 +1,46 @@
+/* ---------- Live: two views below the map (Batch 9) ----------
+   Live (the numbers and Trip tools) and Route weather, one at a time on a phone:
+   swipe sideways in this area or tap a tab (the tabs and dots sit under the views,
+   so on a short screen Trip tools keeps its place above the thumb bar). The map above never swipes. From
+   760 px wide (iPad) both show side by side, with no tabs. Loaded by live.html only. */
+.tp #live .views{display:flex;flex-direction:column;gap:2px}
+.tp #live .viewTabs{order:2;display:flex;align-items:center;justify-content:center;gap:2px}   /* under the views, as a phone's page dots; first for screen readers */
+.tp #live .viewTabs [role=tab]{min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--soft);
+  font:inherit;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tp #live .viewTabs [role=tab][aria-selected=true]{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+.tp #live .viewTabs [role=tab]:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.tp #live .vDots{display:inline-flex;gap:6px;padding:0 2px}
+.tp #live .vDots i{display:block;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--soft);box-sizing:border-box}
+.tp #live .vDots i.on{background:var(--ink);border-color:var(--ink)}
+.tp #live .viewWin{overflow:hidden;touch-action:pan-y pinch-zoom;transition:height .25s ease}
+.tp #live .viewTrack{display:flex;align-items:flex-start;transition:transform .25s ease;will-change:transform}
+.tp #live .pane{flex:0 0 100%;min-width:0;display:flex;flex-direction:column;gap:5px}
+.tp #live .pane.off{visibility:hidden}
+@media (prefers-reduced-motion:reduce){.tp #live .viewWin,.tp #live .viewTrack{transition:none}}
+/* iPad and wider: both views side by side; no tabs, no swipe. */
+@media (min-width:760px){
+  .tp #live .viewTabs{display:none}
+  .tp #live .viewWin{overflow:visible;height:auto!important}
+  .tp #live .viewTrack{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;transform:none!important}
+  .tp #live .pane.off{visibility:visible}
+  .tp #live .pane .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Route weather */
+.tp #live .rw{gap:6px}
+.tp #live .rw .rwTitle{margin:0}
+.tp #live .rwHead{margin:0;font-size:15px;font-weight:600;line-height:1.3}
+.tp #live .rwFrom,.tp #live .rwNote{margin:0;font-size:14px;line-height:1.35;color:var(--soft)}
+.tp #live .rwList{list-style:none;margin:0;padding:0}
+.tp #live .rwList:empty{display:none}
+.tp #live .rwList li{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.3}
+.tp #live .rwTop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 8px}
+.tp #live .rwName{font-weight:700}
+.tp #live .rwSmall{font-size:14px;color:var(--soft)}
+.tp #live .rw .g{color:var(--go)}.tp #live .rw .m{color:var(--maybe)}.tp #live .rw .n{color:var(--no);font-weight:700}
+.tp #live .rw .lv{flex:none;font-size:14px;font-weight:800;letter-spacing:.2px;border-radius:999px;padding:1px 8px}
+.tp #live .rw .lv.go{background:var(--gofill);color:var(--ongo)}.tp #live .rw .lv.maybe{background:var(--maybefill);color:var(--onmaybe)}.tp #live .rw .lv.no{background:var(--nofill);color:var(--onno)}
+/* Night: within, near and over your limits by shape as well as words (as the Plan page). */
+:root[data-look=night] .tp #live .rw .lv.maybe{border:2px solid var(--ink)}
+:root[data-look=night] .tp #live .rw .lv.no{border:2px dashed var(--ink)}
+.tp #live #rwAgain{min-height:44px;font-size:16px}

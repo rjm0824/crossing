@@ -7,13 +7,13 @@
 <meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Crossing</title>
-<link rel="stylesheet" href="css/look.css?v=m10">
+<link rel="stylesheet" href="css/look.css?v=m10e">
 <script src="js/sun.js?v=n6b"></script>
 <script src="js/look.js?v=n6c"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=r11b">
+<link rel="stylesheet" href="css/app.css?v=r11c">
 <link rel="stylesheet" href="css/tips.css?v=w6d">
-<link rel="stylesheet" href="css/frame.css?v=ux5">
+<link rel="stylesheet" href="css/frame.css?v=r11c">
 </head>
 <body class="planpg" data-tab="plan">
 <div class="preview" id="previewBar">BETA · trying new features, not the crossing copy</div>
@@ -41,6 +41,7 @@
     <div class="howbody">
       <p class="note"><span id="depHow">Tap a time to see it; your pick is saved on this device. ★ marks the best departure.</span> <span id="depFrom">Departure options from the Palm Beach Inlet.</span></p>
       <p class="note" id="callHow">The call scores seas and wind at each point along the route at the hour you'd pass it (cruise ~26 kt / 30 mph). Your limits: under 3 ft = go; 3–4 ft = crossable, not comfortable; over 4 ft = no; no north wind against the Gulf Stream.</p>
+      <p class="note" id="periodHow">Wave period is off. Turn it on in Menu → Settings to count it.</p>
       <p class="note"><b>A draft, not a decision:</b> check NWS and your charts, then make the call.</p>
       <p class="note">Best day this week: the best departure for each day that arrives before dark (mornings; today, the times still ahead), scored the same way. Tap a day to plan it.</p>
       <p class="note models" id="models"></p>
@@ -74,7 +75,7 @@
       <li><svg class="legsw" width="36" height="12" viewBox="0 0 36 12" aria-hidden="true" focusable="false"><line class="leg-case leg-case-no" x1="4" y1="6" x2="32" y2="6"/><line class="leg leg-no" x1="4" y1="6" x2="32" y2="6"/></svg><span class="lday"><b class="lno">Red</b>: over your limits</span><span class="lnight"><b>Thick</b>: over your limits</span></li>
       <li><svg class="legsw" width="36" height="12" viewBox="0 0 36 12" aria-hidden="true" focusable="false"><line class="leg-case leg-case-none" x1="4" y1="6" x2="32" y2="6"/><line class="leg leg-none" x1="4" y1="6" x2="32" y2="6"/></svg><span class="lday"><b>Dotted white</b>: no forecast</span><span class="lnight"><b>Dotted</b>: no forecast</span></li>
     </ul>
-    <p>For the departure you picked.</p>
+    <p>For the departure you picked.<span id="legPeriod" hidden> Wave period is counted: short, steep seas lower a leg one step.</span></p>
   </div>
   </div>
 </section>
@@ -156,17 +157,18 @@
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/mysetup.js?v=p55"></script>
 <script src="js/active-route.js?v=20261127b"></script>
-<script src="js/forecast.js?v=r11"></script>
+<script src="js/period.js?v=r11c"></script>
+<script src="js/forecast.js?v=r11c"></script>
 <script src="js/warnings.js?v=n6c"></script>
-<script src="js/trip-math.js?v=r7"></script>
-<script src="js/plan.js?v=r7b"></script>
+<script src="js/trip-math.js?v=m10e"></script>
+<script src="js/plan.js?v=r11c"></script>
 <script src="js/tides.js?v=ux5c"></script>
-<script src="js/rainahead.js?v=r11b"></script>
-<script src="js/radar.js?v=r11b"></script>
-<script src="js/tripmap.js?v=r11b"></script>
-<script src="js/map.js?v=r11b"></script>
-<script src="js/boot.js?v=ux3"></script>
-<script src="js/frame.js?v=r7d"></script>
+<script src="js/rainahead.js?v=r11c"></script>
+<script src="js/radar.js?v=r11c"></script>
+<script src="js/tripmap.js?v=r11c"></script>
+<script src="js/map.js?v=r11c"></script>
+<script src="js/boot.js?v=r11c"></script>
+<script src="js/frame.js?v=m10e"></script>
 <script src="js/tips.js?v=w6d"></script>
 <script src="js/offline.js?v=20261126a"></script>
 <script src="js/self-update.js?v=w6b"></script>

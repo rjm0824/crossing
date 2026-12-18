@@ -53,6 +53,7 @@ var PAGES = [
   { name: 'Plan, GO', open: plan({}) },
   { name: 'Plan, Crossable', open: plan({ waveAdd: 2.2 }), prep: needCall('maybe') },
   { name: 'Plan, No-go', open: plan({ waveAdd: 4 }), prep: needCall('no') },
+  { name: 'Plan, wave period lowers the call', open: plan({ waveAdd: 1, wavePeriod: 5, prefs: { wavePeriod: true } }), prep: needCall('maybe') },
   { name: 'Plan, marine warning', open: plan({ alerts: ALERT }), prep: async function (page) {
     await page.waitForSelector('#warnings.has', { timeout: 5000 });
   } },
@@ -76,6 +77,14 @@ var PAGES = [
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
   } },
   { name: 'Live trip', open: live({}) },
+  // Batch 9: the Route weather view ("Within your limits" rows; then near and over with tighter limits; then no forecast).
+  { name: 'Live trip, Route weather', open: live({ forecast: true }), prep: wxView },
+  { name: 'Live trip, Route weather, Crossable and No-go', open: live({ forecast: true, seed: { 'cx:beta:setup': { done: true, limits: { seasFt: 2, windKt: 10, noNorthInStream: true } } } }), prep: wxView },
+  { name: 'Live trip, Route weather, no forecast', open: live({}), prep: async function (page) {
+    await page.click('#vtWx');
+    await page.waitForFunction(function () { return /No forecast/.test(document.getElementById('rwFrom').textContent); }, null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+  } },
   { name: 'Live trip, Trip tools sheet open', open: live({}), only: '#toolsSheet', prep: async function (page) {
     await page.click('#toolsBtn'); await page.waitForTimeout(250);
   } },
@@ -103,6 +112,7 @@ var PAGES = [
   { name: 'Family tab', open: other('family-tab.html', 'nav.tabbar') },
   { name: 'Boat', open: other('boat.html', 'nav.tabbar') },
   { name: 'Settings', open: other('settings.html', 'nav.tabbar') },
+  { name: 'Settings, wave period on', open: other('settings.html', '#wavePeriodSw', { seed: { 'cx:beta:prefs': { wavePeriod: true } } }) },
   { name: 'Log', open: other('log.html', '#noteText') },
   { name: 'Safety', open: other('safety.html', 'nav.tabbar') },
   { name: 'Customs', open: other('customs.html', 'nav.tabbar') },
@@ -125,6 +135,14 @@ var PAGES = [
     await page.waitForSelector('.cxtip', { timeout: 5000 }); await page.waitForTimeout(300);
   } },
   { name: 'Setup welcome', open: other('setup.html', '.ob', { seed: { 'cx:beta:setup': { done: false } } }) },
+  // Setup as one page (Batch 7b): the page with a friend's values marked, an estimate, and every problem shown.
+  { name: 'Setup page', open: other('setup.html', '#obStart', { seed: { 'cx:beta:setup': { prefilled: 'friend', boat: { length: '30', cruiseKt: 26, tankGal: 300 } } } }), prep: async function (page) {
+    await page.click('#obStart'); await page.waitForSelector('#f_name');
+    await page.click('#obEstimate'); await page.click('#obAdd');
+    await page.fill('#f_tank', '5000');
+    await page.click('#obSave'); await page.waitForTimeout(300);
+    if (!(await page.isVisible('#e_name'))) throw new Error('the problems did not show (fixture)');
+  } },
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
   { name: 'Live trip, radar bar', open: live({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Tracking page (family), radar bar', open: live(Object.assign({ radar: {}, tiles: true }, FAMILY)), only: '.rbar', prep: radarBar(false) },
@@ -150,6 +168,13 @@ function radarBar(ahead) {
     await page.waitForTimeout(400);
   };
 }
+
+async function wxView(page) {
+  await page.click('#vtWx');
+  await page.waitForFunction(function () { return document.querySelectorAll('#rwList li .lv').length > 0; }, null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+}
+
 function gestCover(kind) {
   return async function (page) {
     await page.waitForSelector('#map .mapgest', { state: 'attached', timeout: 8000 });
