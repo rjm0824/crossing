@@ -6,6 +6,8 @@ body.framed{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:1500;display:flex;background:var(--bar);border-top:1px solid var(--barline);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tabbar a{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--barink);text-decoration:none;font-size:14px;font-weight:500;border-top:3px solid transparent;-webkit-tap-highlight-color:transparent}
 .tabbar a .ic{font-size:19px;line-height:1}
+/* Very narrow (200 % text on a phone: about 195 px): smaller words so neighbours never touch (Batch 15). */
+@media (max-width:300px){.tabbar a{min-width:0;font-size:12px;line-height:1.1;padding:0 1px}.tabbar a>span:not(.ic){max-width:100%;text-align:center;overflow-wrap:break-word}}
 .tabbar a.on{color:var(--baron);font-weight:700;border-top-color:var(--barmark)}
 .tabbar a:active{background:var(--barpress)}
 .tabbar a .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3FBF73;margin-left:4px;vertical-align:1px}
@@ -39,7 +41,7 @@ body.mapfull .tabbar{display:none}
 /* My Boat form */
 .ffield{display:block;margin:0 0 12px}
 .ffield span{display:block;font-size:14px;color:var(--soft);margin-bottom:4px}
-.ffield input{width:100%;min-height:48px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--edge);border-radius:10px;padding:10px 12px}
+.ffield input{width:100%;min-height:48px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--inedge);border-radius:10px;padding:10px 12px}
 .ffield input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 .btn:disabled{opacity:.55}
 

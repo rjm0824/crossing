@@ -158,7 +158,8 @@
     if (bar && location.pathname.indexOf('/next/') !== -1) { bar.style.display = 'block'; document.title = 'PREVIEW · ' + document.title; }
     document.querySelectorAll('a[data-keep-trip]').forEach(function (a) {
       var h = a.getAttribute('href'), i = h.indexOf('#');   // the trip goes before any #captain
-      a.href = i < 0 ? h + q : h.slice(0, i) + q + h.slice(i);
+      var qq = q && h.indexOf('?') >= 0 ? '&' + q.slice(1) : q;   // a link with its own ?practice=1 (Batch 13)
+      a.href = i < 0 ? h + qq : h.slice(0, i) + qq + h.slice(i);
     });
   }
 })();
