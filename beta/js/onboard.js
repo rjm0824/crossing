@@ -526,7 +526,8 @@
     page.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || !e.target || e.target.tagName !== 'INPUT' || e.target.type === 'checkbox') return;
       e.preventDefault();
-      var ins = Array.prototype.slice.call(page.querySelectorAll('main input[type=text]'));
+      // Only boxes on show (the boat type box is hidden until Something else, Batch 12b).
+      var ins = Array.prototype.slice.call(page.querySelectorAll('main input[type=text]')).filter(function (i) { return !i.hidden; });
       var nx = ins[ins.indexOf(e.target) + 1];
       if (nx) { nx.focus(); clearBar(nx); } else e.target.blur();
     });

@@ -1469,7 +1469,8 @@ SCENARIOS.push({ name: 'Setup page: a focused box never sits behind the Save bar
     await page.setViewportSize({ width: 390, height: hgt });
     await page.goto(page.url().replace(/[^\/]*$/, 'setup.html'), { waitUntil: 'load' });
     await page.click('#obStart'); await page.waitForSelector('#f_name');
-    var ids = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('.obform main input[type=text]'), function (e) { return e.id; }); });
+    // Boxes on show (the boat type box is hidden until Something else, Batch 12b).
+    var ids = await page.evaluate(function () { return Array.prototype.filter.call(document.querySelectorAll('.obform main input[type=text]'), function (e) { return !e.hidden; }).map(function (e) { return e.id; }); });
     ok(ids.length >= 8, 'boxes: ' + ids.join(','));
     // Enter moves to the next box, which comes out from behind the bar.
     await page.focus('#f_name');
@@ -1491,6 +1492,7 @@ SCENARIOS.push({ name: 'Setup page: a focused box never sits behind the Save bar
     // A tap on a box half under the bar: it moves up above the bar.
     await page.evaluate(function () {
       var e = document.getElementById('f_tank'), f = document.querySelector('.ob-foot').getBoundingClientRect();
+      if (document.activeElement) document.activeElement.blur();   // (the Tab walk above may have ended on it)
       window.scrollBy(0, e.getBoundingClientRect().top - (f.top - 20));
       e.focus({ preventScroll: true });
     });
@@ -5571,6 +5573,8 @@ SCENARIOS.push({ name: 'B12b Setup: Something else, typed: saves as typed, shows
   await typeIn(page, 'f_type', 'Grand Banks 42');
   var t = await typeState(page);
   ok(t.on.join() === 'ty_other' && t.box === 'Grand Banks 42' && /On the map: Trawler/.test(t.map), 'typed: ' + JSON.stringify(t));
+  await page.keyboard.press('Enter');
+  eq(await page.evaluate(function () { return document.activeElement.id; }), 'f_length', 'Enter in the type box goes on to');
   await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
   eq((await savedSetup(page)).boat.type, 'Grand Banks 42', 'saved as typed');
 } });
