@@ -2,13 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="js/migrate.js?v=20261219n2"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Crossing">
-<meta name="theme-color" content="#0b1d2c"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Menu · Crossing</title>
-<link rel="stylesheet" href="css/app.css?v=20261127">
-<link rel="stylesheet" href="css/frame.css?v=20261205">
+<link rel="stylesheet" href="css/look.css?v=20261219n2">
+<script src="js/sun.js?v=20261219n2"></script>
+<script src="js/look.js?v=20261219n2"></script>
+<link rel="stylesheet" href="css/app.css?v=20261219n2">
+<link rel="stylesheet" href="css/tips.css?v=20261219n2">
+<link rel="stylesheet" href="css/frame.css?v=20261219n2">
 </head>
 <body data-tab="menu">
 <div class="preview" id="previewBar">PREVIEW · test copy, not the live page</div>
@@ -18,13 +23,38 @@
 <main>
 <section class="card">
   <ul class="flist" id="menuList">
-    <li><a href="boat.html" data-keep-trip><span class="txt"><b>My Boat</b><small>Name, make, length, engines, home marina</small></span><span class="chev" aria-hidden="true">›</span></a></li>
+    <li><a href="setup.html"><span class="txt"><b>Setup</b><small>Boat basics, limits, route, followers</small></span><span class="chev" aria-hidden="true">›</span></a></li>
+    <li><a href="settings.html" id="menuSettings" data-keep-trip><span class="txt"><b>Settings</b><small>Overdue time, keep screen on, the GO call</small></span><span class="chev" aria-hidden="true">›</span></a></li>
+    <li><a href="live.html?practice=1" id="menuPractice" target="_top" data-keep-trip><span class="txt"><b>Try a practice trip</b><small>A made-up boat runs the route. Nothing is sent; no invite code needed</small></span><span class="chev" aria-hidden="true">›</span></a></li>
+    <li><a href="tour.html" id="menuTour"><span class="txt"><b>Show me around</b><small>A short tour: where things are in the app</small></span><span class="chev" aria-hidden="true">›</span></a></li>
+    <li><button type="button" class="row" id="menuTipsAgain"><span class="txt"><b>Show tips again</b><small id="tipsAgainSay" role="status">One tip on Plan, Live, a first trip and Family</small></span></button></li>
+    <li><a href="share.html" data-keep-trip><span class="txt"><b>Share or back up</b><small>Send a friend your setup, or keep a backup link</small></span><span class="chev" aria-hidden="true">›</span></a></li>
+    <li><a href="boat.html" data-keep-trip><span class="txt"><b>My Boat</b><small>Make, colour, marina, papers</small></span><span class="chev" aria-hidden="true">›</span></a></li>
     <li><a href="customs.html" data-keep-trip><span class="txt"><b>Customs</b><small>Click2Clear and your trip docs</small></span><span class="chev" aria-hidden="true">›</span></a></li>
     <li><a href="log.html" data-keep-trip><span class="txt"><b>Crossing log</b><small>Tap to note times for the trip debrief (use on iPhone)</small></span><span class="chev" aria-hidden="true">›</span></a></li>
     <li><a href="safety.html" data-keep-trip><span class="txt"><b>Safety</b><small>Gear checklist, reset each trip</small></span><span class="chev" aria-hidden="true">›</span></a></li>
   </ul>
 </section>
+<section class="card" id="lookBox">
+  <div class="ptitle" id="lookTitle">Screen look</div>
+  <div class="seg" id="lookSeg" role="radiogroup" aria-labelledby="lookTitle">
+    <button type="button" role="radio" data-look="auto" aria-checked="true" tabindex="0" class="on">Auto</button>
+    <button type="button" role="radio" data-look="dark" aria-checked="false" tabindex="-1">Dark</button>
+    <button type="button" role="radio" data-look="night" aria-checked="false" tabindex="-1">Night</button>
+    <button type="button" role="radio" data-look="light" aria-checked="false" tabindex="-1">Light</button>
+  </div>
+  <p class="note" id="lookNote">Auto: Dark by day, Night (dim red, easy on your night vision) from sunset to sunrise where the boat is. Light is for bright sun. Saved on this device. <span id="lookNow" aria-live="polite"></span></p>
+  <p class="note nightOnly" id="lookDim">At night, also turn your screen brightness down: the app can't do that for you.</p>
+</section>
+<section class="card" id="offlineBox" hidden>
+  <h2>No signal</h2>
+  <p class="note" id="offlineLine" style="margin-top:0"></p>
+  <button class="btn" type="button" id="offlineRefresh" style="min-height:44px">Refresh saved copy</button>
+</section>
 </main>
-<script src="js/frame.js?v=20261202"></script>
+<script src="js/frame.js?v=20261219n2"></script>
+<script src="js/tips.js?v=20261219n2"></script>
+<script src="js/offline.js?v=20261219n2"></script>
+<script src="js/self-update.js?v=20261219n2"></script>
 </body>
 </html>

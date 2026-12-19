@@ -11,7 +11,7 @@
 .tp ul.log li .lt{flex:0 0 auto;min-width:76px;font-weight:700;font-variant-numeric:tabular-nums}
 .tp ul.log li .lw{flex:1;min-width:0;overflow-wrap:anywhere}
 .tp ul.log li button{flex:0 0 auto;width:44px;height:44px;margin:-10px -6px -10px 0;border:0;background:transparent;color:var(--soft);font-size:22px;cursor:pointer}
-.tp .dialog input{width:100%;font-size:22px;padding:12px;border-radius:10px;border:1px solid var(--edge);background:var(--field);color:var(--ink)}
+.tp .dialog input{width:100%;font-size:22px;padding:12px;border-radius:10px;border:1px solid var(--inedge);background:var(--field);color:var(--ink)}
 @media (min-width:700px){.lgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tp .ftop.fback{max-width:640px;margin:0 auto;padding:10px 16px 0}
 .lrow2{display:flex;gap:10px}.lrow2>*{flex:1}

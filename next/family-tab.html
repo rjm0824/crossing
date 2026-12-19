@@ -2,13 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="js/migrate.js?v=20261219n2"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Crossing">
-<meta name="theme-color" content="#0b1d2c"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
+<meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark"><link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>Family · Crossing</title>
-<link rel="stylesheet" href="css/app.css?v=20261127">
-<link rel="stylesheet" href="css/frame.css?v=20261205">
+<link rel="stylesheet" href="css/look.css?v=20261219n2">
+<script src="js/sun.js?v=20261219n2"></script>
+<script src="js/look.js?v=20261219n2"></script>
+<link rel="stylesheet" href="css/app.css?v=20261219n2">
+<link rel="stylesheet" href="css/tips.css?v=20261219n2">
+<link rel="stylesheet" href="css/frame.css?v=20261219n2">
 </head>
 <body data-tab="family">
 <div class="preview" id="previewBar">PREVIEW · test copy, not the live page</div>
@@ -19,14 +24,14 @@
 
 <section class="card" id="famNone" hidden>
   <p class="fbig" id="famNoneText"></p>
-  <a class="btn primary fwide" href="index.html#captain" data-keep-trip>Go to Start trip</a>
+  <a class="btn primary fwide" href="live.html" data-keep-trip>Go to Live</a>
 </section>
 
 <section class="card" id="famTrip" hidden>
   <div class="fstate" id="famState"></div>
   <p class="fbig" id="famRoute"></p>
   <p class="note" id="famWhen"></p>
-  <h2 style="margin-top:14px">Family link</h2>
+  <h2 style="margin-top:14px" id="famLinkHead">Tracking link</h2>
   <div class="flink" id="famLink"></div>
   <button class="btn primary fwide" id="famShare" type="button">Share again</button>
   <div class="frow">
@@ -34,13 +39,13 @@
     <a class="btn fwide" id="famOpen" href="#" target="_blank" rel="noopener">Open family page</a>
   </div>
   <div class="result" id="famResult" aria-live="polite"></div>
-  <p class="note">Share again sends the same message as Send link to family on the Live screen. Anyone with the link can watch until it closes, 2 hours after the trip ends.</p>
+  <p class="note" id="famShareNote">Share again sends the same message as Trip tools › Send tracking link on the Live screen. Anyone with the link can watch until it closes, 2 hours after the trip ends.</p>
 </section>
 
 <section class="card">
   <h2>What followers see</h2>
   <ul class="fsee">
-    <li>The boat on a map, once you are clear of the start (outside the Palm Beach Inlet, or past Green Turtle on the trip home)</li>
+    <li>The boat on a map for the whole trip, dock to dock, unless you turn on Hide my home.</li>
     <li>When you expect to arrive, and how long since the last update</li>
     <li>Your "All good" check-ins and the waypoints you pass</li>
     <li>An overdue notice if you are not in by your overdue time</li>
@@ -50,9 +55,13 @@
 </section>
 
 </main>
-<script src="js/settings.js?v=20261130"></script>
-<script src="js/helpers.js?v=20261120"></script>
-<script src="js/familytab.js?v=20261202"></script>
-<script src="js/frame.js?v=20261202"></script>
+<script src="js/settings.js?v=20261219n2"></script>
+<script src="js/helpers.js?v=20261219n2"></script>
+<script src="js/boat-speed.js?v=20261219n2"></script>
+<script src="js/familytab.js?v=20261219n2"></script>
+<script src="js/frame.js?v=20261219n2"></script>
+<script src="js/tips.js?v=20261219n2"></script>
+<script src="js/offline.js?v=20261219n2"></script>
+<script src="js/self-update.js?v=20261219n2"></script>
 </body>
 </html>

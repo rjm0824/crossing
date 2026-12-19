@@ -24,8 +24,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Trip maths, queue and reminder checks (next/)
-        run: node --test next/test/trip.test.js
+      - name: Trip maths, queue, reminder and saved-data move checks (next/)
+        run: node --test next/test/*.test.js
 
       - name: Every preview script loads
         run: for f in next/js/*.js; do node --check "$f"; done

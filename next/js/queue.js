@@ -93,7 +93,7 @@ var QueueRules = (function () {
 if (typeof module !== 'undefined') module.exports = QueueRules;
 
 // ---------- Saved data and the sender (browser only) ----------
-// Saved names start with cx:next: on the preview (cx:live: at promote).
+// Saved names start with cx:next: in next (cx:next: on the preview, cx:live: at promote).
 var Queue = (typeof window === 'undefined') ? null : (function () {
   'use strict';
   var PREFIX = 'cx:next:';
@@ -236,6 +236,7 @@ var Queue = (typeof window === 'undefined') ? null : (function () {
     onStatus: function (fn) { listeners.push(fn); fn(status()); },
     start: function (key) { tripKey = key; notFound = false; sendNow(); },
     clear: function () {
+      tripKey = null;     // a cleared queue belongs to no trip until start() (RJ's test, Dec 16)
       store.remove('queue'); store.remove('log'); store.remove('lastrx');
       stuck = []; notAccepted = 0; eventError = null; notFound = false; lastReceivedMs = null; lastError = null;
       emit();

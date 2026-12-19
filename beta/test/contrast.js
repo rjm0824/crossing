@@ -70,6 +70,8 @@ var PAGES = [
   // Radar with its time slider (Batch 10): the bar under the map, on the latest picture and on a forecast one.
   { name: 'Plan, radar bar', open: plan({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Plan, radar bar on a forecast picture', open: plan({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(true) },
+  // Rain ahead (Batch 11): the bar on a forecast hour, with its legend ("Forecast, not radar").
+  { name: 'Plan, radar bar on a rain-ahead hour', open: plan({ radar: {}, tiles: true, rain: {} }), only: '.rbar', prep: radarBar('model') },
   { name: 'Plan, radar bar with no radar', open: plan({ radar: { fail: true }, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Live Start', open: live({ noTrip: true }), prep: async function (page) {
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
@@ -141,11 +143,26 @@ var PAGES = [
     await page.click('#obSave'); await page.waitForTimeout(300);
     if (!(await page.isVisible('#e_name'))) throw new Error('the problems did not show (fixture)');
   } },
+  // Describe your boat (Batch 14): the card after Fill, with the filled line, "Check this" marks and the estimate offer.
+  { name: 'Setup page, Describe your boat filled', open: other('setup.html', '#obStart', { seed: { 'cx:beta:setup': { v: 1, boat: {} } } }), prep: async function (page) {
+    await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+    await page.fill('#obDescribe', '31 ft Contender, twin 300s, 215 gal, cruise 30 kt, cruise 30');
+    await page.click('#obFill'); await page.waitForSelector('#obFillEst');
+    await page.$eval('#obDescribeCard', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(200);
+  } },
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
   { name: 'Live trip, radar bar', open: live({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Tracking page (family), radar bar', open: live(Object.assign({ radar: {}, tiles: true }, FAMILY)), only: '.rbar', prep: radarBar(false) },
+  { name: 'Tracking page (family), radar bar on a rain-ahead hour', open: live(Object.assign({ radar: {}, tiles: true, rain: {} }, FAMILY)), only: '.rbar', prep: radarBar('model') },
   { name: 'Tracking page (family), overdue', open: live(Object.assign({ familyOverdue: true }, FAMILY)), prep: async function (page) {
     await page.waitForFunction(function () { return !document.getElementById('odAlert').hidden; }, null, { timeout: 10000 });
+  } },
+  // Batch 15: the quiet state ("Estimate was about ...") and the captain turning sharing off (with the call buttons).
+  { name: 'Tracking page (family), quiet', open: live(Object.assign({ familyQuiet: true }, FAMILY)) },
+  { name: 'Tracking page (family), sharing turned off', open: live(Object.assign({}, FAMILY, { familyStopped: true, waitFor: '#worry:not([hidden])' })) },
+  { name: 'Live trip, change destination on the map', open: live({}), only: '#destDialog', prep: async function (page) {
+    await page.click('#toolsBtn'); await page.waitForTimeout(200); await page.click('#destBtn'); await page.waitForTimeout(300);
+    await page.click('#destMapBtn'); await page.waitForSelector('#destName', { state: 'visible', timeout: 5000 }); await page.waitForTimeout(300);
   } }
 ];
 
@@ -158,6 +175,8 @@ function radarBar(ahead) {
       var t = document.querySelector('.rbar .rbar-time'), m = document.querySelector('.rbar .rbar-msg');
       return (t && /\u00b7/.test(t.textContent) && t.getBoundingClientRect().height > 0) || (m && m.textContent.trim() && !/Loading/.test(m.textContent) && m.getBoundingClientRect().height > 0);
     }, null, { timeout: 8000 });
+    // 'model': wait for the rain-ahead hours (Batch 11), then the last one.
+    if (ahead === 'model') await page.waitForFunction(function () { return window.CXRadar && CXRadar._last && CXRadar._last.list.some(function (f) { return f.model; }); }, null, { timeout: 8000 });
     if (ahead) { await page.focus('.rbar input[type=range]'); await page.keyboard.press('End'); }
     await page.$eval('.rbar', function (e) { e.scrollIntoView({ block: 'center' }); });
     await page.waitForTimeout(400);
@@ -318,8 +337,9 @@ function smallText(page, only) {
 
 // Fix wave b5 item 4 (WCAG 1.4.11), light look: a field or a button that is not filled with its own
 // colour (white on white, white on the pale page) needs an outline at least 3:1 against what is around it.
-function outlines(page, only) {
-  return page.evaluate(function (only) {
+function outlines(page, only, inputsOnly) {
+  return page.evaluate(function (a) {
+    var only = a.only, inputsOnly = a.inputsOnly;
     function parse(c) {
       var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null;
       var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat);
@@ -341,7 +361,8 @@ function outlines(page, only) {
     }
     var root = only ? document.querySelector(only) : document.body, out = [];
     if (!root) return out;
-    root.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select, button').forEach(function (el) {
+    root.querySelectorAll(inputsOnly ? 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select'
+      : 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select, button').forEach(function (el) {
       if (!el.checkVisibility() || el.closest('.leaflet-container')) return;
       if (el.matches('.dep.go,.dep.maybe,.dep.no')) return;   // departure tiles: the outline is the call's colour (GO, Crossable, No-go), named in words inside
       var cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0, bc = parse(cs.borderTopColor);
@@ -353,7 +374,59 @@ function outlines(page, only) {
         text: (el.textContent || el.placeholder || el.value || '').trim().slice(0, 30), ratio: Math.round(r * 100) / 100, edge: cs.borderTopColor });
     });
     return out;
+  }, { only: only || null, inputsOnly: !!inputsOnly });
+}
+
+// Batch 15 (WCAG 1.4.11 and 1.4.3, every look): text boxes keep an edge of at least 3:1 against what is
+// around them; example text (placeholder) is normal weight and at least 4.5:1 on the box.
+function placeholders(page, only) {
+  return page.evaluate(function (only) {
+    function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    function over(top, under) { var a = top[3]; return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat([1]); }
+    function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+    function bgOf(el) {
+      var layers = [];
+      for (var e = el; e; e = e.parentElement) { var c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+      if (!layers.length || layers[layers.length - 1][3] < 1) layers.push([255, 255, 255, 1]);
+      var out = layers.pop(); while (layers.length) out = over(layers.pop(), out); return out;
+    }
+    var root = only ? document.querySelector(only) : document.body, out = [], n = 0;
+    if (!root) return { bad: out, n: 0 };
+    root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(function (el) {
+      if (!el.placeholder || el.value || !el.checkVisibility()) return;
+      n++;
+      var ps = getComputedStyle(el, '::placeholder'), bg = bgOf(el), fg = parse(ps.color);
+      fg[3] *= parseFloat(ps.opacity || '1');
+      fg = over(fg, bg);
+      var a = lum(fg), b = lum(bg), r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), w = +ps.fontWeight;
+      if (r < 4.5 - 0.005 || w > 400) out.push({ what: el.id || el.className, text: el.placeholder, ratio: Math.round(r * 100) / 100, weight: w });
+    });
+    return { bad: out, n: n };
   }, only || null);
+}
+// The map credit line (12 px) at 4.5:1 or more, its own opacity counted (WCAG row 6 of the Dec 18 review).
+function creditCheck(page) {
+  return page.evaluate(function () {
+    function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    function over(top, under) { var a = top[3]; return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat([1]); }
+    function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+    var out = [];
+    document.querySelectorAll('.leaflet-control-attribution').forEach(function (att) {
+      if (!att.checkVisibility()) return;
+      var op = 1; for (var p = att; p; p = p.parentElement) op *= parseFloat(getComputedStyle(p).opacity);
+      var bg = parse(getComputedStyle(att).backgroundColor);
+      // Whatever map shows through a see-through credit is unknown: count the worst of black and white under it.
+      [[0, 0, 0, 1], [255, 255, 255, 1]].forEach(function (under) {
+        var b = over([bg[0], bg[1], bg[2], bg[3] * op], under);
+        [att].concat(Array.prototype.slice.call(att.querySelectorAll('a'))).forEach(function (el) {
+          var fg = parse(getComputedStyle(el).color); fg[3] *= op; fg = over(fg, b);
+          var x = lum(fg), y = lum(b), r = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+          if (r < 4.5 - 0.005) out.push({ what: el.tagName.toLowerCase() + ' "' + el.textContent.trim().slice(0, 20) + '"', ratio: Math.round(r * 100) / 100, opacity: op });
+        });
+      });
+    });
+    return out;
+  });
 }
 
 // Review fix (Batch 10): the radar slider's track (a non-text part, WCAG 1.4.11) at least 3:1 against
@@ -376,7 +449,7 @@ async function main() {
   var srv = await S.serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
   var browser = await S.chromium.launch();
-  var fails = 0, passes = 0, unsureAll = 0;
+  var fails = 0, passes = 0, unsureAll = 0, boxes = 0;
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   for (var p of PAGES) {
     if (process.env.ONLY && p.name.indexOf(process.env.ONLY) < 0) continue;
@@ -398,7 +471,12 @@ async function main() {
         own.forEach(function (o) { probs.push('  contrast ' + o.ratio + ' (needs ' + o.need + ', worked out here) ' + o.fg + ' on ' + o.bg + ': ' + o.target + '  "' + o.text + '"'); });
         small.forEach(function (s) { probs.push('  text ' + s.px + ' px: "' + s.text + '" ' + (s.where || '')); });
         if (p.only === '.rbar') { var tk = await trackCheck(h.page); if (tk && tk.ratio < 3 - 0.005) probs.push('  slider track ' + tk.ratio + ' (needs 3) ' + tk.fg + ' on ' + tk.bg); }
-        if (scheme === 'light') (await outlines(h.page, p.only)).forEach(function (o) { probs.push('  outline ' + o.ratio + ' (needs 3) ' + o.edge + ': ' + o.what + ' "' + o.text + '"'); });
+        // Every look: text boxes (Batch 15); Light: every outlined control (fix wave b5).
+        (await outlines(h.page, p.only, scheme !== 'light')).forEach(function (o) { probs.push('  outline ' + o.ratio + ' (needs 3) ' + o.edge + ': ' + o.what + ' "' + o.text + '"'); });
+        var ph = await placeholders(h.page, p.only);
+        ph.bad.forEach(function (o) { probs.push('  example text ' + o.ratio + ' (needs 4.5), weight ' + o.weight + ' (needs 400): ' + o.what + ' "' + o.text + '"'); });
+        boxes += ph.n;
+        (await creditCheck(h.page)).forEach(function (o) { probs.push('  map credit ' + o.ratio + ' (needs 4.5, opacity ' + o.opacity + '): ' + o.what); });
         unsureAll += r.unsure.length;
         if (probs.length) { fails++; console.log('FAIL ' + label + ': ' + (r.bad.length + own.length) + ' contrast, ' + small.length + ' small text, outlines in the list'); console.log(probs.join('\n')); }
         else { passes++; console.log('PASS ' + label + (r.unsure.length ? ' (axe could not judge ' + r.unsure.length + ': ' + summary(r.unsure) + '; all worked out here)' : '')); }
@@ -454,6 +532,7 @@ async function main() {
   }
   await browser.close();
   srv.close();
+  console.log('(example text checked in ' + boxes + ' empty boxes)');
   console.log(passes + ' passed, ' + fails + ' failed' + (unsureAll ? '; axe could not judge ' + unsureAll + ' items (VERBOSE=1 lists them)' : '') + (SHOTS ? '; screenshots in ' + SHOTS : ''));
   process.exit(fails ? 1 : 0);
 }

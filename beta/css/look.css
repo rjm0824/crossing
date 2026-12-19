@@ -8,9 +8,10 @@
    Night: dim red on true black for the helm after dark (red light barely touches night vision; dimness
    matters most). No white, blue, green or yellow: GO, Crossable and No-go differ by their words and shape
    (filled, outlined, dashed). The Night rules for single parts of pages are at the end of this file.
-   Undo: delete this file and its <link> lines; the pages fall back to their old colours in app.css. */
+   --inedge (Batch 15): the edge of text boxes only, 3:1 or more against the card and the box in every look
+   (buttons keep --edge). Undo: delete this file and its <link> lines; the pages fall back to their old colours in app.css. */
 :root{color-scheme:light;
-  --bg:#F4F7F8;--panel:#FFFFFF;--ink:#0E2433;--soft:#4A5D6B;--line:#DCE4E9;--edge:#7A8FA0;--field:#FFFFFF;
+  --bg:#F4F7F8;--panel:#FFFFFF;--ink:#0E2433;--soft:#4A5D6B;--line:#DCE4E9;--edge:#7A8FA0;--inedge:#7A8FA0;--field:#FFFFFF;
   --accent:#0F6E8C;--onaccent:#FFFFFF;--sel:#0E2433;--onsel:#FFFFFF;--tint:#E6F1F6;
   --go:#1E7A46;--gofill:#1E7A46;--ongo:#FFFFFF;--gobg:#E3F3E9;--goline:#9FD8B4;
   --maybe:#8A4B00;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#8A4B00;--warnbg:#FCEFD9;--warnline:#E0B97A;
@@ -21,7 +22,7 @@
   --mapbg:#DCEAF2;--mapline:#BFD4E1;--mapbtn:#FFFFFF;--onmapbtn:#0E2433;--tagbg:#EDE7F6;--tagink:#4B2A86}
 /* The family tracking page (no data-look) on a phone set to dark. */
 @media (prefers-color-scheme:dark){:root:not([data-look]){color-scheme:dark;
-  --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--field:#0E2131;
+  --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--inedge:#6F8DA6;--field:#0E2131;
   --accent:#5CC3E6;--onaccent:#04121C;--sel:#5CC3E6;--onsel:#04121C;--tint:#16354D;
   --go:#3FBF73;--gofill:#3FBF73;--ongo:#06131C;--gobg:#123B2A;--goline:#2F7A50;
   --maybe:#F2B33D;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#F2B33D;--warnbg:#3A2A08;--warnline:#8A6A20;
@@ -31,7 +32,7 @@
   --bar:#08141E;--barink:#B5C6D2;--baron:#5CC3E6;--barmark:#5CC3E6;--barline:#24425A;--barpress:#16354D;
   --mapbg:#16324A;--mapline:#24425A;--mapbtn:#12283A;--onmapbtn:#EAF1F5;--tagbg:#2E1F52;--tagink:#D9CCF5}}
 :root[data-look=dark]{color-scheme:dark;
-  --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--field:#0E2131;
+  --bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--inedge:#6F8DA6;--field:#0E2131;
   --accent:#5CC3E6;--onaccent:#04121C;--sel:#5CC3E6;--onsel:#04121C;--tint:#16354D;
   --go:#3FBF73;--gofill:#3FBF73;--ongo:#06131C;--gobg:#123B2A;--goline:#2F7A50;
   --maybe:#F2B33D;--maybefill:#F2B33D;--onmaybe:#1A1300;--warn:#F2B33D;--warnbg:#3A2A08;--warnline:#8A6A20;
@@ -43,7 +44,7 @@
 /* Night (Batch 6b). Text: --ink 5.6:1 on black, --soft 4.9:1 (4.7:1 on the panels), --accent 5.6:1;
    filled buttons are a deeper red (--accent, 4.8:1 as text on black) with black words (4.8:1). Lines are faint reds so the cards still show. */
 :root[data-look=night]{color-scheme:dark;
-  --bg:#000000;--panel:#140504;--ink:#E0583F;--soft:#D44E3A;--line:#3D110C;--edge:#6E2017;--field:#0B0302;
+  --bg:#000000;--panel:#140504;--ink:#E0583F;--soft:#D44E3A;--line:#3D110C;--edge:#6E2017;--inedge:#A8402C;--field:#0B0302;
   --accent:#CF4E38;--onaccent:#000000;--sel:#CF4E38;--onsel:#000000;--tint:#2A0A07;
   --go:#E0583F;--gofill:#CF4E38;--ongo:#000000;--gobg:#1F0806;--goline:#6E2017;
   --maybe:#E0583F;--maybefill:#1F0806;--onmaybe:#E0583F;--warn:#E0583F;--warnbg:#1F0806;--warnline:#6E2017;
@@ -96,11 +97,12 @@
 :root[data-look=night] .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.6) sepia(1) hue-rotate(-35deg) saturate(12) brightness(.45)}
 :root[data-look=night] .leaflet-overlay-pane path{stroke:var(--ink)}
 :root[data-look=night] .leaflet-overlay-pane path.leaflet-interactive[fill]:not([fill=none]){fill:var(--tint);fill-opacity:1}
-:root[data-look=night] .boat-ico path,:root[data-look=night] .boat-ico rect{stroke:#000}
-:root[data-look=night] .boat-ico>path:first-child{fill:var(--ink)}
-:root[data-look=night] .boat-ico rect{fill:var(--tint)}
-:root[data-look=night] .boat-ico path+rect+path{stroke:#000}
-:root[data-look=night] .boat-ico{filter:none}
+/* The boat (Batch 12a): its picture tinted red like the map, and the status stripe in three reds told
+   apart by brightness (live bright, overdue mid, stale dim); the status is also in words on the page. */
+:root[data-look=night] .boat-img{filter:grayscale(1) brightness(.55) sepia(1) hue-rotate(-40deg) saturate(8) brightness(.75) drop-shadow(0 0 1.5px #000)}
+:root[data-look=night] .boat-mk{--stripe:#FF6A4F}
+:root[data-look=night] .boat-mk.boat-overdue{--stripe:#C2402A}
+:root[data-look=night] .boat-mk.boat-stale{--stripe:#6E2017}
 :root[data-look=night] .leaflet-container a{color:var(--accent)}
 :root[data-look=night] .leaflet-attribution-flag{display:none!important}   /* the small blue and yellow flag in the map credit */
 /* The route coloured by leg (Batch 7; RJ, Dec 18): all red, told apart by the line, never by colour:
@@ -138,7 +140,7 @@
 /* Native parts of fields and the map (fix round, Dec 18): left alone, iPhone draws the typing caret
    in its own blue, the hint text in grey and Leaflet's pop-up close button in grey. */
 :root[data-look=night] input,:root[data-look=night] textarea,:root[data-look=night] select{caret-color:var(--ink);accent-color:var(--accent)}
-:root[data-look=night] input::placeholder,:root[data-look=night] textarea::placeholder{color:var(--soft);opacity:.7}
+
 :root[data-look=night] .leaflet-container a.leaflet-popup-close-button{color:var(--soft)}
 :root[data-look=night] .leaflet-container a.leaflet-popup-close-button:hover,:root[data-look=night] .leaflet-container a.leaflet-popup-close-button:focus{color:var(--ink)}
 :root[data-look=night] ::selection{background:var(--tint);color:var(--ink)}
@@ -154,3 +156,6 @@
 :root[data-look=dark] .tm-captain[data-chart=teal] .tm-chart{filter:invert(.94) hue-rotate(170deg) sepia(.25) saturate(1.7) brightness(.85)}
 /* Night: radar has its own layer (js/radar.js), so it is turned red on its own, brighter than the chart. */
 :root[data-look=night] .leaflet-cxRadar-pane{filter:grayscale(1) brightness(.3) sepia(1) hue-rotate(-35deg) saturate(12) brightness(1.3)}
+/* Example text in boxes (Batch 15): normal weight in the soft text colour at full strength, so it reads
+   as an example, not a filled-in answer, and still passes 4.5:1 in every look. */
+input::placeholder,textarea::placeholder{color:var(--soft);opacity:1;font-weight:400}

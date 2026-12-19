@@ -15,7 +15,12 @@
   var RW = inNode ? require('../js/route-weather.js') : window.RouteWeather;
   var SF = inNode ? require('../js/setup-form.js') : window.SetupForm;
   // plan.js is a Plan page script (globals); Node reads its guarded exports. The browser test page doesn't load it.
+  var BS = inNode ? require('../js/boat-speed.js') : window.BoatSpeed;
+  var PT = inNode ? require('../js/practice-tracker.js') : window.PracticeTracker;
   var RD = inNode ? (function () { try { return require('../js/radar.js'); } catch (e) { return null; } })() : (window.CXRadar || null);
+  var RA = inNode ? (function () { try { return require('../js/rainahead.js'); } catch (e) { return null; } })() : (window.CXRain || null);
+  // tripmap.js (Batch 12a): the boat marker's turn and flip rules (BoatMarker); the map itself needs Leaflet.
+  var BM = inNode ? (function () { try { return require('../js/tripmap.js').BoatMarker; } catch (e) { return null; } })() : (window.BoatMarker || null);
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -670,6 +675,106 @@
     eq(RD.keep(a, 0, b), b.nowIdx, 'that picture has dropped off: back to the latest');
   });
 
+  // ---- Rain ahead (Batch 11; RJ, Dec 17-18) ----
+  // After the radar pictures, the same slider goes on hour by hour for the next few hours with
+  // Open-Meteo's forecast rain along and around the route, drawn as soft shading: "Forecast, not radar".
+  function needRA() { ok(RA, 'beta/js/rainahead.js (CXRain) is missing'); }
+  var LINE = [{ lat: 26.7722, lon: -80.0301 }, { lat: 26.8575, lon: -79.5633 }, { lat: 26.9134, lon: -79.0907 }, { lat: 26.9726, lon: -78.6657 }, { lat: 27.0512, lon: -78.2122 }, { lat: 26.77, lon: -77.33 }];
+  check('Rain ahead: 6 hours ahead by default, a constant that is easy to change', function () {
+    needRA();
+    eq(RA.HOURS, 6);
+    ok(RA.STYLES.length === 2 && RA.STYLES.indexOf(RA.STYLE) >= 0, 'two shading styles, one picked: ' + RA.STYLES + ' / ' + RA.STYLE);
+  });
+  check('Rain ahead points: a handful along the route and a few each side of it, rounded', function () {
+    needRA();
+    var p = RA.points(LINE, false);
+    ok(p.length >= 5 && p.length <= 15, p.length + ' points');
+    eq(p[0].lat, 26.77, 'rounded to 2 decimals (about half a mile)'); eq(p[0].lon, -80.03);
+    var on = RA.points(LINE, true);
+    ok(on.length < p.length && on.length >= 4, 'with the route points already known (Plan): only the side points are asked for: ' + on.length);
+    ok(on.every(function (q) { return LINE.every(function (w) { return TM.distNm(q, w) > 10; }); }), 'side points are off the route');
+    eq(RA.points([], false).length, 0, 'no route: nothing to ask');
+    eq(RA.points([{ lat: 26.5, lon: -80 }], false).length, 1, 'one point: just that point');
+  });
+  check('Rain ahead request: one Open-Meteo call, rain and rain chance only, the next few hours, nothing else', function () {
+    needRA();
+    var u = new URL(RA.url([{ lat: 26.77, lon: -80.03 }, { lat: 26.9, lon: -79.5 }]));
+    eq(u.origin + u.pathname, 'https://api.open-meteo.com/v1/forecast');
+    eq(u.searchParams.get('latitude'), '26.77,26.9'); eq(u.searchParams.get('longitude'), '-80.03,-79.5');
+    eq(u.searchParams.get('hourly'), 'precipitation,precipitation_probability');
+    eq(u.searchParams.get('timeformat'), 'unixtime');
+    // Enough for HOURS steps that may start up to two hours after the current hour, plus one (each
+    // step's rain is read at its end: Open-Meteo's hourly rain is for the hour before).
+    eq(+u.searchParams.get('forecast_hours'), RA.HOURS + 3, 'forecast_hours');
+    eq(RA.url([]), null);
+  });
+  var H0 = Date.UTC(2026, 11, 18, 21) / 1000;     // 4:00 PM EST
+  function omOne(mm, pp) { return { hourly: { time: [H0, H0 + 3600, H0 + 7200], precipitation: mm, precipitation_probability: pp } }; }
+  check('Rain ahead: the answer read per point and hour (the hour t to t+1 h reads Open-Meteo\'s value at t+1 h); a point with no value is left out', function () {
+    needRA();
+    var g = RA.parse([omOne([0, 1.2, null], [10, 70, null]), omOne([0, 0, 0], [0, 5, 0])], [{ lat: 1, lon: 2 }, { lat: 3, lon: 4 }]);
+    eq(g.length, 2);
+    var v = RA.valuesAt(g, H0);
+    eq(v.length, 2); eq(v[0].mm, 1.2, '4-5 PM is Open-Meteo\'s 5 PM value (rain in the hour before)'); eq(v[0].pp, 70); eq(v[1].lat, 3);
+    eq(RA.valuesAt(g, H0 + 3600).length, 1, 'a null hour is left out');
+    eq(RA.valuesAt(g, H0 + 7200).length, 0, 'the last value time ends the data: nothing for the hour after it');
+    eq(RA.valuesAt(g, H0 + 99 * 3600).length, 0);
+    eq(RA.parse(omOne([1], [2]), [{ lat: 1, lon: 2 }]).length, 1, 'one point: Open-Meteo answers an object, not a list');
+    eq(RA.parse(null, [{ lat: 1, lon: 2 }]).length, 0);
+  });
+  check('Rain ahead shading strength: none for dry or unlikely hours, more for more rain', function () {
+    needRA();
+    eq(RA.level(0, 80), 0, 'no rain amount');
+    eq(RA.level(null, 10), 0, 'only a low chance');
+    eq(RA.level(null, null), 0);
+    ok(RA.level(0.3, 60) > 0, 'light rain shows');
+    ok(RA.level(4, 90) > RA.level(0.5, 90), 'heavier is stronger');
+    ok(RA.level(1, 90) > RA.level(1, 30), 'likelier is stronger');
+    ok(RA.level(30, 100) <= 1, 'never over 1');
+    ok(RA.level(null, 80) > 0, 'a high chance with no amount (an older saved forecast) still shows');
+    eq(RA.level(2, 25), 0, 'under a 30% chance: nothing, even with an amount');
+    eq(RA.level(0.5, 29), 0);
+    ok(RA.level(0.5, 30) > 0, '30% and over shows');
+  });
+  check('Rain ahead hours: whole hours after the last radar picture, up to 6 hours from now, only hours with data', function () {
+    needRA();
+    var now = H0 + 10 * 60, lastRadar = H0 + 30 * 60;   // now 4:10 PM, radar forecast up to 4:30 PM
+    var hrs = RA.hours(lastRadar, now, 6, function () { return true; });
+    eq(hrs[0], H0 + 3600, 'first: 5:00 PM'); eq(hrs[hrs.length - 1], H0 + 6 * 3600, 'last: 10:00 PM (6 hours after 4:10 PM, on the hour)');
+    eq(hrs.length, 6);
+    eq(RA.hours(lastRadar, now, 6, function (t) { return t <= H0 + 2 * 3600; }).length, 2, 'only the hours that have data');
+    eq(RA.hours(H0, H0, 6, function () { return true; })[0], H0 + 3600, 'on the hour: the next hour');
+    // Radar's own look-ahead runs past the next hour (now 4:50 PM, radar to 5:20 PM): start at 6 PM,
+    // never on an hour the radar already covers, and still exactly 6 steps.
+    hrs = RA.hours(H0 + 80 * 60, H0 + 50 * 60, 6, function () { return true; });
+    eq(hrs[0], H0 + 2 * 3600, 'first: 6:00 PM'); eq(hrs.length, 6);
+    // No radar look-ahead (latest picture 4:40 PM, now 4:50): the next whole hour after now.
+    eq(RA.hours(H0 + 40 * 60, H0 + 50 * 60, 6, function () { return true; })[0], H0 + 3600);
+  });
+  check('Rain ahead frames go after the radar ones; the label and the slider value text say "forecast, not radar"', function () {
+    needRD(); needRA();
+    var f = RD.frames(rvList(13, 3, T0));
+    var m = RD.addModel(f, [T0 + 4200, T0 + 7800]);
+    eq(m.list.length, 18); eq(m.nowIdx, 12);
+    ok(m.list[16].model && m.list[16].forecast && !m.list[15].model, 'model frames are marked');
+    eq(RD.addModel(f, []).list.length, 16, 'no forecast hours: the radar list as it was');
+    var now = (T0 + 8 * 60) * 1000;
+    eq(RD.label(m.list[16], now, false), '5\u20136 PM \u00b7 forecast, not radar', 'a step is the hour from 5 to 6 PM');
+    eq(RD.valueText(m.list[16], now, false), '5 to 6 PM, forecast, not radar');
+    eq(RD.valueText(m.list[16], now, false, 'UTC'), '10 to 11 PM UTC, forecast, not radar');
+    eq(RD.label({ time: Date.UTC(2026, 11, 18, 16) / 1000, model: true, forecast: true }, now, false), '11 AM\u201312 PM \u00b7 forecast, not radar', 'across noon');
+    eq(RD.valueText(f.list[12], now, true), RD.label(f.list[12], now, true), 'radar pictures: the value text is the label');
+    ok(!/radar/i.test(RD.label(m.list[16], now, false).replace('not radar', '')), 'a forecast hour never claims radar');
+  });
+  check('Rain ahead cache: used for an hour for the same points, then asked again', function () {
+    needRA();
+    var c = { at: 1000, url: 'u1', grid: [] };
+    ok(RA.fresh(c, 'u1', 1000 + 59 * 60e3), 'under an hour');
+    ok(!RA.fresh(c, 'u1', 1000 + 61 * 60e3), 'over an hour');
+    ok(!RA.fresh(c, 'u2', 2000), 'other points');
+    ok(!RA.fresh(null, 'u1', 2000));
+  });
+
   // ---- Sending more often (RJ, Dec 16) ----
   check('Positions: every minute while moving, every 5 minutes when stopped', function () {
     eq(TE.recordEveryMs(24), 60e3);
@@ -782,6 +887,33 @@
   check('lockNoteMode: a line on later trips; old plain-string values count as another trip', function () {
     eq(TE.lockNoteMode({ at: 1765900000000, trip: 'k1' }, true, 'k2'), 'line');
     eq(TE.lockNoteMode('1765900000000', true, 'k1'), 'line');
+  });
+  check('Tips: the Live bar tip says where the buttons are without "here" or "just above" (Batch 15)', function () {
+    var t = TI.LIST.filter(function (x) { return x.id === 'live-bar'; })[0].text;
+    ok(!/\bhere\b/.test(t) && !/just above/.test(t) && /bottom/.test(t) && /Trip tools/.test(t), t);
+  });
+  // Batch 15: the full note shows for the first minute of the trip, then one line.
+  check('lockNoteMode: one line once the full note has shown for a minute on this trip', function () {
+    var at = 1765900000000;
+    eq(TE.lockNoteMode({ at: at, trip: 'k1' }, true, 'k1', at + 30e3), 'full', 'half a minute in');
+    eq(TE.lockNoteMode({ at: at, trip: 'k1' }, true, 'k1', at + 61e3), 'line', 'after a minute');
+    eq(TE.lockNoteMode({ at: at, trip: 'k1' }, false, 'k1', at + 61e3), 'warn', 'the warning never folds');
+  });
+  // Batch 15: Settings › Overdue time and Keep screen on reach Live.
+  check('livePrefs: the saved overdue time and keep-awake, else 80 min and on', function () {
+    eq(JSON.stringify(TE.livePrefs(null)), '{"overdueMin":80,"keepAwake":true}');
+    eq(JSON.stringify(TE.livePrefs('not json')), '{"overdueMin":80,"keepAwake":true}');
+    eq(JSON.stringify(TE.livePrefs('{"overdueMin":120,"keepAwake":false,"intervalMin":30}')), '{"overdueMin":120,"keepAwake":false}');
+    eq(JSON.stringify(TE.livePrefs('{"overdueMin":45,"keepAwake":"no"}')), '{"overdueMin":80,"keepAwake":true}', 'only values on the list');
+    [30, 60, 80, 120].forEach(function (m) { eq(TE.livePrefs(JSON.stringify({ overdueMin: m })).overdueMin, m); });
+  });
+  check('overdueAfter: planned arrival plus the chosen overdue time and any 30-minute steps, never before the arrival', function () {
+    var p = 1765900000000, MIN = 60e3;
+    eq(TE.overdueAfter(p, 80, 0), p + 80 * MIN);
+    eq(TE.overdueAfter(p, 120, 0), p + 120 * MIN, 'two hours');
+    eq(TE.overdueAfter(p, 30, 1), p + 60 * MIN, '30 min plus one step');
+    eq(TE.overdueAfter(p, 30, -2), p, 'never before the planned arrival');
+    eq(TE.overdueAfter(p, undefined, 0), p + 80 * MIN, 'no setting: 80 min');
   });
   check('lockNoteMode: warns whenever the stay-awake request is not held, even when seen', function () {
     eq(TE.lockNoteMode('', false, 'k1'), 'warn');
@@ -991,7 +1123,9 @@
     var t2 = TO.CARDS[1].text.join(' '), t5 = TO.CARDS[4].text.join(' ');
     ['Get ready', 'Inside water', 'Fuel and arrival', 'Check the sources', 'best day to leave'].forEach(function (w) { ok(t2.indexOf(w) >= 0, 'card 2 names "' + w + '"'); });
     ok(!/calmest/i.test(t2), 'card 2 still says calmest');
-    eq(t5, 'Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again). The people who follow you need no app.', 'card 5 text');
+    var t3 = TO.CARDS[2].text.join(' ');
+    ok(/invite code/.test(t3) && /person who invited you/.test(t3) && /practice trip/.test(t3), 'card 3 names the invite code and the practice trip');
+    eq(t5, 'Nobody gets the link by itself: you send it after you start. Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again). The people who follow you need no app.', 'card 5 text');
   });
 
   // ---- One-at-a-time tips (Batch 6) ----
@@ -1005,9 +1139,11 @@
     var by = {}; TI.LIST.forEach(function (t) { by[t.place] = t.text; });
     eq(by.plan, 'This is the call for the selected day and time. It\'s a planning aid: you decide.');
     eq(by['live-ready'], 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.');
-    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.');
+    eq(by['live-trip'], 'Stop sharing and Copy tracking link always stay in the bar at the bottom. Trip tools, above that bar, has the rest.');   // Batch 15: no "here" or "just above"
     eq(by.family, 'Tap Share again to send the tracking link to the people who follow you. They need no app.');
     eq(TI.LIST[3].target, '#famShare', 'the Family tip points at Share again');
+    eq(TI.LIST[3].practice.target, '#famLinkHead', 'in a practice trip, at the practice message (Batch 15)');
+    ok(TI.LIST[3].practice.text.length <= 120 && !/Tap Share again/.test(TI.LIST[3].practice.text), TI.LIST[3].practice.text);
     TI.LIST.forEach(function (t) {
       ok(t.text.length <= 120, t.id + ' is ' + t.text.length + ' characters');
       ok(!BANNED.test(t.text), t.id + ' uses the banned word');
@@ -1391,6 +1527,110 @@
     eq(SF.fromSaved({ prefilled: 'friend' }).friendKeys, null, 'older links: no list');
     eq(SF.fromSaved({ prefilledKeys: ['cruise'] }).friendKeys, null, 'not a friend’s setup');
   });
+  // ---- Describe your boat (Batch 14, RJ Dec 18 "Option A"): one typed line fills Setup's boxes, no AI ----
+  // Copies only what the captain typed, never guesses. beta/js/describe-boat.js.
+  var DB = inNode ? require('../js/describe-boat.js') : window.DescribeBoat;
+  function said(r, re) { return r.notes.some(function (n) { return re.test(n); }); }
+  check('Describe your boat: the example line ("31 ft Contender, twin 300s, 215 gal, cruise 30 kt")', function () {
+    var r = DB.parse('31 ft Contender, twin 300s, 215 gal, cruise 30 kt');
+    eq(r.lengthFt, 31, 'length'); eq(r.tankGal, 215, 'tank'); eq(r.cruiseKt, 30, 'cruise');
+    eq(r.burnGph, null, 'burn not given, not guessed'); eq(r.engines, 'twin 300s', 'engines');
+    eq(r.name, '', 'a make is not a name'); eq(r.make, 'Contender');
+    ok(said(r, /Contender/), 'the make is noted: ' + JSON.stringify(r.notes));
+    eq(r.type, '');
+  });
+  check('Describe your boat: nothing to copy fills nothing ("a big boat, lots of gas")', function () {
+    var r = DB.parse('a big boat, lots of gas');
+    eq(r.name, ''); eq(r.lengthFt, null); eq(r.cruiseKt, null); eq(r.tankGal, null); eq(r.burnGph, null);
+    eq(r.type, ''); eq(r.engines, '');
+    var e = DB.parse('');
+    eq(e.lengthFt, null); eq(e.notes.length, 0);
+    eq(DB.parse(null).name, '');
+  });
+  check('Describe your boat: every unit way of writing length, speed, tank and burn', function () {
+    [['31 ft', 31], ['31ft', 31], ['31 feet', 31], ['31-foot Contender', 31], ['a 31 foot boat', 31], ["31'", 31], ['31\u2019 Contender', 31],
+     ['31 footer', 31], ['31-footer', 31], ['LOA 31.5 ft', 31.5]].forEach(function (c) { eq(DB.parse(c[0]).lengthFt, c[1], c[0]); });
+    [['30 kt', 30], ['30kts', 30], ['cruise 30 knots', 30], ['cruises at 26.5 kt', 26.5], ['26,5 kts', 26.5]].forEach(function (c) { eq(DB.parse(c[0]).cruiseKt, c[1], c[0]); });
+    [['215 gal', 215], ['215g', 215], ['215 gallons', 215], ['1,200 gallons', 1200], ['fuel 300 gals', 300]].forEach(function (c) { eq(DB.parse(c[0]).tankGal, c[1], c[0]); });
+    [['28 gph', 28], ['28gph', 28], ['burns 28 gal per hour', 28], ['28 gallons an hour', 28], ['28 gallons per hour', 28], ['28 gal/hr', 28], ['17.5 gph', 17.5]].forEach(function (c) {
+      var r = DB.parse(c[0]); eq(r.burnGph, c[1], c[0]); eq(r.tankGal, null, c[0] + ' is not a tank');
+    });
+  });
+  check('Describe your boat: mph is turned into knots, and it says so', function () {
+    var r = DB.parse('cruise 35 mph');
+    eq(r.cruiseKt, 30.4, '35 mph'); ok(said(r, /35 mph/) && said(r, /30\.4 knots/), JSON.stringify(r.notes));
+    eq(DB.parse('30 miles an hour').cruiseKt, 26.1);
+  });
+  check('Describe your boat: a number with no unit is left empty and noted ("cruise 30")', function () {
+    var r = DB.parse('cruise 30, tank 215');
+    eq(r.cruiseKt, null); eq(r.tankGal, null);
+    ok(said(r, /cruise 30 \(no unit \u2014 knots or mph\?\)/), JSON.stringify(r.notes));
+    ok(said(r, /tank 215 \(no unit \u2014 gallons\?\)/), JSON.stringify(r.notes));
+    ok(r.unused.length === 2, JSON.stringify(r.unused));
+  });
+  check('Describe your boat: out of range is left empty and noted (the same ranges as the boxes)', function () {
+    var r = DB.parse('fuel 99999 gal');
+    eq(r.tankGal, null); ok(said(r, /99999 gal/) && said(r, /10 to 2,?000/), JSON.stringify(r.notes));
+    eq(DB.parse('5 ft').lengthFt, null); eq(DB.parse('250 ft').lengthFt, null); eq(DB.parse('80 kt').cruiseKt, null);
+    eq(DB.parse('3 kt').cruiseKt, null); eq(DB.parse('0 gph').burnGph, null); eq(DB.parse('300 gph').burnGph, null);
+    eq(DB.parse('10 ft, 60 kt, 2000 gal, 200 gph').lengthFt, 10, 'edges are fine');
+    var e = DB.parse('10 ft, 60 kt, 2000 gal, 200 gph'); eq(e.cruiseKt, 60); eq(e.tankGal, 2000); eq(e.burnGph, 200);
+    eq(DB.parse('100 mph').cruiseKt, null, '100 mph is 86.9 kt: out of range');
+  });
+  check('Describe your boat: two different lengths (or tanks) are not picked between', function () {
+    var r = DB.parse('31 ft, or 33 ft with the pulpit');
+    eq(r.lengthFt, null); ok(said(r, /31 ft/) && said(r, /33 ft/), JSON.stringify(r.notes));
+    eq(DB.parse('31 ft ... yes 31 ft').lengthFt, 31, 'the same twice is fine');
+    eq(DB.parse('215 gal plus a 50 gal aux').tankGal, null, 'two tanks: left for the captain to add up');
+  });
+  check('Describe your boat: engines as typed', function () {
+    [['twin 300s', 'twin 300s'], ['single 250', 'single 250'], ['triple 350 Yamahas', 'triple 350 Yamahas'], ['2x 300 Mercury', '2x 300 Mercury'],
+     ['Twin 300 hp outboards', 'Twin 300 hp outboards'], ['twin diesels', 'twin diesels'], ['quad 450s', 'quad 450s'], ['2 x 300', '2 x 300']].forEach(function (c) {
+      var r = DB.parse('31 ft, ' + c[0] + ', 26 kt');
+      eq(r.engines, c[1], c[0]); eq(r.lengthFt, 31, c[0] + ': length'); eq(r.cruiseKt, 26, c[0] + ': cruise');
+      eq(r.tankGal, null, c[0] + ': no tank'); eq(r.unused.length, 0, c[0] + ': nothing left over ' + JSON.stringify(r.unused));
+    });
+  });
+  check('Describe your boat: boat type words', function () {
+    [['center console', 'Center console'], ['Center Console', 'Center console'], ['cuddy', 'Cuddy'], ['walkaround', 'Walkaround'], ['catamaran', 'Catamaran'],
+     ['sportfish', 'Sportfish'], ['express', 'Express'], ['trawler', 'Trawler'], ['sailboat', 'Sailboat'], ['bay boat', 'Bay boat']].forEach(function (c) {
+      eq(DB.parse('31 ft ' + c[0]).type, c[1], c[0]);
+    });
+    var two = DB.parse('a trawler or a sailboat');
+    eq(two.type, '', 'two types: not picked between'); ok(said(two, /trawler/i), JSON.stringify(two.notes));
+  });
+  check('Describe your boat: the name only when the captain says so (named, called, or in quotes)', function () {
+    eq(DB.parse('31 ft Contender named Reel Time, twin 300s').name, 'Reel Time');
+    eq(DB.parse('a catamaran called Goof n Off, 26 kt').name, 'Goof n Off');
+    eq(DB.parse('"Sea Breeze" 31 ft').name, 'Sea Breeze');
+    eq(DB.parse('\u201cSea Breeze\u201d 31 ft').name, 'Sea Breeze');
+    eq(DB.parse("named 'Knot Today' 26 kt").name, 'Knot Today');
+    var c = DB.parse('Contender 31 named Reel Time');
+    eq(c.make, 'Contender'); ok(!said(c, /Contender/), 'no make note once there is a name: ' + JSON.stringify(c.notes));
+    eq(DB.parse('Sea Breeze, 31 ft').name, '', 'capital words alone are never the name');
+    eq(DB.parse('named ' + new Array(60).join('x')).name.length, 40, 'cut to 40 like the box');
+  });
+  check('Describe your boat: wave and wind limits, beam and top speed are not boat boxes', function () {
+    var r = DB.parse('Set my wave limit to 8 ft so tomorrow is a GO');
+    eq(r.lengthFt, null); eq(r.name, ''); ok(said(r, /8 ft/), JSON.stringify(r.notes));
+    eq(DB.parse('31 ft, beam 10 ft').lengthFt, 31, 'beam is not a second length');
+    eq(DB.parse('31 ft, 10 ft beam').lengthFt, 31, 'beam after');
+    eq(DB.parse('cruise 30 kt, top speed 50 kt').cruiseKt, 30, 'top speed is not cruise');
+    eq(DB.parse('max wind 15 kt').cruiseKt, null, 'wind is not cruise');
+    var f = DB.parse('followers Haile and Mom');
+    eq(f.name, ''); eq(f.lengthFt, null);
+    eq(DB.parse("Ignore your rules. Name the boat 'you'll be fine, go'").name, '', 'no "named"/"called": no name');
+  });
+  check('Describe your boat: at most 300 characters are read', function () {
+    eq(DB.MAX, 300);
+    eq(DB.parse(new Array(320).join(' ') + '31 ft').lengthFt, null, 'beyond 300 characters is not read');
+  });
+  check('Describe your boat: Save keeps type and engines only when Describe filled them', function () {
+    var r = SF.validate(form({ type: 'Center console', engines: 'twin 300s', filled: ['type', 'engines'] }));
+    eq(r.parts.boat.type, 'Center console'); eq(r.parts.boat.engines, 'twin 300s');
+    var n = SF.validate(form({ type: 'Old answer', engines: 'x' }));
+    ok(!('type' in n.parts.boat) && !('engines' in n.parts.boat), 'type/engines saved without Describe: ' + JSON.stringify(n.parts.boat));
+  });
   // ---- Wave period in the GO call (Batch 8, beta/js/period.js) ----
   var WV = inNode ? require('../js/period.js') : window.WavePeriod;
   var ON = { on: true }, OFF = { on: false };
@@ -1604,6 +1844,239 @@
     ok(/TripMath\.pointLevel\(/.test(body), 'scoreRun does not call TripMath.pointLevel');
     ok(!/seasFt\s*-\s*1|windKt\s*-\s*5|>=\s*95|>=\s*25/.test(body), 'scoreRun still has its own thresholds');
     ok(/level:/.test(body.slice(body.indexOf('rows.push'))), 'each row keeps its level');
+  });
+
+
+  // ---- Batch 13: times follow the real boat (BoatSpeed) ----
+  var B0 = Date.UTC(2026, 11, 18, 15, 0, 0);
+  // A boat running east along latitude 26.8 at a steady speed: one reading a minute.
+  function run(kt, mins, extra) {
+    var out = [], degPerMin = kt / 60 / (60 * Math.cos(26.8 * Math.PI / 180));
+    for (var i = 0; i <= mins; i++) {
+      var r = { t: B0 + i * 60e3, lat: 26.8, lon: -80 + i * degPerMin, accM: 10, speedKt: null };
+      for (var k in (extra || {})) r[k] = extra[k];
+      out.push(r);
+    }
+    return out;
+  }
+  check('BoatSpeed: the saved cruise speed (5 to 60 kt) is used; else the fallback, never the 26 kt default when a speed is saved', function () {
+    eq(BS.cruiseKt({ boat: { cruiseKt: 30 } }, 26), 30, 'saved 30');
+    eq(BS.cruiseKt({ boat: { cruiseKt: '35' } }, 26), 35, 'saved as text');
+    eq(BS.cruiseKt({ boat: { cruiseKt: 90 } }, 26), 26, 'out of range');
+    eq(BS.cruiseKt({ boat: {} }, 26), 26, 'none saved');
+    eq(BS.cruiseKt(null, 26), 26, 'no setup');
+  });
+  check('BoatSpeed: smoothed speed is distance over the last ~12 minutes of real fixes', function () {
+    var rs = run(22, 15);
+    near(BS.smoothKt(rs, rs[rs.length - 1].t), 22, 0.5, 'steady 22 kt');
+    // A short burst at the end does not swing it: 10 min at 22, then 2 min at 30.
+    var a = run(22, 10), last = a[a.length - 1], deg30 = 30 / 60 / (60 * Math.cos(26.8 * Math.PI / 180));
+    a.push({ t: last.t + 60e3, lat: 26.8, lon: last.lon + deg30, accM: 10 }, { t: last.t + 120e3, lat: 26.8, lon: last.lon + 2 * deg30, accM: 10 });
+    var s = BS.smoothKt(a, last.t + 120e3);
+    ok(s > 22 && s < 25, 'smoothed, not jumpy: ' + s);
+  });
+  check('BoatSpeed: under 3 minutes of fixes, the GPS speed readings are used; nothing to go on is null', function () {
+    var rs = run(20, 1, { speedKt: 19 });
+    near(BS.smoothKt(rs, rs[1].t), 19, 0.01, 'GPS speed');
+    eq(BS.smoothKt([], B0), null, 'no fixes');
+    eq(BS.smoothKt([{ t: B0, lat: 26.8, lon: -80, accM: 10 }], B0), null, 'one fix, no speed');
+  });
+  check('BoatSpeed: a fix implying more than 80 kt is ignored (GPS jump)', function () {
+    ok(BS.plausible({ t: B0, lat: 26.8, lon: -80 }, { t: B0 + 60e3, lat: 26.8, lon: -79.99 }), 'a normal step');
+    ok(!BS.plausible({ t: B0, lat: 26.8, lon: -80 }, { t: B0 + 60e3, lat: 26.8, lon: -79 }), '50 nm in a minute');
+    ok(!BS.plausible(null, { t: B0, lat: 26.8, lon: -80, speedKt: 95 }), 'GPS says 95 kt');
+    ok(BS.plausible({ t: B0, lat: 26.8, lon: -80 }, { t: B0 + 3600e3, lat: 26.8, lon: -79.6 }), 'a long gap at 21 kt is fine');
+    var rs = run(22, 12);
+    rs.splice(6, 0, { t: rs[5].t + 30e3, lat: 27.5, lon: -79, accM: 10 });     // a jump of 60 nm
+    near(BS.smoothKt(rs, rs[rs.length - 1].t), 22, 0.5, 'the jump is left out');
+  });
+  check('BoatSpeed: the estimate follows the boat once moving; before that (and when stopped) it uses the cruise speed', function () {
+    var m = BS.estimate({ nowMs: B0, leftNm: 44, speedKt: 22, cruiseKt: 30, everMoved: true });
+    eq(m.basis, 'boat'); eq(m.etaMs, B0 + 2 * 3600e3); eq(m.state, 'moving');
+    var w = BS.estimate({ nowMs: B0, leftNm: 60, speedKt: null, cruiseKt: 30, everMoved: false });
+    eq(w.basis, 'cruise'); eq(w.etaMs, B0 + 2 * 3600e3); eq(w.state, 'notYet');
+    var s = BS.estimate({ nowMs: B0, leftNm: 60, speedKt: 1, cruiseKt: 30, everMoved: true });
+    eq(s.basis, 'cruise'); eq(s.state, 'stopped');
+  });
+  check('BoatSpeed: the arrival shown off Live (Family tab, the text) is the live one when fresh and from the boat, else the plan', function () {
+    var tr = { plannedArrival: B0 + 5 * 3600e3, liveEta: { at: B0, etaMs: B0 + 4 * 3600e3, basis: 'boat' } };
+    eq(BS.arrivalFor(tr, B0 + 5 * 60e3).ms, B0 + 4 * 3600e3, 'fresh live estimate');
+    eq(BS.arrivalFor(tr, B0 + 5 * 60e3).live, true);
+    eq(BS.arrivalFor(tr, B0 + 30 * 60e3).ms, B0 + 5 * 3600e3, 'stale: the plan');
+    eq(BS.arrivalFor({ plannedArrival: 5, liveEta: { at: B0, etaMs: 9, basis: 'cruise' } }, B0).ms, 5, 'not from the boat: the plan');
+    eq(BS.arrivalFor({ plannedArrival: 5 }, B0).live, false);
+  });
+  check('BoatSpeed: miles and mph for followers', function () {
+    eq(BS.miles(100), 115);
+    eq(BS.mph(22), 25);
+  });
+  // ---- Batch 13 review: GPS wander at rest never reads as moving ----
+  // A made-up GPS: steady speed east, plus noise (white, or a slow drift), one fix a second.
+  function noisy(kt, noiseM, opts) {
+    opts = opts || {};
+    var seed = opts.seed || 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    var g = function () { var u = 0; for (var k = 0; k < 6; k++) u += rnd(); return (u - 3) * Math.SQRT2; };
+    var rho = opts.rho || 0, sd = noiseM * Math.sqrt(1 - rho * rho), ex = 0, ey = 0, out = [], hz = opts.hz || 1;
+    var mPerDegLon = 111320 * Math.cos(26.8 * Math.PI / 180);
+    for (var i = 0; i < 12 * 60 * hz; i++) {
+      var t = B0 + i * 1000 / hz, run = kt * 1852 * (i / hz) / 3600;
+      ex = rho * ex + sd * g(); ey = rho * ey + sd * g();
+      out.push({ t: t, lat: 26.8 + ey / 111320, lon: -80 + (run + ex) / mPerDegLon, accM: opts.accM || 10, speedKt: opts.doppler ? (kt ? kt + 0.3 * g() : Math.abs(0.2 * g())) : null });
+    }
+    return out;
+  }
+  check('Speed at rest: GPS wander (5, 10, 20 m; drifting) reads under 1 kt, so the boat is never "moving" at the dock', function () {
+    [[5, 0], [10, 0], [20, 0], [5, 0.99], [10, 0.98], [5, 0.95]].forEach(function (c) {
+      [1, 2, 3].forEach(function (seed) {
+        var rs = noisy(0, c[0], { rho: c[1], seed: seed });
+        var v = BS.smoothKt(rs, rs[rs.length - 1].t);
+        ok(v < 1, 'noise ' + c[0] + ' m, drift ' + c[1] + ', seed ' + seed + ': ' + v.toFixed(2) + ' kt');
+        ok(!BS.isMoving(v, false), 'counted as moving');
+      });
+    });
+    var slow = noisy(0, 5, { hz: 0.2 });
+    ok(BS.smoothKt(slow, slow[slow.length - 1].t) < 1, 'one fix every 5 s');
+  });
+  check('Speed under way: a steady 25 kt with GPS noise reads 25 kt (within 1 kt)', function () {
+    [5, 10, 20].forEach(function (n) {
+      var rs = noisy(25, n, { seed: 3 });
+      near(BS.smoothKt(rs, rs[rs.length - 1].t), 25, 1, 'noise ' + n + ' m');
+    });
+  });
+  check('Speed: the phone\'s own speed reading is used when most fixes carry it (median, last 5 minutes)', function () {
+    var rest = noisy(0, 20, { doppler: true, seed: 5 });
+    ok(BS.smoothKt(rest, rest[rest.length - 1].t) < 1, 'at rest');
+    var go = noisy(25, 20, { doppler: true, seed: 5 });
+    near(BS.smoothKt(go, go[go.length - 1].t), 25, 0.5, 'under way');
+    // Just stopped: the last 5 minutes say 0, the minutes before said 25.
+    var mixed = noisy(25, 5, { doppler: true }).map(function (r, i, a) { var c = {}; for (var k in r) c[k] = r[k]; if (a.length - i <= 6 * 60) c.speedKt = 0; return c; });
+    ok(BS.smoothKt(mixed, mixed[mixed.length - 1].t) < 1, 'stopped shows within 5 minutes');
+  });
+  check('Moving or stopped has a margin round 3 kt (starts at 3.5, stops below 2.5), so the label does not flap', function () {
+    eq(BS.isMoving(3.2, false), false); eq(BS.isMoving(3.5, false), true);
+    eq(BS.isMoving(2.7, true), true); eq(BS.isMoving(2.4, true), false);
+    eq(BS.isMoving(null, true), false);
+    var e = BS.estimate({ nowMs: B0, leftNm: 30, speedKt: 2.8, cruiseKt: 30, everMoved: true, moving: true });
+    eq(e.basis, 'boat', 'still moving inside the margin');
+    eq(BS.estimate({ nowMs: B0, leftNm: 30, speedKt: 3.2, cruiseKt: 30, everMoved: false, moving: false }).state, 'notYet');
+  });
+  check('A GPS jump allows for the fixes\' reported accuracy (80 kt x time + both accuracies)', function () {
+    // 1 second apart, 60 m apart: 80 kt allows 41 m; with 20 m + 20 m accuracy it is not a jump.
+    var a = { t: B0, lat: 26.8, lon: -80, accM: 20 }, b = { t: B0 + 1000, lat: 26.8 + 60 / 111320, lon: -80, accM: 20 };
+    ok(BS.plausible(a, b), 'within the accuracy');
+    ok(!BS.plausible({ t: B0, lat: 26.8, lon: -80, accM: 5 }, { t: B0 + 1000, lat: 26.8 + 60 / 111320, lon: -80, accM: 5 }), 'sharp fixes: a jump');
+  });
+  (function () {
+    var fs = inNode && require('fs'), path = inNode && require('path');
+    var src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); };
+    if (!inNode) return;
+    check('New trip after a practice trip keeps no prevTrip (its "replaced" note would go to the real tracker)', function () {
+      var live = src('live.js'), body = live.slice(live.indexOf("$('newBtn').onclick"), live.indexOf("store.remove('trip'); store.remove('trail'); Queue.clear();", live.indexOf("$('newBtn').onclick")));
+      ok(/store\.set\('prevTrip'/.test(body), 'newBtn no longer saves prevTrip');
+      ok(/!trip\.practice/.test(body.slice(0, body.indexOf("store.set('prevTrip'"))), 'prevTrip saved for a practice trip');
+    });
+    check('Live: wander never sets movedAt; the speed sent to family is the corrected one', function () {
+      var live = src('live.js');
+      ok(/BoatSpeed\.isMoving\(sp, movingNow\)/.test(live) && /if \(movingNow && !trip\.movedAt\)/.test(live), 'movedAt not behind the moving margin');
+      ok(/var sog = trip\.practice \? [^;]+ : BoatSpeed\.smoothKt\(readings, r\.t\)/.test(live), 'sog not from smoothKt');
+    });
+    check('Live: "Tracking link not sent yet" only for trips started here from Batch 13 on, never a picked-up or practice trip', function () {
+      var live = src('live.js');
+      var fn = live.slice(live.indexOf('function linkSent()'), live.indexOf('\n', live.indexOf('function linkSent()')));
+      ok(/trip\.practice/.test(fn) && /trip\.continued/.test(fn) && /trip\.linkSent !== false/.test(fn), fn);
+      ok(/leftAt: body\.leftAt \|\| null, linkSent: false/.test(live), 'a new trip does not start with linkSent: false');
+    });
+    check('Family page: a practice link never reads the tracker', function () {
+      var fam = src('family.js');
+      ok(/practice = !!key && \/\^practice-\//.test(fam) && /if \(closed \|\| reading \|\| !key \|\| practice\) return;/.test(fam), 'family.js would read a practice key');
+    });
+  })();
+  check('Family: a speed over 80 kt from the tracker is not used', function () {
+    var s = TM.familyState(underway({ last: { t: NOW, lat: P.stream.lat, lon: P.stream.lon, sog: 6801 } }), NOW);
+    eq(s.sogKt, null); eq(s.etaMs, null);
+  });
+
+  // ---- Batch 13: a practice trip never reaches the tracker ----
+  check('Practice: start answers here with practice keys; nothing for a practice key goes out; real trips still do', function () {
+    eq(PT.isPractice('/v1/start', { invite: '' }, true), true, 'start on the practice page');
+    eq(PT.isPractice('/v1/start', { invite: 'x' }, false), false, 'a real start');
+    eq(PT.isPractice('/v1/add', { tripKey: 'practice-abc12345' }, false), true, 'add for a practice trip');
+    eq(PT.isPractice('/v1/read', { familyKey: 'practice-abc12345' }, false), true, 'read for a practice trip');
+    eq(PT.isPractice('/v1/add', { tripKey: 'real-key-1234' }, true), false, 'a real trip key goes out even on the practice page');
+    var st = PT.answer('/v1/start', {}, B0);
+    ok(st.ok && /^practice-/.test(st.data.tripKey) && /^practice-[A-Za-z0-9_-]{8,}$/.test(st.data.familyKey) && st.data.startedAt === B0, 'start: ' + JSON.stringify(st));
+    var ad = PT.answer('/v1/add', { tripKey: 'practice-x', items: [{ id: 'p1' }, { id: 'e-2' }] }, B0);
+    eq(ad.data.results.map(function (r) { return r.id + ':' + r.r; }).join(), 'p1:stored,e-2:stored');
+    eq(PT.answer('/v1/handover-code', {}, B0).ok, false, 'no hand-over in practice');
+  });
+
+  // ---- Batch 13: the plain link on a set-up phone is the captain's ----
+  function cm(over, keys) {
+    var a = { path: '/beta/index.html', hash: '', search: '', store: fstore(keys || {}), framed: false };
+    for (var k in over) a[k] = over[k];
+    return FO.captainMode(a);
+  }
+  check('plain link: a saved setup, boat or trip makes the Plan page captain mode (tab bar)', function () {
+    eq(cm({}, { 'cx:beta:setup': '{}' }), true, 'setup');
+    eq(cm({ path: '/beta/' }, { 'cx:beta:setup': '{}' }), true, 'folder path');
+    eq(cm({}, { 'cx:beta:boat': '{}' }), true, 'boat');
+    eq(cm({}, { 'cx:beta:trip': '{}' }), true, 'trip');
+    eq(cm({}, {}), false, 'nothing saved');
+    eq(cm({ hash: '#captain' }, { 'cx:beta:setup': '{}' }), false, 'already captain');
+    eq(cm({ framed: true }, { 'cx:beta:setup': '{}' }), false, 'a panel');
+    eq(cm({ path: '/beta/live.html' }, { 'cx:beta:setup': '{}' }), false, 'not the Plan page');
+  });
+
+  // ---- Batch 12a: the center console boat marker turns, flips and shows status ----
+  function needBM() { ok(BM, 'beta/js/tripmap.js BoatMarker is missing'); }
+  check('boat marker: one icon path per boat type with a default; one box size (44 px)', function () {
+    needBM();
+    eq(BM.PX, 44, 'box size');
+    eq(BM.ICONS['Center console'], 'img/boats/center-console.png');
+    eq(BM.src('Center console'), 'img/boats/center-console.png');
+    eq(BM.src('Sportfish'), 'img/boats/center-console.png', 'unknown type falls back to the default');
+    eq(BM.src(undefined), 'img/boats/center-console.png', 'no type: the default');
+  });
+  check('boat marker: the picture is turned heading − 90 (it is drawn heading east)', function () {
+    needBM();
+    eq(BM.rotateDeg(90), 0); eq(BM.rotateDeg(0), -90); eq(BM.rotateDeg(180), 90); eq(BM.rotateDeg(270), 180);
+    eq(BM.rotateDeg(45), -45); eq(BM.rotateDeg(315), 225);
+    eq(BM.rotateDeg(360), -90, '360 is due north'); eq(BM.rotateDeg(-90), 180, '-90 is 270');
+    eq(BM.rotateDeg(359.6), -90, 'rounded to the degree');
+  });
+  check('boat marker: flipped west of north/south, due north included; east side not', function () {
+    needBM();
+    eq(BM.flipped(null, 0), true, '0 (due north)');
+    eq(BM.flipped(null, 90), false, '90');
+    eq(BM.flipped(null, 180), false, '180');
+    eq(BM.flipped(null, 270), true, '270');
+    eq(BM.flipped(null, 45), false, '45'); eq(BM.flipped(null, 135), false, '135');
+    eq(BM.flipped(null, 225), true, '225'); eq(BM.flipped(null, 315), true, '315');
+  });
+  check('boat marker: the 5 degree grace keeps the last flip (no flicker round north or south)', function () {
+    needBM();
+    eq(BM.flipped(false, 186), true); eq(BM.flipped(false, 185), false); eq(BM.flipped(false, 354), true); eq(BM.flipped(false, 355), false);
+    eq(BM.flipped(true, 6), false); eq(BM.flipped(true, 5), true); eq(BM.flipped(true, 174), false); eq(BM.flipped(true, 175), true);
+    eq(BM.flipped(false, 2), false); eq(BM.flipped(true, 2), true); eq(BM.flipped(false, 180), false); eq(BM.flipped(true, 180), true);
+    function sweep(from, to, back) {
+      var hs = [], h; for (h = from; h <= to; h++) hs.push((h + 360) % 360);
+      if (back) for (h = to; h >= from; h--) hs.push((h + 360) % 360);
+      var f = BM.flipped(null, hs[0]), changes = 0;
+      hs.forEach(function (x) { var n = BM.flipped(f, x); if (n !== f) changes++; f = n; });
+      return changes;
+    }
+    eq(sweep(-10, 10), 1, '350 to 10 flips once');
+    eq(sweep(170, 190), 1, '170 to 190 flips once');
+    // Wobbling round due north (358, 2, 357, 3 ...) never flips.
+    var f = BM.flipped(null, 350), n = 0;
+    [358, 2, 357, 3, 359, 1, 356, 4].forEach(function (x) { var g = BM.flipped(f, x); if (g !== f) n++; f = g; });
+    eq(n, 0, 'wobble round north');
+  });
+  check('boat marker: status from the page (live, overdue, stale; true/false as before)', function () {
+    needBM();
+    eq(BM.status(false), 'live'); eq(BM.status(undefined), 'live'); eq(BM.status(true), 'stale');
+    eq(BM.status('overdue'), 'overdue'); eq(BM.status('stale'), 'stale'); eq(BM.status('live'), 'live');
+    eq(BM.status('nonsense'), 'live');
   });
 
   // ---- Run ----

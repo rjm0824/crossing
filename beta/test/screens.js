@@ -58,6 +58,7 @@ function serve() {
       if (f.indexOf(ROOT) !== 0) { res.writeHead(403); res.end(); return; }
       fs.stat(f, function (err, st) {
         if (!err && st.isDirectory()) f = path.join(f, 'index.html');
+        else if (err && !path.extname(f) && fs.existsSync(f + '.html')) f = f + '.html';   // /beta/family, as GitHub Pages serves it
         fs.readFile(f, function (err2, buf) {
           if (err2) { res.writeHead(404); res.end('not found'); return; }
           res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
@@ -139,8 +140,34 @@ function rvList(opts) {
   for (var j = 1; j <= cast; j++) nc.push({ time: last + j * 600, path: '/v2/radar/nc' + (last + j * 600) });
   return { version: '2.0', generated: last + 60, host: RV_HOST, radar: { past: past, nowcast: nc } };
 }
+function fakeRainMm(lat, lon, t) {
+  var k = (t - Math.floor(Date.now() / 3600e3) * 3600) / 3600, c = -79.7 + 0.15 * k;
+  return Math.round(Math.max(0, 3.5 - Math.abs(lon - c) * 4) * (lat > 26.85 ? 1 : 0.45) * 10) / 10;
+}
+// Rain ahead (Batch 11): Open-Meteo's hourly rain for the points asked, as unix times from this hour.
+// A band of rain over the Gulf Stream drifts east an hour at a time, wetter on the north side.
+// (Slowly enough that the last forecast hour still has rain on the Live map whatever the minute: when
+// the radar's look-ahead runs past the next hour, the forecast hours start an hour later.)
+function fakeRain(url, dry) {
+  var u = new URL(url), la = u.searchParams.get('latitude').split(',').map(Number), lo = u.searchParams.get('longitude').split(',').map(Number);
+  var h = +u.searchParams.get('forecast_hours') || 8, t0 = Math.floor(Date.now() / 3600e3) * 3600, out = [];
+  for (var i = 0; i < la.length; i++) {
+    var T = [], mm = [], pp = [];
+    for (var k = 0; k < h; k++) {
+      var v = dry ? 0 : fakeRainMm(la[i], lo[i], t0 + k * 3600);
+      T.push(t0 + k * 3600); mm.push(v); pp.push(v > 0.1 ? 85 : 10);
+    }
+    out.push({ latitude: la[i], longitude: lo[i], hourly: { time: T, precipitation: mm, precipitation_probability: pp } });
+  }
+  return out.length > 1 ? out : out[0];
+}
 // Answers a map-tile or radar request when the check asks for it; null otherwise.
 function stubMap(route, url, opts, log) {
+  if (opts && opts.rain && /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?.*hourly=precipitation,precipitation_probability(&|$)/.test(url)) {
+    log.push({ rain: url, t: Date.now() });
+    if (opts.rain.fail) return route.abort();
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(fakeRain(url, opts.rain.dry)) });
+  }
   if (opts && opts.radar && /^https:\/\/api\.rainviewer\.com\/public\/weather-maps\.json/.test(url)) {
     log.push({ list: true, t: Date.now() });
     if (opts.radar.fail) return route.abort();
@@ -149,6 +176,9 @@ function stubMap(route, url, opts, log) {
   var m = /^https:\/\/tilecache\.rainviewer\.com\/v2\/radar\/(?:nc)?(\d+)\/256\/(\d+)\/(\d+)\/(\d+)\//.exec(url);
   if (opts && opts.radar && m) {
     log.push({ tile: +m[1], z: +m[2], t: Date.now() });
+    // opts.radar.slow.ms (set by a check while it runs): radar pictures take that long to arrive.
+    var slowMs = opts.radar.slow && opts.radar.slow.ms;
+    if (slowMs) return new Promise(function (z) { setTimeout(z, slowMs); }).then(function () { return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: radarTile(+m[1], +m[2], +m[3], +m[4]) }); }).catch(function () {});
     return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: radarTile(+m[1], +m[2], +m[3], +m[4]) });
   }
   var c = /arcgisonline\.com\/ArcGIS\/rest\/services\/(Ocean\/World_Ocean_Base|World_Imagery)\/MapServer\/tile\/(\d+)\/(\d+)\/(\d+)/.exec(url);
@@ -191,8 +221,9 @@ function seedScript(opts) {
   for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
-  var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;return Promise.resolve();}};' +
-    'Object.defineProperty(navigator,"wakeLock",{configurable:true,value:{request:function(){fake.released=false;return Promise.resolve(fake);}}});}catch(e){}';
+  // window.__cxWakeHeld says whether the page holds it now (Batch 15: Keep screen on).
+  var wake = 'try{var fake={released:false,addEventListener:function(){},release:function(){this.released=true;window.__cxWakeHeld=false;return Promise.resolve();}};' +
+    'Object.defineProperty(navigator,"wakeLock",{configurable:true,value:{request:function(){fake.released=false;window.__cxWakeHeld=true;return Promise.resolve(fake);}}});}catch(e){}';
   return wake + 'try{if(!sessionStorage.getItem("cx:test:seeded")){' +
     'var d=' + JSON.stringify(data) + ';for(var k in d)localStorage.setItem(k,d[k]);' +
     'sessionStorage.setItem("cx:test:seeded","1");}}catch(e){}';
@@ -211,7 +242,7 @@ async function openLive(browser, base, sizeName, opts) {
     timezoneId: opts && opts.forecast ? 'America/New_York' : undefined
   });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  var codeGiven = false, radarLog = [];
+  var codeGiven = false, familyReads = 0, radarLog = [];
   await ctx.route('**/*', function (route) {
     var url = route.request().url();
     var sm = stubMap(route, url, opts, radarLog); if (sm) return sm;
@@ -239,7 +270,9 @@ async function openLive(browser, base, sizeName, opts) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: results }) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts)) });
+      familyReads++;
+      if (opts.familyOffline && familyReads > 1) return route.abort();   // her phone loses signal after the first read (Batch 13)
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts, familyReads)) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
@@ -276,12 +309,25 @@ async function openLive(browser, base, sizeName, opts) {
 
 // What the tracker tells the family page (opened with #k=test-family-key): a trip
 // under way with a named route and a few positions along the first leg.
-function familyAnswer(opts) {
+function familyAnswer(opts, familyReads) {
   var now = Date.now();
   var late = opts && opts.familyOverdue;     // past the overdue time: the overdue notice shows
   var pts = [{ name: 'Palm Beach Inlet', lat: 26.772, lon: -80.034 }, { name: 'Memory Rock', lat: 26.95, lon: -79.12 }, { name: 'Green Turtle Cay', lat: 26.77, lon: -77.33 }];
   var pos = [[26.80, -79.85], [26.84, -79.70], [26.87, -79.55]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (3 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 22 }; });
   var last = pos[pos.length - 1];
+  if (opts && (opts.familyStopped || (opts.familyStopAfterFirst && familyReads > 1))) return { status: 'stopped', type: 'crossing', boat: 'Sea Note', captain: 'Nick', endedAt: now - 5 * 60e3, now: now, pollSeconds: 30 };
+  // Batch 13 review: Nick's boat at the dock (never moved), stopped mid-trip, or quiet for 30 minutes.
+  var nick = opts && (opts.familyNotMoved || opts.familyStoppedMid || opts.familyQuiet || opts.familyStopAfterFirst);
+  if (opts && opts.familyNotMoved) pos = [[26.772, -80.034], [26.7721, -80.0341]].map(function (p, i) { return { seq: i + 1, kind: 'pos', t: now - (2 - i) * 5 * 60e3, lat: p[0], lon: p[1], sog: 0.4 }; });
+  if (opts && opts.familyStoppedMid) pos.push({ seq: 4, kind: 'pos', t: now - 60e3, lat: 26.871, lon: -79.549, sog: 0.5 });
+  if (opts && opts.familyQuiet) pos.forEach(function (p) { p.t -= 30 * 60e3; });
+  last = pos[pos.length - 1];
+  if (nick) return {
+    status: 'underway', type: 'crossing', boat: 'Sea Note', captain: 'Nick',
+    route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 30 },
+    startedAt: now - 40 * 60e3, plannedArrival: now + 3 * 3600e3, overdueAt: now + 4 * 3600e3,
+    last: { t: last.t, lat: last.lat, lon: last.lon, sog: last.sog }, items: pos, more: false, now: now, pollSeconds: 30
+  };
   return {
     status: 'underway', type: 'crossing', boat: 'Practice run', captain: 'Test',
     route: { name: 'Trip', points: pts, dest: 'Green Turtle Cay', cruiseKt: 22 },
@@ -297,7 +343,8 @@ function mapButtons(page, mapSel) {
     var m = document.querySelector(mapSel);
     if (!m) return null;
     var mr = m.getBoundingClientRect();
-    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button'), function (b) {
+    // (The folded map credit's "©" button is checked on its own: creditFold below.)
+    var bs = Array.prototype.map.call(m.querySelectorAll('.leaflet-control-container button:not(.tm-credit-btn)'), function (b) {
       var r = b.getBoundingClientRect();
       return {
         text: b.textContent.replace(/\s+/g, ' ').trim(), name: b.getAttribute('aria-label') || b.textContent.trim(),
@@ -574,23 +621,18 @@ var CHECKS = [
     await page.click('#copyBtn');
     await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
     var t = await page.$eval('#copyResult', function (e) { return e.textContent; });
-    ok(/copied|press and hold/i.test(t), 'said "' + t + '"');
+    ok(/copied|press and hold|^Practice trip: the link only works for a real trip\.$/i.test(t), 'said "' + t + '"');
     var r = await rect(page, '#copyResult');
     ok(r.shown, 'not shown');
   } },
-  { name: 'Copy tracking link: the button says "Copied \u2713" for 2 seconds', sizes: ['phone'], shot: 'copied', run: async function (page) {
+  { name: 'Copy tracking link in a practice run: copies nothing, says the link only works for a real trip', sizes: ['phone'], run: async function (page) {
     await page.evaluate(function () { document.getElementById('copyResult').textContent = ''; });
     await page.click('#copyBtn');
     await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
     var b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
     var said = await page.$eval('#copyResult', function (e) { return e.textContent.trim(); });
-    ok(b === 'Copied \u2713', 'button says "' + b + '" (status line: ' + said + ')');
-    // An element shot first: headless Chromium's full-page shot can show the fixed bar's last frame.
-    if (SHOTS) { await page.locator('#thumbBar').screenshot({ path: path.join(SHOTS, 'phone-390x844-copied-bar.png') }); await page.screenshot({ path: path.join(SHOTS, 'phone-390x844-copied.png') }); }
-    ok(await textLines(page, '#copyBtn') === 1, 'takes more than one line');
-    await page.waitForTimeout(2300);
-    b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
-    ok(b === 'Copy tracking link', 'button did not come back: "' + b + '"');
+    ok(b === 'Copy tracking link' && said === 'Practice trip: the link only works for a real trip.', b + ' | ' + said);
+    ok(!(await page.$eval('#linkBox', function (e) { return e.checkVisibility(); })), 'the practice link was shown');
   } },
   { name: 'Trip tools sheet: a tap inside the sheet (not on a row) keeps it open; a tap on the dimmed page closes it', sizes: ['phone'], run: async function (page) {
     await page.click('#toolsBtn'); await page.waitForTimeout(150);
@@ -1564,6 +1606,99 @@ SCENARIOS.push({ name: 'Setup page: opening a friend\u2019s link records what it
   } });
 });
 
+// ======================= Describe your boat (Batch 14) =======================
+// One typed line fills the EMPTY boat boxes on the one-page Setup (describe-boat.js, no AI, no network),
+// marks each "Check this", leaves what the captain typed, and is kept on Back and a reload until Save.
+var DESCRIBE = '31 ft Contender, twin 300s, 215 gal, cruise 30 kt';
+async function describeState(page) {
+  return page.evaluate(function () {
+    function val(k) { return document.getElementById('f_' + k).value; }
+    function marked(k) { var c = document.getElementById('c_' + k); return !!(c && !c.hidden && c.offsetParent); }
+    var o = { msg: document.getElementById('obFillMsg').textContent, text: document.getElementById('obDescribe').value, est: !!document.getElementById('obFillEst') };
+    ['name', 'length', 'cruise', 'tank', 'burn'].forEach(function (k) { o[k] = val(k); o['m_' + k] = marked(k); });
+    return o;
+  });
+}
+SCENARIOS.push({ name: 'Describe your boat: Fill fills only the empty boxes and marks them; a typed box is left alone; Back and a reload keep it; Save keeps engines', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: { 'cx:beta:setup': { v: 1, boat: {} } } }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  // The card is at the top of Your boat, above the Boat name box.
+  ok(await page.evaluate(function () {
+    var c = document.getElementById('obDescribeCard'), n = document.getElementById('w_name');
+    return c.closest('#secBoat') && (c.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), 'the card is not at the top of Your boat');
+  ok(await page.getAttribute('#obDescribe', 'maxlength') === '300', 'max 300 characters');
+  await typeIn(page, 'f_tank', '300');                       // the captain typed this one
+  await typeIn(page, 'obDescribe', DESCRIBE);
+  await still(page, 'tapping Fill my boxes', '#obFill', function () { return page.click('#obFill'); });
+  var d = await describeState(page);
+  ok(d.length === '31' && d.cruise === '30' && d.name === '' && d.burn === '', 'filled: ' + JSON.stringify(d));
+  ok(d.tank === '300', 'overwrote the tank the captain typed: ' + d.tank);
+  ok(d.m_length && d.m_cruise && !d.m_tank && !d.m_name && !d.m_burn, 'marks: ' + JSON.stringify(d));
+  ok(/Filled: Length 31 ft, Cruise speed 30 kt\./.test(d.msg), 'filled line: ' + d.msg);
+  ok(/I left Fuel tank as you typed it/.test(d.msg) && /engines \u201ctwin 300s\u201d/.test(d.msg) && /Contender \(the make\?/.test(d.msg), 'line: ' + d.msg);
+  ok(d.est && await page.isVisible('#obFillEst'), 'no estimate offer with the burn empty');
+  var nothing = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:setup')); });
+  ok(!nothing.boat.length && !nothing.doneAt, 'Fill saved something: ' + JSON.stringify(nothing));
+  // Back, then a reload: boxes, marks and the typed line come back.
+  await page.click('.ob-back'); await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  d = await describeState(page);
+  ok(d.length === '31' && d.cruise === '30' && d.tank === '300' && d.m_length && d.m_cruise && d.text === DESCRIBE, 'Back lost it: ' + JSON.stringify(d));
+  await page.reload({ waitUntil: 'load' }); await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  d = await describeState(page);
+  ok(d.length === '31' && d.cruise === '30' && d.tank === '300' && d.m_length && d.m_cruise && !d.m_tank && d.text === DESCRIBE, 'the reload lost it: ' + JSON.stringify(d));
+  // Editing a filled box clears its mark.
+  await still(page, 'changing the cruise speed', '#f_cruise', function () { return typeIn(page, 'f_cruise', '28'); });
+  ok(!(await describeState(page)).m_cruise, 'the mark stayed after an edit');
+  // Fill again: the edited box stays as typed.
+  await page.click('#obFill');
+  d = await describeState(page);
+  ok(d.cruise === '28' && /I left .*Cruise speed/.test(d.msg), 'a second Fill changed a typed box: ' + JSON.stringify(d));
+  await still(page, 'tapping the estimate offer', '#obFillEst', function () { return page.click('#obFillEst'); });
+  ok(await page.inputValue('#f_burn') === '17' && !(await page.$('#obFillEst')), 'estimate: ' + await page.inputValue('#f_burn'));
+  await typeIn(page, 'f_name', 'Reel Time');
+  await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
+  var s = await savedSetup(page);
+  ok(s.boat.name === 'Reel Time' && s.boat.length === '31' && s.boat.cruiseKt === 28 && s.boat.tankGal === 300 && s.boat.burnGph === 17 && s.boat.burnEstimate === true, 'saved boat: ' + JSON.stringify(s.boat));
+  ok(s.boat.engines === 'twin 300s' && s.boat.type === undefined, 'engines/type: ' + JSON.stringify(s.boat));
+  ok(await page.evaluate(function () { return sessionStorage.getItem('cx:beta:setupDraft'); }) === null, 'the draft was not cleared on Save');
+} });
+SCENARIOS.push({ name: 'Describe your boat: a line with nothing to copy fills nothing and says why; Enter in the box fills', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: { 'cx:beta:setup': { v: 1, boat: {} } } }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+  await typeIn(page, 'obDescribe', 'a big boat, lots of gas, cruise 30');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  var d = await describeState(page);
+  ok(!d.length && !d.cruise && !d.tank && !d.name && !d.burn, 'filled something: ' + JSON.stringify(d));
+  ok(/couldn\u2019t find anything/.test(d.msg) && /cruise 30 \(no unit \u2014 knots or mph\?\)/.test(d.msg), 'line: ' + d.msg);
+  ok(!d.est, 'offered an estimate with no length');
+  ok(d.text.indexOf('\n') < 0, 'Enter added a new line');
+} });
+// Phone and iPad, each look: tap targets, no sideways scroll; shots of the card before and after (phone, Dark for RJ).
+[['phone', 'dark'], ['phone', 'night'], ['phone', 'light'], ['ipad', 'dark'], ['text200', 'light']].forEach(function (v) {
+  SCENARIOS.push({ name: 'Describe your boat: layout and shots (' + v[0] + ', ' + v[1] + ')', size: v[0],
+    opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', look: v[1], scheme: v[1] === 'light' ? 'light' : 'dark', seed: { 'cx:beta:setup': { v: 1, boat: {} } } }, run: async function (page) {
+    ok(/friend\u2019s setup link\? Open it to fill everything at once\./.test(await page.textContent('#obFriendTip')), 'welcome friend line');
+    await page.click('#obStart'); await page.waitForSelector('#obDescribe');
+    async function shot(name) {
+      if (!SHOTS) return;
+      await page.$eval('#obDescribeCard', function (e) { e.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(SHOTS, 'describe-' + name + '-' + v[0] + '-' + v[1] + '.png') });
+    }
+    await shot('before');
+    await page.fill('#obDescribe', DESCRIBE);
+    await page.click('#obFill'); await page.waitForSelector('#obFillEst');
+    await shot('after');
+    var small = await page.evaluate(function () {
+      return ['obFill', 'obFillEst', 'obEstimate', 'obDescribe'].map(function (id) { var r = document.getElementById(id).getBoundingClientRect(); return { id: id, h: r.height, w: r.width }; })
+        .filter(function (x) { return x.h < 44; });
+    });
+    ok(!small.length, 'under 44 px: ' + JSON.stringify(small));
+    var over = await page.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; });
+    ok(over <= 1, 'wider than the screen by ' + over + ' px');
+  } });
+});
+
 // ======================= Show me around (Batch 6) =======================
 // tour.html: 5 cards, opened only from Menu > Show me around; Done and Skip go back to Menu;
 // it saves nothing and never opens by itself (not after Setup); the family page never loads it.
@@ -1720,6 +1855,8 @@ SCENARIOS.push({ name: 'Tour: reduced motion: cards change with no slide', size:
 // tracking page or in a panel over Live. These open a fresh phone (freshTips).
 var TIP_TEXT = {};
 require('../js/tips.js').LIST.forEach(function (t) { TIP_TEXT[t.id] = t.text; });
+// The seeded trips are practice trips: the Family tip points at the practice message (Batch 15).
+var TIP_PRACTICE = require('../js/tips.js').LIST.filter(function (t) { return t.id === 'family-link'; })[0].practice.text;
 function tipInfo(page, targetSel) {
   return page.evaluate(function (targetSel) {
     var tips = document.querySelectorAll('.cxtip');
@@ -1753,7 +1890,7 @@ function tipPlaced(t, id, opts) {
   opts = opts || {};
   ok(t.n === 1, t.n + ' tips showing');
   ok(t.id === id, 'tip ' + t.id + ', wanted ' + id);
-  ok(t.text === TIP_TEXT[id], 'text: ' + t.text);
+  ok(t.text === (opts.text || TIP_TEXT[id]), 'text: ' + t.text);
   ok(t.role === 'dialog', 'role ' + t.role);
   ok(t.gotText === 'Got it' && t.gotH >= 44 && t.gotW >= 44, 'Got it ' + px(t.gotW) + ' x ' + px(t.gotH));
   ok(t.font >= 14, 'text ' + t.font + ' px');
@@ -1802,7 +1939,7 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
   SCENARIOS.push({ name: 'Tips: Family tab during a trip, fresh phone: one tip at Share again (' + scheme + ')', size: 'phone',
     opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar', scheme: scheme }, run: async function (page) {
     await waitTip(page);
-    tipPlaced(await tipInfo(page, '#famShare'), 'family-link');
+    tipPlaced(await tipInfo(page, '#famLinkHead'), 'family-link', { text: TIP_PRACTICE });
     await tipShot(page, 'tip-family-' + scheme);
   } });
 });
@@ -1827,7 +1964,7 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
   } });
   SCENARIOS.push({ name: 'Tips: Family tab tip placed right at ' + size, size: size, opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
     await waitTip(page);
-    tipPlaced(await tipInfo(page, '#famShare'), 'family-link');
+    tipPlaced(await tipInfo(page, '#famLinkHead'), 'family-link', { text: TIP_PRACTICE });
     if (SHOTS) await tipShot(page, 'tip-' + size + '-family');
   } });
 });
@@ -1838,7 +1975,7 @@ SCENARIOS.push({ name: 'Tips: the bar tip never blocks the bar: a tap on Copy tr
   await page.waitForTimeout(300);
   ok((await tipInfo(page)).n === 0, 'tip still open after a tap on the bar');
   var said = await page.evaluate(function () { return document.getElementById('copyBtn').textContent + ' | ' + document.getElementById('copyResult').textContent; });
-  ok(/Copied/.test(said), 'the tap did not reach Copy tracking link: ' + said);
+  ok(/Copied|Practice trip: the link only works/.test(said), 'the tap did not reach Copy tracking link: ' + said);
 } });
 SCENARIOS.push({ name: 'Tips: Escape closes a tip; a tap outside closes it too; the page scrolls and it follows', size: 'small',
   opts: { noTrip: true, freshTips: true }, run: async function (page) {
@@ -1962,12 +2099,12 @@ SCENARIOS.push({ name: 'Tips: in a panel over Live only the Family tip shows (Pl
   var f = page.frameLocator('.lp iframe');
   await f.locator('.cxtip').waitFor({ timeout: 5000 });
   var t = await page.frames().find(function (x) { return /family-tab/.test(x.url()); }).evaluate(function () {
-    var tip = document.querySelector('.cxtip'), r = tip.getBoundingClientRect(), s = document.getElementById('famShare').getBoundingClientRect();
+    var tip = document.querySelector('.cxtip'), r = tip.getBoundingClientRect(), s = document.getElementById('famLinkHead').getBoundingClientRect();
     return { n: document.querySelectorAll('.cxtip').length, id: tip.getAttribute('data-tip'), text: tip.querySelector('p').textContent, below: r.top >= s.bottom - 0.5 || r.bottom <= s.top + 0.5 };
   });
   ok(t.n === 1 && t.id === 'family-link', 'no Family tip in the panel: ' + JSON.stringify(t));
-  ok(t.text === TIP_TEXT['family-link'], 'text: ' + t.text);
-  ok(t.below, 'the tip covers Share again');
+  ok(t.text === TIP_PRACTICE, 'text: ' + t.text);
+  ok(t.below, 'the tip covers the Tracking link heading');
   ok((await tipInfo(page)).n === 0, 'a tip showed on Live under the panel');
   await f.locator('.cxtip .cxgot').click();
   var saved = await page.evaluate(function () { return localStorage.getItem('cx:beta:tipsSeen'); });
@@ -2073,7 +2210,7 @@ SCENARIOS.push({ name: 'new version: no reload while a tip is open; it reloads a
     await f.locator('.cxtip').waitFor({ timeout: 8000 });
     var ft = await f.locator('.cxtip').getAttribute('data-tip');
     ok(ft === 'family-link', 'Family panel tip: ' + ft);
-    var fb = await f.locator('.cxtip').boundingBox(), sb = await f.locator('#famShare').boundingBox();
+    var fb = await f.locator('.cxtip').boundingBox(), sb = await f.locator('#famLinkHead').boundingBox();   // a practice trip (Batch 15)
     ok(fb.y >= sb.y + sb.height - 0.5 || fb.y + fb.height <= sb.y + 0.5, 'the Family tip covers Share again ' + JSON.stringify([fb, sb]));
     ok(await f.locator('.cxtip').count() === 1 && (await tipInfo(page)).n === 0, 'more than one tip');
     await page.waitForTimeout(250);
@@ -2135,6 +2272,12 @@ function fakeForecast(url, add, pointWave, per) {
   var u = new URL(url), kind = u.hostname.indexOf('marine') === 0 ? 'marine' : 'wind';
   var n = (u.searchParams.get('latitude') || '').split(',').length, models = !!u.searchParams.get('models');
   var arr = []; for (var i = 0; i < n; i++) arr.push(fakeOne(kind, models, add, pointWave ? pointWave.bind(null, i) : null, per));
+  // Rain ahead (Batch 11): the Plan forecast's hourly rain (mm) at each route point, the same stand-in
+  // rain as fakeRain (the hour strings are Eastern Standard Time).
+  if (kind === 'wind' && !models && /precipitation/.test(u.searchParams.get('hourly') || '')) {
+    var la = u.searchParams.get('latitude').split(',').map(Number), lo = u.searchParams.get('longitude').split(',').map(Number);
+    arr.forEach(function (o, i) { o.hourly.precipitation = o.hourly.time.map(function (t) { return fakeRainMm(la[i], lo[i], Date.parse(t + ':00Z') / 1000 + 18000); }); });
+  }
   return n > 1 ? arr : arr[0];
 }
 // NOAA high and low tides every ~6 h 12 min from the day asked for, for 3 days.
@@ -2159,6 +2302,7 @@ function planSeed(opts) {
       limits: opts.limits || { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
     'cx:beta:setupOffered': String(now)
   };
+  if (opts.noSetup) delete data['cx:beta:setup'];   // a phone with no saved setup: the plain link stays plain (Batch 13)
   if (!opts.freshTips) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
   if (opts.prefs) data['cx:beta:prefs'] = JSON.stringify(opts.prefs);
   var look = lookFor(opts);
@@ -2464,7 +2608,7 @@ var PLAN_SCENARIOS = [
     var row = await h.page.evaluate(function () { return Array.prototype.some.call(document.querySelectorAll('#tff div'), function (d) { return /Palm Beach tides/.test(d.textContent); }); });
     ok(!row, 'the Fuel table still has an empty "Palm Beach tides" cell');
   } },
-  { name: 'Plan: on the plain link (no Get ready row) the first visible More detail row has no top border, later rows do', size: 'phone', opts: { hash: '' }, run: async function (h) {
+  { name: 'Plan: on the plain link (no Get ready row) the first visible More detail row has no top border, later rows do', size: 'phone', opts: { hash: '', noSetup: true }, run: async function (h) {
     var r = await h.page.$$eval('#moreDetail details.mdrow', function (l) {
       return l.filter(function (d) { return d.checkVisibility(); }).map(function (d) { return parseFloat(getComputedStyle(d).borderTopWidth); });
     });
@@ -2588,7 +2732,7 @@ PLAN_SCENARIOS.push({ name: 'Tips: Plan, captain scrolled away from the call: no
   await page.waitForTimeout(1500);
   ok(await page.evaluate(function () { return document.querySelectorAll('.cxtip').length; }) === 0, 'the tip came later in the same visit');
 } });
-PLAN_SCENARIOS.push({ name: 'Tips: Plan on the plain link (not captain mode): no tip', size: 'phone', opts: { freshTips: true, hash: '' }, run: async function (h) {
+PLAN_SCENARIOS.push({ name: 'Tips: Plan on the plain link (not captain mode): no tip', size: 'phone', opts: { freshTips: true, hash: '', noSetup: true }, run: async function (h) {
   await h.page.waitForTimeout(1500);
   var t = await tipInfo(h.page);
   ok(t.n === 0 && t.saved === null, 'tip on the plain link: ' + JSON.stringify(t));
@@ -2747,7 +2891,7 @@ SCENARIOS.push({ name: 'Night: Live trip, Trip tools sheet, stop dialog and hand
   await page.click('#stopBtn'); await page.waitForTimeout(250);
   await nshot(page, 'night-stop-dialog');
   await nightOk(page, 'stop dialog', '#stopDialog');
-  await page.evaluate(function () { document.getElementById('stopDialog').hidden = true; });
+  await page.evaluate(function () { var d = document.getElementById('stopDialog'); d.hidden = true; if (d.open && d.close) d.close(); });
   await page.click('#toolsBtn'); await page.waitForTimeout(200);
   await page.click('#contBtn');
   await page.waitForFunction(function () { return /\d{3} \d{3}/.test(document.getElementById('contCode').textContent); }, null, { timeout: 5000 });
@@ -3479,10 +3623,10 @@ SCENARIOS.push({ name: 'Settings: "Count wave period in the GO call" switch, off
   eq((await periodSwitch(page)).checked, 'true', 'still on after reopening');
   await page.focus('#wavePeriodSw'); await page.keyboard.press('Space'); s = await periodSwitch(page);
   eq(s.checked, 'false', 'off again with the keyboard'); eq(s.prefs.wavePeriod, false, 'saved off');
-  // Choosing a tracking interval keeps the switch as it is.
+  // Choosing an overdue time keeps the switch as it is (the interval group is hidden since Batch 15).
   await page.click('#wavePeriodSw');
   await page.click('#prefsBox .seg button:first-child');
-  eq((await periodSwitch(page)).prefs.wavePeriod, true, 'interval choice kept the switch on');
+  eq((await periodSwitch(page)).prefs.wavePeriod, true, 'overdue choice kept the switch on');
 } });
 SCENARIOS.push({ name: 'Night: Settings with the wave period switch on shows only reds', size: 'phone',
   opts: { noTrip: true, file: 'settings.html', waitFor: '#wavePeriodSw', look: 'night', seed: { 'cx:beta:prefs': { wavePeriod: true } } }, run: async function (page) {
@@ -3522,7 +3666,7 @@ PLAN_SCENARIOS.push({ name: 'Wave period: hour table shows 5.96 s as 5.9s; off: 
 });
 // Menu → Settings (the only way in from the app).
 ['dark', 'night'].forEach(function (look) {
-  SCENARIOS.push({ name: 'Menu (' + look + '): a Settings row opens Settings; tracking warning sits in the Tracking card', size: 'phone',
+  SCENARIOS.push({ name: 'Menu (' + look + '): a Settings row opens Settings; the Tracking card says how often the position is sent (no "not connected" warning since Batch 15)', size: 'phone',
     opts: { noTrip: true, file: 'menu.html', waitFor: '#menuSettings', look: look }, run: async function (page) {
     var r = await page.evaluate(function () { var a = document.getElementById('menuSettings'); return { h: a.getBoundingClientRect().height, t: a.textContent }; });
     ok(r.h >= 44 && /Settings/.test(r.t) && /the GO call/.test(r.t), 'Menu row: ' + JSON.stringify(r));
@@ -3531,8 +3675,8 @@ PLAN_SCENARIOS.push({ name: 'Wave period: hour table shows 5.96 s as 5.9s; off: 
     await page.click('#menuSettings');
     await page.waitForURL(/\/settings\.html/, { timeout: 5000 });
     await page.waitForSelector('#wavePeriodSw');
-    var w = await page.evaluate(function () { var f = document.querySelector('.fwarn'); return { inCard: !!f.closest('section.card[aria-labelledby="trackTitle"]'), t: f.textContent }; });
-    ok(w.inCard && /^Tracking settings are not connected yet/.test(w.t), 'warning: ' + JSON.stringify(w));
+    var w = await page.evaluate(function () { var c = document.querySelector('section.card[aria-labelledby="trackTitle"]'); return { warn: !!document.querySelector('.fwarn'), t: c.textContent }; });
+    ok(!w.warn && /every minute while moving/.test(w.t), 'Tracking card: ' + JSON.stringify(w));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'phone-settings-' + look + '.png'), fullPage: true });
     if (look === 'night') await nightOk(page, 'Settings from Menu');
   } });
@@ -3778,6 +3922,230 @@ PLAN_SCENARIOS.push({ name: 'Plan map gestures: a mouse wheel over the map scrol
   await lift();
 } });
 
+
+// ---- Batch 13: walkthrough fixes ----
+async function b13shot(page, name, full) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b13-' + name + '.png'), fullPage: !!full }); }
+function etDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
+SCENARIOS.push({ name: 'B13 Live Start: the invite code says to ask the person who invited you; "Try a practice trip" sits under Start', size: 'phone', opts: { noTrip: true }, run: async function (page) {
+  var st = await page.evaluate(function () {
+    var a = document.getElementById('practiceLink');
+    return { label: document.querySelector('label[for=invite]').textContent, inv: !document.getElementById('inviteBox').hidden,
+      link: a && a.checkVisibility() ? a.textContent.trim() : null, href: a && a.getAttribute('href'),
+      below: a ? a.getBoundingClientRect().top > document.getElementById('startBtn').getBoundingClientRect().bottom : false, h: a ? a.getBoundingClientRect().height : 0 };
+  });
+  ok(st.inv && /ask the person who invited you/.test(st.label) && !/password manager/.test(st.label), 'invite label: ' + st.label);
+  ok(st.link === 'Try a practice trip' && /practice=1/.test(st.href) && st.below && st.h >= 44, 'practice link: ' + JSON.stringify(st));
+  await page.evaluate(function () { document.getElementById('capName').value = 'Nick'; });
+  await page.click('#startBtn'); await page.waitForTimeout(200);
+  var msg = await page.$eval('#startResult', function (e) { return e.textContent; });
+  ok(/invite code first\. Ask the person who invited you/.test(msg), 'no-code message: ' + msg);
+} });
+SCENARIOS.push({ name: 'B13 practice trip: no invite code, nothing at all sent to the tracker; "Practice: nothing is sent"; the link is never handed out; New trip keeps no prevTrip', size: 'phone', shot: 'b13-practice-trip',
+  opts: { noTrip: true, query: '?practice=1' }, run: async function (page) {
+  var sent = [];
+  page.on('request', function (r) { if (/workers\.dev/.test(r.url())) sent.push(r.url()); });
+  var st = await page.evaluate(function () { return { inv: document.getElementById('inviteBox').hidden, tag: !document.getElementById('practiceTag').hidden, link: document.getElementById('practiceLink').textContent }; });
+  ok(st.inv && st.tag && /Leave practice/.test(st.link), 'practice Start: ' + JSON.stringify(st));
+  await page.evaluate(function () { var n = document.getElementById('capName'); if (!n.value) n.value = 'Nick'; });
+  await page.click('#startBtn');
+  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  await page.waitForTimeout(7000);          // practice records every 5 s: positions go to the queue
+  var t = await page.evaluate(function () { var t = JSON.parse(localStorage.getItem('cx:beta:trip')); return { key: t.tripKey, practice: t.practice, invite: localStorage.getItem('cx:beta:invite'), line: document.getElementById('linkLine').checkVisibility() && document.getElementById('linkLine').textContent, status: document.getElementById('status').textContent }; });
+  ok(/^practice-/.test(t.key) && t.practice === true && t.invite === null, 'practice trip: ' + JSON.stringify(t));
+  ok(t.line === false, 'link line in a practice run: ' + JSON.stringify(t));
+  ok(/Practice: nothing is sent\./.test(t.status) && !/All sent|Tracker last received/.test(t.status), 'status: ' + t.status);
+  ok(sent.length === 0, 'sent to the tracker: ' + sent.join(', '));
+  await page.click('#copyBtn'); await page.waitForTimeout(300);
+  var c = await page.$eval('#copyResult', function (e) { return e.textContent; });
+  ok(c === 'Practice trip: the link only works for a real trip.', 'copy: ' + c);
+  await page.click('#toolsBtn'); await page.waitForTimeout(150); await page.click('#shareBtn'); await page.waitForTimeout(300);
+  var sh = await page.$eval('#shareResult', function (e) { return e.textContent; });
+  ok(sh === 'Practice trip: the link only works for a real trip.' && !(await page.$eval('#shareBox', function (e) { return e.checkVisibility(); })), 'send: ' + sh);
+  await page.click('#stopBtn'); await page.waitForTimeout(150); await page.click('#stopYes');
+  await page.waitForSelector('#ended:not([hidden])'); await page.waitForTimeout(500);
+  ok(sent.length === 0, 'sent to the tracker on stop: ' + sent.join(', '));
+  await page.waitForSelector('#newBtn:not([hidden])', { timeout: 10000 });
+  await page.click('#newBtn'); await page.waitForSelector('#ready:not([hidden])');
+  var pt = await page.evaluate(function () { return localStorage.getItem('cx:beta:prevTrip'); });
+  ok(pt === null, 'New trip after a practice trip saved prevTrip: ' + pt);
+} });
+SCENARIOS.push({ name: 'B13 Menu: a "Try a practice trip" row opens Live in practice', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: '#menuTour' }, run: async function (page) {
+  var a = await page.evaluate(function () { var e = document.getElementById('menuPractice'); return e && { t: e.textContent, href: e.getAttribute('href'), h: e.getBoundingClientRect().height }; });
+  ok(a && /Try a practice trip/.test(a.t) && /live\.html\?practice=1/.test(a.href) && a.h >= 44, 'row: ' + JSON.stringify(a));
+} });
+SCENARIOS.push({ name: 'B13 Live Start: Plan\'s pick tomorrow at 5:30 AM shows "This starts the trip now, not at ... 5:30 AM." above Start; a pick within the hour does not', size: 'phone',
+  opts: { noTrip: true, forecast: true, seed: { 'cx:beta:crossDep': { day: etDay(etAt(24 + 5.5).getTime()), ms: etAt(24 + 5.5).getTime(), home: false, actual: false } } }, run: async function (page) {
+  var n = await page.evaluate(function () { var e = document.getElementById('startNowNote'); return { on: e.checkVisibility(), t: e.textContent, above: e.getBoundingClientRect().bottom <= document.getElementById('startBtn').getBoundingClientRect().top + 1 }; });
+  ok(n.on && /^This starts the trip now, not at \w{3} 5:30 AM\.$/.test(n.t) && n.above, 'line: ' + JSON.stringify(n));
+  await b13shot(page, page.viewportSize().width > 700 ? 'ipad-live-start-now-and-practice' : 'phone-live-start-now-and-practice');
+  await page.evaluate(function () { localStorage.setItem('cx:beta:crossDep', JSON.stringify({ ms: Date.now() + 20 * 60e3, home: false })); });
+  await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(500);
+  ok(!(await page.$eval('#startNowNote', function (e) { return e.checkVisibility(); })), 'line shows for a departure 20 min away');
+} });
+SCENARIOS.push(Object.assign({}, SCENARIOS[SCENARIOS.length - 1], { size: 'ipad' }));
+SCENARIOS.push({ name: 'B13 Live Start uses the boat\'s saved cruise speed (35 kt), not the old fixed 26 kt', size: 'phone',
+  opts: { noTrip: true, seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 35 } } } }, run: async function (page) {
+  var r = await page.evaluate(function () {
+    var h = TripMath.lineLength(WP) / 35, f = function (ms) { return new Date(Math.ceil(ms / 60e3) * 60e3).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+    return { shown: document.getElementById('rPlanned').textContent, want: [f(Date.now() + h * 3600e3), f(Date.now() + h * 3600e3 + 60e3)] };
+  });
+  ok(r.want.some(function (w) { return r.shown.indexOf(w) >= 0; }), 'planned arrival ' + r.shown + ', want about ' + r.want[0]);
+} });
+SCENARIOS.push({ name: 'B13 real trip just started: "Not moving yet" and the estimate at cruise; a GPS jump over 80 kt is ignored', size: 'phone', shot: 'b13-just-started',
+  opts: { noTrip: true, seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 30 } } } }, run: async function (page) {
+  var ctx = page.context();
+  await ctx.grantPermissions(['geolocation'], { origin: new URL(page.url()).origin });
+  await ctx.setGeolocation({ latitude: 26.78, longitude: -80.02, accuracy: 10 });
+  await page.evaluate(function () {
+    var now = Date.now();
+    localStorage.setItem('cx:beta:trip', JSON.stringify({ tripKey: 'test-trip-key', familyKey: 'test-family-key', dir: 'over', startedAt: now - 30e3, clockOffsetMs: 0,
+      plannedArrival: now + 4 * 3600e3, overdueAt: now + 5 * 3600e3, hideStart: false, startPoint: null, gateOpened: false, status: 'underway', practice: false,
+      lastRecordT: 0, endRule: { kind: 'route' }, type: 'crossing', boat: 'My boat', captain: 'Nick' }));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(function () { return /nm/.test(document.getElementById('sLeft').textContent); }, null, { timeout: 10000 });
+  var st = await page.evaluate(function () { return { m: document.getElementById('sMotion').textContent, mh: document.getElementById('sMotion').hidden, l: document.getElementById('lEta').textContent, e: document.getElementById('sEta').textContent, left: document.getElementById('sLeft').textContent }; });
+  ok(!st.mh && st.m === 'Not moving yet', 'motion: ' + JSON.stringify(st));
+  ok(st.l === 'Arrival at your 30 kt cruise' && /^about \d/.test(st.e), 'estimate: ' + JSON.stringify(st));
+  await ctx.setGeolocation({ latitude: 27.6, longitude: -79.0, accuracy: 10 });     // 70 nm in a few seconds
+  await page.waitForTimeout(2500);
+  var left2 = await page.$eval('#sLeft', function (e) { return e.textContent; });
+  ok(left2 === st.left, 'the jump moved the boat: ' + st.left + ' -> ' + left2);
+} });
+SCENARIOS.push({ name: 'B13 Live after last week\'s trip: "Trip ended" carries the date', size: 'phone',
+  opts: { noTrip: true, waitFor: '#ended:not([hidden])', seed: { 'cx:beta:trip': { tripKey: 'old-trip', familyKey: 'old-family', dir: 'over', startedAt: Date.now() - 7 * 86400e3 - 5 * 3600e3, status: 'ended', endedAt: Date.now() - 7 * 86400e3, endedHow: 'arrived', endRule: { kind: 'route' }, boat: 'My boat' } } }, run: async function (page) {
+  var t = await page.$eval('#eHow', function (e) { return e.textContent; });
+  ok(/Arrived at Green Turtle Cay \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/.test(t), 'ended line: ' + t);
+} });
+SCENARIOS.push({ name: 'B13 the plain /beta/ link on a set-up phone opens with the tab bar (captain mode)', size: 'phone', opts: { noTrip: true, file: 'index.html' }, run: async function (page) {
+  var st = await page.evaluate(function () { var n = document.querySelector('nav.tabbar'); return { hash: location.hash, bar: !!n && n.checkVisibility() }; });
+  ok(st.hash === '#captain' && st.bar, JSON.stringify(st));
+} });
+// ---- Batch 13 review fixes ----
+function realTrip(extra) {
+  var now = Date.now(), t = { tripKey: 'test-trip-key', familyKey: 'test-family-key', dir: 'over', startedAt: now - 30e3, clockOffsetMs: 0,
+    plannedArrival: now + 4 * 3600e3, overdueAt: now + 5 * 3600e3, hideStart: false, startPoint: null, gateOpened: false, status: 'underway', practice: false,
+    lastRecordT: 0, endRule: { kind: 'route' }, type: 'crossing', boat: 'My boat', captain: 'Nick' };
+  for (var k in (extra || {})) t[k] = extra[k];
+  return t;
+}
+SCENARIOS.push({ name: 'B13 review: a real trip started here says "Tracking link not sent yet" until Copy; Copy says "Copied \u2713" for 2 seconds', size: 'phone', shot: 'b13-real-copied',
+  opts: { noTrip: true, seed: { 'cx:beta:trip': realTrip({ linkSent: false }) }, waitFor: '#live:not([hidden])' }, run: async function (page) {
+  ok(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); }), 'no "not sent yet" line');
+  await page.click('#copyBtn');
+  await page.waitForFunction(function () { return document.getElementById('copyResult').textContent.trim(); }, null, { timeout: 5000 });
+  var b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
+  var said = await page.$eval('#copyResult', function (e) { return e.textContent.trim(); });
+  ok(b === 'Copied \u2713', 'button says "' + b + '" (status line: ' + said + ')');
+  if (SHOTS) { await page.locator('#thumbBar').screenshot({ path: path.join(SHOTS, 'phone-390x844-copied-bar.png') }); await page.screenshot({ path: path.join(SHOTS, 'phone-390x844-copied.png') }); }
+  ok(await textLines(page, '#copyBtn') === 1, 'takes more than one line');
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'link line still showing after Copy');
+  await page.waitForTimeout(2300);
+  b = await page.$eval('#copyBtn', function (e) { return e.textContent.trim(); });
+  ok(b === 'Copy tracking link', 'button did not come back: "' + b + '"');
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(500);
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'link line came back after a reload');
+} });
+SCENARIOS.push({ name: 'B13 review: a trip picked up from another device, or one under way from before this update, never says "not sent yet"', size: 'phone',
+  opts: { noTrip: true, seed: { 'cx:beta:trip': realTrip({ continued: true, linkSent: false }) }, waitFor: '#live:not([hidden])' }, run: async function (page) {
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'picked-up trip says not sent yet');
+  await page.evaluate(function (t) { localStorage.setItem('cx:beta:trip', JSON.stringify(t)); }, realTrip({}));
+  await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(500);
+  ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'a trip from before the update says not sent yet');
+} });
+SCENARIOS.push({ name: 'B13 review: Family tab in a practice run shows no link, no Copy, Open or Share again (Batch 15)', size: 'phone', shot: 'b13-family-tab-practice',
+  opts: { file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var st = await page.evaluate(function () { var v = function (id) { return document.getElementById(id).checkVisibility(); }; return { link: document.getElementById('famLink').textContent, copy: v('famCopy'), open: v('famOpen'), share: v('famShare') }; });
+  ok(st.link === 'Practice trip: the link only works for a real trip.' && !st.copy && !st.open && !st.share, JSON.stringify(st));   // Share again hidden since Batch 15
+  ok(await page.evaluate(function () { return localStorage.getItem('cx:beta:linkSent'); }) === null, 'practice share marked the link as sent');
+} });
+SCENARIOS.push({ name: 'B13 review: a practice family link never asks the tracker', size: 'phone', shot: 'b13-family-practice-link',
+  opts: { file: 'family.html', query: '#k=practice-abcdefgh1234', family: true, noTrip: true, waitFor: '#line1' }, run: async function (page) {
+  var asked = [];
+  page.on('request', function (r) { if (/workers\.dev/.test(r.url())) asked.push(r.url()); });
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(800);
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, map: document.getElementById('map').hidden }; });
+  ok(st.l1 === 'Practice trip: the link only works for a real trip.' && st.map, JSON.stringify(st));
+  ok(asked.length === 0, 'asked the tracker: ' + asked.join(', '));
+} });
+var B13_FAM = { file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .boat-ico' };
+SCENARIOS.push({ name: 'B13 family page under way: miles and mph, "This page updates by itself.", reminder says overdue time', size: 'phone', shot: 'b13-family-underway', opts: B13_FAM, run: async function (page) {
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, l4: document.getElementById('line4').textContent, u: document.getElementById('selfUpd').textContent, r: document.getElementById('remindBtn').textContent, beta: document.querySelector('.preview').textContent }; });
+  ok(/ miles from /.test(st.l1) && !/ nm/.test(st.l1), 'distance: ' + st.l1);
+  ok(/^\d+ mph · /.test(st.l4), 'speed: ' + st.l4);
+  ok(st.u === 'This page updates by itself.', 'self-update line: ' + st.u);
+  ok(/^Remind me at .+ \(overdue time\)$/.test(st.r), 'reminder: ' + st.r);
+  ok(/Test version/.test(st.beta), 'beta bar: ' + st.beta);
+} });
+SCENARIOS.push({ name: 'B13 family page, her phone offline: the boat and "Last seen" stay; says it is her phone, not the boat', size: 'phone', shot: 'b13-family-offline',
+  opts: Object.assign({ familyOffline: true }, B13_FAM), run: async function (page) {
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return !document.getElementById('unavail').hidden; }, null, { timeout: 10000 });
+  var st = await page.evaluate(function () { return { u: document.getElementById('unavail').textContent, l3: document.getElementById('line3').textContent, boat: !!document.querySelector('#map .boat-ico'), map: !document.getElementById('map').hidden }; });
+  ok(/^Your phone can't reach the tracker right now; trying again\. That's this phone's connection or the service, not the boat\./.test(st.u), 'note: ' + st.u);
+  ok(/^Last seen \d{1,2}:\d\d [AP]M, [\d.]+ miles from Green Turtle Cay$/.test(st.l3), 'last seen: ' + st.l3);
+  ok(st.boat && st.map, 'the boat left the map');
+} });
+// Batch 15: "turned sharing off ... This is not an alarm." (the coverage words moved to the quiet state).
+SCENARIOS.push({ name: 'B13 family page, captain stopped sharing: by name, never "RJ"', size: 'phone', shot: 'b13-family-stopped',
+  opts: Object.assign({}, B13_FAM, { familyStopped: true, waitFor: '#line1' }), run: async function (page) {
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var t = await page.$eval('#statusCard', function (e) { return e.textContent; });
+  ok(/Nick turned sharing off at .+\. This is not an alarm\./.test(t) && !/\bRJ\b/.test(t), 'text: ' + t);
+} });
+SCENARIOS.push({ name: 'B13 family page overdue: "Try calling <name> first", then the Coast Guard; the "If ... isn\'t in by" line is gone', size: 'phone', shot: 'b13-family-overdue',
+  opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
+  var st = await page.evaluate(function () { return { s: Array.prototype.map.call(document.querySelectorAll('#odAlert li'), function (l) { return l.textContent; }), ex: document.getElementById('explain').hidden, w: document.getElementById('odWhere').textContent }; });
+  ok(st.s.length === 2 && st.s[0] === 'Try calling Test first.' && /Coast Guard/.test(st.s[1]), 'steps: ' + JSON.stringify(st.s));
+  ok(st.ex, 'the "If Test isn\'t in by" line still shows');
+  ok(/read this to the Coast Guard/.test(st.w), 'position line: ' + st.w);
+} });
+SCENARIOS.push(Object.assign({}, SCENARIOS[SCENARIOS.length - 1], { size: 'ipad', shot: 'b13-family-overdue' }));
+SCENARIOS.push({ name: 'B13 review Safety page: "Calling the Coast Guard by radio" (16, 70, 22A, Bahamas) and the Sector Miami number as a tap-to-call link', size: 'phone', shot: 'b13-safety-radio',
+  opts: { noTrip: true, file: 'safety.html' }, run: async function (page) {
+  var st = await page.evaluate(function () { var c = document.getElementById('radioCard'); return { t: c.innerText, tel: Array.prototype.map.call(c.querySelectorAll('a[href^="tel:"]'), function (a) { return a.getAttribute('href'); }), nfn: !!document.querySelector('.nfn') }; });
+  ok(/channel 16/.test(st.t) && /Channel 70/.test(st.t) && /22A/.test(st.t) && /BASRA/.test(st.t) && /\(833\) 642-7271/.test(st.t), st.t);
+  ok(st.tel.join() === 'tel:+18336427271,tel:911' && st.nfn, JSON.stringify(st));
+} });
+SCENARIOS.push({ name: 'B13 review family overdue step 2: the US Coast Guard number and 911 are tap-to-call links', size: 'phone',
+  opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
+  var tel = await page.$$eval('#odAlert a[href^="tel:"]', function (l) { return l.map(function (a) { return a.getAttribute('href') + ' ' + a.textContent; }); });
+  ok(tel.join('|') === 'tel:+18336427271 Call the Coast Guard (833) 642-7271|tel:911 Call 911', tel.join('|'));   // buttons since Batch 15
+} });
+SCENARIOS.push({ name: 'B13 review family page before the boat moves: "Not moving yet · Planned arrival about ...", never "stopped"', size: 'phone', shot: 'b13-family-not-moving-yet',
+  opts: Object.assign({}, B13_FAM, { familyNotMoved: true }), run: async function (page) {
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, l2: document.getElementById('line2').textContent }; });
+  ok(/^Nick is [\d.]+ miles from Green Turtle Cay$/.test(st.l1), 'line 1: ' + st.l1);
+  ok(/^Not moving yet · Planned arrival about \d{1,2}:\d\d [AP]M \w+$/.test(st.l2) && !/stopped/i.test(st.l1 + st.l2), 'line 2: ' + st.l2);
+} });
+SCENARIOS.push({ name: 'B13 review family page stopped mid-trip: the time at the captain\'s usual cruise, said as such', size: 'phone', shot: 'b13-family-stopped-midtrip',
+  opts: Object.assign({}, B13_FAM, { familyStoppedMid: true }), run: async function (page) {
+  var l2 = await page.$eval('#line2', function (e) { return e.textContent; });
+  ok(/^At Nick’s usual 35 mph once moving again: about \d{1,2}:\d\d [AP]M \w+$/.test(l2), 'line 2: ' + l2);
+} });
+SCENARIOS.push({ name: 'B13 review family page: stopped sharing after this page saw the boat keeps the last known position and time', size: 'phone', shot: 'b13-family-stopped-last-known',
+  opts: Object.assign({}, B13_FAM, { familyStopAfterFirst: true }), run: async function (page) {
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var t = await page.$eval('#statusCard', function (e) { return e.innerText; });
+  ok(/Nick turned sharing off at .+\. This is not an alarm\./.test(t), 'text: ' + t);
+  ok(/Last known position \d+°.+ at \d{1,2}:\d\d [AP]M \w+\./.test(t), 'last known: ' + t);
+} });
+SCENARIOS.push({ name: 'B13 review family page: no update for a while says "<Name> may be outside service coverage."', size: 'phone', shot: 'b13-family-quiet',
+  opts: Object.assign({}, B13_FAM, { familyQuiet: true }), run: async function (page) {
+  var a = await page.$eval('#amber', function (e) { return e.textContent; });
+  ok(/^No update for \d+ min\. Nick may be outside service coverage\./.test(a), 'amber: ' + a);
+} });
+PLAN_SCENARIOS.push({ name: 'B13 Plan at 8 PM: opens on Tomorrow (today has no departures left); chips say Today and Tomorrow', size: 'phone', shot: 'b13-plan-evening', opts: { clockEt: 20 }, run: async function (h) {
+  await h.page.evaluate(function () { localStorage.removeItem('cx:beta:crossDay'); });
+  await h.page.reload({ waitUntil: 'load' });
+  await h.page.waitForFunction(function () { return /^Updated/.test(document.getElementById('upd').textContent); }, null, { timeout: 10000 });
+  await h.page.waitForTimeout(400);
+  var st = await h.page.evaluate(function () { var b = document.querySelectorAll('#days button'); return { c: [b[0].textContent, b[1].textContent], on: (document.querySelector('#days button.on') || {}).textContent, call: document.getElementById('call').textContent }; });
+  ok(/^Today, /.test(st.c[0]) && /^Tomorrow, /.test(st.c[1]), 'chips: ' + JSON.stringify(st.c));
+  ok(/^Tomorrow/.test(st.on || '') && !/Past/.test(st.call), 'opened on ' + st.on + ': ' + st.call.slice(0, 60));
+} });
 // ---- Radar time slider and the dark chart (Batch 10; RJ, Dec 17) ----
 // Radar is off on every map until its button is tapped (Plan, Live and the tracking page). Then a slim
 // bar under the map holds a real slider through the last ~2 hours of radar pictures and any forecast
@@ -3869,7 +4237,7 @@ async function radarFlow(page, mapSel, where, shotName) {
   var s0 = await radarState(page, mapSel);
   ok(s0.btnText === 'Radar' && s0.pressed === 'false', where + ': Radar button not there and off: ' + s0.btnText + ' ' + s0.pressed);
   ok(!s0.bar, where + ': the radar bar shows while Radar is off');
-  ok(!page._cxRadar.length, where + ': radar downloaded while off: ' + page._cxRadar.length + ' requests');
+  ok(!page._cxRadar.length, where + ': radar or rain downloaded while off: ' + page._cxRadar.length + ' requests');
   await radarOn(page, mapSel);
   var times = await frameTimes(page);
   ok(times && times.length === 13 + 3, where + ': want 13 past + 3 forecast pictures, got ' + (times && times.length));
@@ -4092,7 +4460,7 @@ PLAN_SCENARIOS.push({ name: 'Radar slider at 200% text: the Radar button and the
   if (SHOTS) await barShot(page, 'b10-plan-radar-text200');
 } });
 // The dark chart (captain maps in Dark and Night; the tracking page keeps the light chart).
-PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart tiles are darkened, the satellite and radar are not; one screenshot per style option', size: 'phone',
+PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart looks the same as in Light (RJ, Dec 18); the satellite and radar are never filtered; one screenshot per style option', size: 'phone',
   opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (h) {
   var page = h.page;
   if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
@@ -4101,7 +4469,7 @@ PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Dark): the chart tiles are darken
     return { style: m.getAttribute('data-chart'), styles: window.CHART_STYLES || null, chart: c ? getComputedStyle(c).filter : null };
   });
   ok(st.styles && st.styles.length >= 2 && st.styles.indexOf(st.style) >= 0, 'no chart style options: ' + JSON.stringify(st));
-  ok(st.chart && st.chart !== 'none', 'Dark: the chart is not darkened: ' + st.chart);
+  ok(st.style === 'plain' && (!st.chart || st.chart === 'none'), 'Dark: the chart is filtered, but it should look as in Light: ' + JSON.stringify(st));
   for (var i = 0; i < st.styles.length; i++) {
     await page.evaluate(function (k) { document.getElementById('map').setAttribute('data-chart', k); }, st.styles[i]);
     await page.waitForTimeout(150);
@@ -4125,11 +4493,11 @@ PLAN_SCENARIOS.push({ name: 'Dark chart (Plan, Light): the chart keeps its own c
   ok(f === 'none', 'Light: the chart is filtered: ' + f);
   await barShot(page, 'b10-chart-light');
 } });
-SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slider under the Live map; the chart is dark', size: 'phone',
+SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slider under the Live map; the chart looks as in Light (RJ, Dec 18)', size: 'phone',
   opts: Object.assign({ look: 'dark', scheme: 'dark' }, RADAR), run: async function (page) {
   await radarFlow(page, '#map', 'Live', 'b10-live-radar');
   var f = await page.evaluate(function () { var c = document.querySelector('#map .tm-chart'); return c ? getComputedStyle(c).filter : null; });
-  ok(f && f !== 'none', 'Live Dark: the chart is not darkened: ' + f);
+  ok(!f || f === 'none', 'Live Dark: the chart is filtered, but it should look as in Light: ' + f);
 } });
 // Merge of Batch 9 and Batch 10: the radar bar sits between the Live map and the views. Turning radar
 // on re-fits the map (the same layout re-fit as a view change), so the views and Trip tools stay
@@ -4174,13 +4542,53 @@ SCENARIOS.push({ name: 'Radar slider (Live, practice trip, Dark): the same slide
     }
     var h3 = await fit('radar on, back on Live');
     ok(Math.abs(h3 - h1) < 2, 'back on Live the map changed: ' + h1 + ' then ' + h3);
-    if (size === 'phone') { var v3 = await views(page); ok(v3.tools.bottom <= v3.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll'); }
+    if (size === 'phone') {
+      var v3 = await views(page); ok(v3.tools.bottom <= v3.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll');
+      // The compact radar bar and the folded map credit leave the 390x844 map at least 180 px (it was 132).
+      ok(h3 >= 180, '390x844: the Live map is only ' + h3 + ' px with radar on (want 180)');
+      var vt = await page.evaluate(function () { var t = document.querySelector('#views .viewTabs'), b = document.getElementById('thumbBar'); return t && b ? [t.getBoundingClientRect().bottom, b.getBoundingClientRect().top] : null; });
+      ok(vt && vt[0] <= vt[1] + 1, '390x844 with radar on: the view tabs are under the thumb bar: ' + JSON.stringify(vt));
+      var bh = await page.evaluate(function () { return document.querySelector('.rbar').getBoundingClientRect().height; });
+      ok(bh <= 64, '390x844: the compact radar bar is ' + bh + ' px tall (want one row, 64 px at most)');
+      console.log('  (390x844, radar on: map ' + h3 + ' px, radar bar ' + Math.round(bh) + ' px)');
+    }
     if (size === 'ipad') ok(h3 > 180, 'the iPad map is only ' + h3 + ' px with radar on');
     if (size === 'phone' && SHOTS) await page.screenshot({ path: path.join(SHOTS, 'live-radar-views.png') });
     await page.click('#map .tm-radar');
     var h4 = await fit('radar off again');
     ok(Math.abs(h4 - h0) < 2, 'radar off did not give the map its height back: ' + h0 + ' then ' + h4);
     ok(h1 <= h0 + 1, 'radar on made the map taller: ' + h0 + ' then ' + h1);
+  } });
+});
+// The map credit on a small map (Live and the tracking page on a phone): folded into a "©" button
+// (44 px to tap) that opens the full credit line; it never covers the Radar button; on the iPad it stays open.
+async function creditFold(page, where, size) {
+  var g = function () { return page.evaluate(function () {
+    function R(e) { if (!e) return null; var r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).display !== 'none' ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } : null; }
+    var a = document.querySelector('#map .leaflet-control-attribution'), b = document.querySelector('#map .tm-credit-btn');
+    return { att: R(a), text: a ? a.textContent : '', btn: R(b), exp: b ? b.getAttribute('aria-expanded') : null, name: b ? b.getAttribute('aria-label') : null, radar: R(document.querySelector('#map .tm-radar')) };
+  }); };
+  var hit = function (x, y) { return x && y && !(x.r <= y.l || y.r <= x.l || x.b <= y.t || y.b <= x.t); };
+  var s = await g();
+  if (size === 'ipad') { ok(s.att && !s.btn, where + ' (iPad): the credit line is folded on a big map'); return; }
+  ok(!s.att && s.btn && s.btn.w >= 44 && s.btn.h >= 44 && s.exp === 'false' && /credit/i.test(s.name), where + ': the credit is not folded into a 44 px button: ' + JSON.stringify(s));
+  ok(!hit(s.btn, s.radar), where + ': the credit button covers the Radar button');
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  s = await g();
+  ok(s.att && s.exp === 'true' && /Leaflet/.test(s.text) && /RainViewer/.test(s.text) && /Esri/.test(s.text), where + ': tapping the credit button does not show the full credit: ' + JSON.stringify(s));
+  ok(!hit(s.att, s.radar) && !hit(s.btn, s.radar), where + ': the open credit covers the Radar button: ' + JSON.stringify(s));
+  if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'b10-' + where.toLowerCase().replace(/\W+/g, '-') + '-credit-open.png') });
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  s = await g();
+  ok(!s.att && s.exp === 'false', where + ': a second tap does not fold the credit again');
+}
+['phone', 'ipad'].forEach(function (size) {
+  SCENARIOS.push({ name: 'Map credit (Live, radar on): folded into a button on a phone, open on the iPad', size: size,
+    opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {
+    if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+    await radarOn(page, '#map');
+    var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+    await creditFold(page, 'Live', size);
   } });
 });
 SCENARIOS.push({ name: 'Radar slider (Live, Night): red only', size: 'phone',
@@ -4199,6 +4607,7 @@ SCENARIOS.push({ name: 'Radar slider (tracking page): off by default, works the 
   await radarFlow(page, '#map', 'tracking page', 'b10-family-radar');
   await radarOn(page, '#map');
   var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+  await creditFold(page, 'tracking page', 'phone');
   await barShot(page, 'b10-family-radar-on');
   var after = await page.evaluate(function () { return Object.keys(localStorage).sort().join(); });
   ok(after === before, 'the tracking page saved something: ' + before + ' -> ' + after);
@@ -4217,6 +4626,779 @@ SCENARIOS.push({ name: 'Radar slider (tracking page, iPad)', size: 'ipad',
   ok(s.bar && s.barTop >= s.mapBottom - 1 && !s.overlap.length, 'iPad tracking bar: ' + JSON.stringify({ bar: s.bar, top: s.barTop, mb: s.mapBottom }));
   await barShot(page, 'b10-family-radar-ipad');
 } });
+
+// ---- Batch 15: polish and accessibility (the Dec 18 design and accessibility review) ----
+// ONLY=B15 runs just these.
+// The contrast of one element's text against what is behind it, with the opacity of the element and its parents.
+function textContrast(page, sel) {
+  return page.evaluate(function (sel) {
+    var el = document.querySelector(sel); if (!el) return null;
+    function parse(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; var v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    function over(top, under) { var a = top[3]; return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat([1]); }
+    function lum(c) { var t = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; }
+    var layers = [];
+    for (var e = el; e; e = e.parentElement) { var c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+    if (!layers.length || layers[layers.length - 1][3] < 1) layers.push([255, 255, 255, 1]);
+    var bg = layers.pop(); while (layers.length) bg = over(layers.pop(), bg);
+    var op = 1; for (var p = el; p; p = p.parentElement) op *= parseFloat(getComputedStyle(p).opacity);
+    var fg = parse(getComputedStyle(el).color); fg[3] *= op; fg = over(fg, bg);
+    var a = lum(fg), b = lum(bg);
+    return { ratio: Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100, text: el.textContent.trim().slice(0, 60), opacity: op };
+  }, sel);
+}
+// The two call buttons in a box: their words, numbers, size, and that they span the box.
+function callButtons(page, boxSel) {
+  return page.evaluate(function (boxSel) {
+    var box = document.querySelector(boxSel); if (!box) return null;
+    var bb = box.getBoundingClientRect(), cs = getComputedStyle(box);
+    var inner = bb.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    var tel = Array.prototype.map.call(box.querySelectorAll('a[href^="tel:"]'), function (a) {
+      var r = a.getBoundingClientRect();
+      return { href: a.getAttribute('href'), text: a.textContent.replace(/\s+/g, ' ').trim(), w: r.width, h: r.height, top: r.top, shown: a.checkVisibility() };
+    }).filter(function (a) { return a.shown; });
+    var btns = box.querySelector('.callBtns');
+    return { tel: tel, inner: inner, shown: box.checkVisibility(), before: btns && btns.previousElementSibling ? btns.previousElementSibling.id : null,
+      beforeText: btns && btns.previousElementSibling ? btns.previousElementSibling.textContent.replace(/\s+/g, ' ').trim() : '' };
+  }, boxSel);
+}
+function twoCallButtons(c, where) {
+  ok(c && c.shown, where + ': not showing');
+  eq(c.tel.map(function (a) { return a.href + ' ' + a.text; }).join('|'), 'tel:+18336427271 Call the Coast Guard (833) 642-7271|tel:911 Call 911', where + ': call buttons');
+  c.tel.forEach(function (a) {
+    ok(a.h >= 48, where + ': "' + a.text + '" is ' + px(a.h) + ' tall (want 48)');
+    ok(a.w >= c.inner - 2, where + ': "' + a.text + '" is ' + px(a.w) + ' wide in a ' + px(c.inner) + ' box (want full width)');
+  });
+}
+['phone', 'ipad'].forEach(function (size) {
+  SCENARIOS.push({ name: 'B15 family overdue: two full-width call buttons (Coast Guard, 911), 48 px and up, the position line right above them', size: size, shot: 'b15-family-overdue',
+    opts: Object.assign({ familyOverdue: true }, B13_FAM, { waitFor: '#odAlert:not([hidden])' }), run: async function (page) {
+    var c = await callButtons(page, '#odAlert');
+    twoCallButtons(c, 'overdue notice');
+    ok(c.before === 'odPosBox' && /^Last known position \(read this to the Coast Guard\): \d/.test(c.beforeText), 'the line above the buttons: ' + c.before + ' "' + c.beforeText + '"');
+    var steps = await page.$$eval('#odAlert li', function (l) { return l.map(function (x) { return x.textContent; }); });
+    ok(steps.length === 2 && steps[0] === 'Try calling Test first.' && /Coast Guard/.test(steps[1]) && /below/.test(steps[1]), 'steps: ' + JSON.stringify(steps));
+  } });
+});
+SCENARIOS.push({ name: 'B15 family stopped sharing: "turned sharing off ... This is not an alarm.", no coverage words, the "If you are worried" steps and call buttons', size: 'phone', shot: 'b15-family-stopped',
+  opts: Object.assign({}, B13_FAM, { familyStopped: true, waitFor: '#line1' }), run: async function (page) {
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var st = await page.evaluate(function () { return { l1: document.getElementById('line1').textContent, card: document.getElementById('statusCard').innerText, od: document.getElementById('odAlert').hidden,
+    steps: Array.prototype.map.call(document.querySelectorAll('#worry li'), function (l) { return l.textContent; }), role: document.getElementById('worry').getAttribute('role'), head: (document.querySelector('#worry b') || {}).textContent }; });
+  ok(/^Nick turned sharing off at \d{1,2}:\d\d [AP]M \w+\. This is not an alarm\.$/.test(st.l1), 'line 1: ' + st.l1);
+  ok(!/coverage/.test(st.card), 'coverage words with a captain\'s Stop: ' + st.card);
+  ok(st.od, 'the overdue alert shows');
+  ok(st.head === 'If you are worried:' && st.steps.length === 2 && st.steps[0] === 'Try calling Nick first.' && /Coast Guard/.test(st.steps[1]), 'steps: ' + JSON.stringify(st));
+  ok(st.role !== 'alert', 'the worried steps are an alert');
+  twoCallButtons(await callButtons(page, '#worry'), 'stopped sharing');
+} });
+SCENARIOS.push({ name: 'B15 family stopped sharing after this page saw the boat: the last known position, then the steps', size: 'phone',
+  opts: Object.assign({}, B13_FAM, { familyStopAfterFirst: true }), run: async function (page) {
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return /sharing off/.test(document.getElementById('line1').textContent); }, null, { timeout: 10000 });
+  var t = await page.$eval('#statusCard', function (e) { return e.innerText; });
+  ok(/Last known position \d+°.+ at \d{1,2}:\d\d [AP]M \w+\./.test(t) && !/coverage/.test(t), 'card: ' + t);
+  ok(await page.$eval('#worry', function (e) { return e.checkVisibility(); }), 'no "If you are worried" steps');
+} });
+SCENARIOS.push({ name: 'B15 family quiet: coverage words stay; no worried box; "Estimate was about" 4.5:1 and up in Light', size: 'phone', shot: 'b15-family-quiet',
+  opts: Object.assign({}, B13_FAM, { familyQuiet: true }), run: async function (page) {
+  var a = await page.$eval('#amber', function (e) { return e.textContent; });
+  ok(/Nick may be outside service coverage\./.test(a), 'amber: ' + a);
+  ok(!(await page.$eval('#worry', function (e) { return e.checkVisibility(); })), 'the worried box shows while just quiet');
+  var c = await textContrast(page, '#line2');
+  ok(/^Estimate was about/.test(c.text), 'line 2: ' + c.text);
+  ok(c.ratio >= 4.5, '"' + c.text + '" is ' + c.ratio + ':1 (opacity ' + c.opacity + '), want 4.5:1');
+} });
+SCENARIOS.push({ name: 'B15 family quiet, phone set to dark: "Estimate was about" 4.5:1 and up', size: 'phone',
+  opts: Object.assign({ scheme: 'dark' }, B13_FAM, { familyQuiet: true }), run: async function (page) {
+  var c = await textContrast(page, '#line2');
+  ok(c.ratio >= 4.5, '"' + c.text + '" is ' + c.ratio + ':1, want 4.5:1');
+} });
+// Item 3: the Live confirmation boxes are real modal dialogs, like Trip tools: focus goes in and stays in,
+// Escape closes them as the cancel choice, and focus goes back to the button that opened them.
+function dlgState(page, sel) {
+  return page.evaluate(function (sel) {
+    var d = document.querySelector(sel), a = document.activeElement;
+    return { tag: d.tagName, open: !!d.open, modal: d.matches(':modal'), hidden: d.hidden, shown: d.checkVisibility(), inside: d.contains(a) && a !== d,
+      focus: a ? (a.id || a.className || a.tagName) : null, live: !document.getElementById('live').hidden };
+  }, sel);
+}
+async function modalDialog(page, sel, openSteps, wantBack, after) {
+  for (var s of openSteps) { await page.click(s); await page.waitForTimeout(250); }
+  var st = await dlgState(page, sel);
+  ok(st.tag === 'DIALOG' && st.open && st.modal && st.shown && !st.hidden, sel + ' is not an open modal dialog: ' + JSON.stringify(st));
+  ok(st.inside, sel + ': focus is not inside: ' + st.focus);
+  for (var i = 0; i < 9; i++) {
+    await page.keyboard.press('Tab');
+    st = await dlgState(page, sel);
+    ok(st.inside, sel + ': Tab ' + (i + 1) + ' left the box, to ' + st.focus);
+  }
+  for (var j = 0; j < 3; j++) {
+    await page.keyboard.press('Shift+Tab');
+    st = await dlgState(page, sel);
+    ok(st.inside, sel + ': Shift+Tab ' + (j + 1) + ' left the box, to ' + st.focus);
+  }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  st = await dlgState(page, sel);
+  ok(!st.open && st.hidden && !st.shown, sel + ': Escape did not close it: ' + JSON.stringify(st));
+  eq(st.focus, wantBack, sel + ': focus after Escape');
+  if (after) await after(st);
+}
+SCENARIOS.push({ name: 'B15 Live Stop sharing box: a modal dialog; Escape = Keep sharing; focus back on Stop sharing', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#stopDialog', ['#stopBtn'], 'stopBtn', async function (st) { ok(st.live, 'Escape stopped the trip'); });
+} });
+SCENARIOS.push({ name: 'B15 Live "You\'re in?" box: a modal dialog; Escape = Not yet; focus back on Trip tools', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#arrDialog', ['#toolsBtn', '#arrBtn'], 'toolsBtn', async function (st) { ok(st.live, 'Escape ended the trip'); });
+} });
+SCENARIOS.push({ name: 'B15 Live "You\'re in?" from the Stop box: Escape there goes back to Stop sharing', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#arrDialog', ['#stopBtn', '#stopArr'], 'stopBtn', async function (st) { ok(st.live, 'Escape ended the trip'); });
+} });
+SCENARIOS.push({ name: 'B15 Live Change destination box: a modal dialog; Escape = Cancel; focus back on Trip tools', size: 'phone', run: async function (page) {
+  await modalDialog(page, '#destDialog', ['#toolsBtn', '#destBtn'], 'toolsBtn', async function (st) {
+    ok(st.live, 'Escape ended the trip');
+    var nd = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')).newDest || null; });
+    ok(!nd, 'Escape sent a new destination: ' + JSON.stringify(nd));
+  });
+} });
+SCENARIOS.push({ name: 'B15 Live Delete box (trip ended): a modal dialog; Escape = Keep it; focus back on Delete', size: 'phone',
+  opts: { noTrip: true, waitFor: '#ended:not([hidden])', seed: { 'cx:beta:trip': { tripKey: 'old-trip', familyKey: 'old-family', dir: 'over', startedAt: Date.now() - 7 * 86400e3 - 5 * 3600e3, status: 'ended', endedAt: Date.now() - 7 * 86400e3, endedHow: 'arrived', endRule: { kind: 'route' }, boat: 'My boat' } } }, run: async function (page) {
+  await page.waitForSelector('#delBtn:not([hidden])', { timeout: 5000 });
+  await modalDialog(page, '#delDialog', ['#delBtn'], 'delBtn', async function () {
+    var d = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')).deleted || false; });
+    ok(!d, 'Escape deleted the trip');
+  });
+} });
+// Item 2: Settings that do something. Overdue time is used when a new trip starts; Keep screen on
+// holds or lets go of the stay-awake request; Tracking interval is hidden until it can be connected.
+SCENARIOS.push({ name: 'B15 Settings: Overdue time and Keep screen on, no Tracking interval, no "not connected" or crossing note', size: 'phone', shot: 'b15-settings',
+  opts: { noTrip: true, file: 'settings.html', waitFor: '#prefsBox .seg' }, run: async function (page) {
+  var st = await page.evaluate(function () {
+    var sec = document.getElementById('trackTitle').closest('section');
+    return { titles: Array.prototype.map.call(sec.querySelectorAll('.ptitle'), function (e) { return e.textContent; }).filter(function (x, i, a) { return true; }),
+      shownTitles: Array.prototype.filter.call(sec.querySelectorAll('.ptitle'), function (e) { return e.checkVisibility(); }).map(function (e) { return e.textContent; }),
+      text: sec.innerText, warn: !!sec.querySelector('.fwarn') };
+  });
+  eq(st.shownTitles.join(' / '), 'Overdue time / Keep screen on while sharing', 'groups shown');
+  ok(!/crossing/i.test(st.text) && !/not connected/i.test(st.text) && !st.warn, 'old note: ' + st.text);
+} });
+function clockMin(s) { var m = /(\d{1,2}):(\d\d)\s?([AP]M)/.exec(s); return (+m[1] % 12 + (m[3] === 'PM' ? 12 : 0)) * 60 + +m[2]; }
+[[120, 120], [30, 30], [null, 80]].forEach(function (c) {
+  SCENARIOS.push({ name: 'B15 Live Start: the overdue time is ' + c[1] + ' min after the planned arrival with Settings at ' + (c[0] || 'nothing saved'), size: 'phone',
+    opts: { noTrip: true, waitFor: '#ready:not([hidden])', seed: c[0] ? { 'cx:beta:prefs': { overdueMin: c[0], keepAwake: true } } : {} }, run: async function (page) {
+    var st = await page.evaluate(function () { return { p: document.getElementById('rPlanned').textContent, o: document.getElementById('rOverdue').textContent }; });
+    eq((clockMin(st.o) - clockMin(st.p) + 1440) % 1440, c[1], 'overdue minus planned (' + st.p + ', ' + st.o + ')');
+  } });
+});
+SCENARIOS.push({ name: 'B15 Live: Keep screen on off lets the screen lock and says so; on again holds it', size: 'phone',
+  opts: { seed: { 'cx:beta:prefs': { overdueMin: 80, keepAwake: false } } }, run: async function (page) {
+  var a = await page.$eval('#awake', function (e) { return e.textContent; });
+  ok(/Keep screen on is off/.test(a) && !/will stay awake/.test(a), 'note with it off: ' + a);
+  ok(await page.evaluate(function () { return !window.__cxWakeHeld; }), 'the stay-awake request is held with it off');
+  await page.evaluate(function () { localStorage.setItem('cx:beta:prefs', JSON.stringify({ overdueMin: 80, keepAwake: true })); });
+  await page.reload(); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(600);
+  a = await page.$eval('#awake', function (e) { return e.textContent; });
+  ok(/Screen will stay awake/.test(a), 'note with it on: ' + a);
+  ok(await page.evaluate(function () { return window.__cxWakeHeld === true; }), 'the stay-awake request is not held with it on');
+} });
+SCENARIOS.push({ name: 'B15 Live: the green "Screen will stay awake" note is one line after the first minute of the trip', size: 'phone',
+  opts: { seed: { 'cx:beta:lockNoteSeen': { at: Date.now() - 2 * 60e3, trip: 'test-trip-key' } } }, run: async function (page) {
+  var r = await page.evaluate(function () { var e = document.getElementById('awake'); var cs = getComputedStyle(e); return { text: e.textContent, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3 }; });
+  ok(r.text === 'Keep this page open in front while sharing.', 'after a minute: "' + r.text + '"');
+  ok(r.h < r.lh * 1.8 + 6, 'not a single line: ' + px(r.h));
+} });
+// Item 4: the Live / Route weather switch sits above the views, right under the map (and the radar bar),
+// in the same place in both views, on a tall and a short phone, with radar on.
+['phone', 'phoneToolbars'].forEach(function (size) {
+  SCENARIOS.push({ name: 'B15 Live: the Live / Route weather switch is above the views and stays in one place in both views (radar on)', size: size,
+    opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {   // screenshot taken in the run, on Route weather
+    if (await page.evaluate(function () { return typeof L !== 'undefined'; })) {
+      await radarOn(page, '#map');
+      var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
+    }
+    var top = function () { return page.evaluate(function () { var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); }); };
+    var where = function () { return page.evaluate(function () {
+      function R(e) { var r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }
+      var tl = document.querySelector('#views [role=tablist]'), m = document.getElementById('map'), rb = m.parentNode.querySelector('.rbar');
+      var above = rb && rb.getClientRects().length ? R(rb).bottom : R(m).bottom;
+      return { tabs: R(tl), live: R(document.getElementById('vpLive')), wx: R(document.getElementById('vpWx')), mapEnd: above, thumb: R(document.getElementById('thumbBar')), tools: R(document.getElementById('toolsBtn')) };
+    }); };
+    await top(); await page.waitForTimeout(400);
+    var a = await where();
+    ok(a.tabs.bottom <= a.live.top + 1, 'the tabs are not above the Live view: ' + JSON.stringify([a.tabs, a.live]));
+    ok(a.tabs.top >= a.mapEnd - 1 && a.tabs.top - a.mapEnd < 30, 'the tabs are not right under the map: ' + JSON.stringify([a.mapEnd, a.tabs]));
+    ok(a.tabs.bottom <= a.thumb.top, 'the tabs are under the thumb bar');
+    if (size === 'phone') ok(a.tools.bottom <= a.thumb.top + 1, '390x844 with radar on: Trip tools needs a scroll: ' + JSON.stringify([a.tools, a.thumb]));
+    await page.click('#vtWx');
+    await page.waitForFunction(function () { return document.querySelectorAll('#rwList li').length > 0; }, null, { timeout: 8000 });
+    await top(); await page.waitForTimeout(500);
+    var b = await where();
+    ok(Math.abs(b.tabs.top - a.tabs.top) <= 1, 'the switch moved when Route weather opened: ' + a.tabs.top + ' then ' + b.tabs.top);
+    ok(b.tabs.bottom <= b.wx.top + 1 && b.tabs.bottom <= b.thumb.top, 'Route weather: the tabs are not above it, on screen: ' + JSON.stringify([b.tabs, b.wx, b.thumb]));
+    if (SHOTS && size === 'phone') await page.screenshot({ path: path.join(SHOTS, 'phone-b15-live-route-weather.png') });
+    await page.click('#vtLive'); await page.waitForTimeout(400);
+  } });
+});
+// Item 5: the numbers the captain reads at arm's length.
+[['phone', 23, 26], ['ipad', 28, 34]].forEach(function (c) {
+  SCENARIOS.push({ name: 'B15 Live during a trip: Speed, Left to go and the arrival estimate ' + c[1] + '-' + c[2] + ' px', size: c[0], shot: 'b15-live-trip',
+    // Radar on, on the first forecast hour (Batch 11's rain ahead): the busiest the screen gets.
+    opts: { forecast: true, radar: {}, tiles: true, rain: {} }, run: async function (page) {
+    if (await page.evaluate(function () { return typeof L !== 'undefined'; })) {
+      await rainOn(page, '#map'); await toModel(page, 'first');
+      await page.evaluate(function () { var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); });
+      await page.waitForTimeout(500);
+    }
+    var f = await page.evaluate(function () { return ['sSpeed', 'sLeft', 'sEta', 'sUnder'].map(function (id) { return parseFloat(getComputedStyle(document.getElementById(id)).fontSize); }); });
+    f.forEach(function (x) { ok(x >= c[1] && x <= c[2], 'number at ' + x + ' px: ' + f.join(', ')); });
+    var v = await views(page);
+    ok(v.tools.bottom <= v.thumb.top + 1 && v.stats.bottom <= v.thumb.top + 1, 'numbers or Trip tools under the thumb bar');
+  } });
+});
+// Item 10: "Trip started ..." wraps, never cut off with dots.
+['phone', 'small', 'text200'].forEach(function (size) {
+  SCENARIOS.push({ name: 'B15 Live: the "Trip started" line wraps instead of being cut off', size: size, run: async function (page) {
+    var s = await page.evaluate(function () { var e = document.getElementById('started'), cs = getComputedStyle(e); return { ws: cs.whiteSpace, to: cs.textOverflow, sw: e.scrollWidth, cw: e.clientWidth, text: e.textContent }; });
+    ok(s.ws !== 'nowrap' && s.to !== 'ellipsis' && s.sw <= s.cw + 1, 'cut off: ' + JSON.stringify(s));
+    ok(/practice, made-up boat$/.test(s.text), 'text: ' + s.text);
+  } });
+});
+// Item 7: the picked day is announced (aria-pressed), on the day chips and the Best-day cards, like the departure times.
+// WCAG: the hour-by-hour table has a caption and its headers say what they head.
+PLAN_SCENARIOS.push({ name: 'B15 Plan: day chips and Best-day cards say which day is picked (aria-pressed); the hour-by-hour table has a caption and th scope', size: 'phone', run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { return document.querySelectorAll('#bestDays .bestday').length > 1; }, null, { timeout: 8000 });
+  var st = function () { return page.evaluate(function () {
+    function p(sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (b) { return b.getAttribute('aria-pressed') + (b.classList.contains('on') ? '*' : ''); }); }
+    return { days: p('#days button'), best: p('#bestDays .bestday') };
+  }); };
+  var a = await st();
+  [a.days, a.best].forEach(function (l, i) {
+    var what = i ? 'Best-day cards' : 'day chips';
+    ok(l.length > 1 && l.every(function (x) { return x === 'true*' || x === 'false'; }) && l.filter(function (x) { return x === 'true*'; }).length === 1, what + ': ' + JSON.stringify(l));
+  });
+  await page.click('#days button:nth-child(3)'); await page.waitForTimeout(300);
+  var b = await st();
+  ok(b.days[2] === 'true*' && b.best[2] === 'true*' && b.days.filter(function (x) { return x !== 'false'; }).length === 1, 'after picking the third day: ' + JSON.stringify(b));
+  var t = await page.evaluate(function () {
+    var tb = document.getElementById('legs');
+    return { cap: tb.caption ? tb.caption.textContent : null, capW: tb.caption ? tb.caption.getBoundingClientRect().width : 0, th: Array.prototype.map.call(tb.querySelectorAll('th'), function (x) { return x.getAttribute('scope'); }) };
+  });
+  ok(t.cap && /hour by hour/i.test(t.cap) && t.capW <= 1, 'caption (visually hidden, the card has its heading): ' + t.cap + ', ' + t.capW + ' px wide');
+  ok(t.th.length >= 5 && t.th.every(function (x) { return x === 'col' || x === 'row'; }), 'th scope: ' + JSON.stringify(t.th));
+} });
+// Item 10, small things.
+SCENARIOS.push({ name: 'B15 Family tab in a practice trip: no Share again; the practice message says the link only works for a real trip', size: 'phone', shot: 'b15-family-tab-practice',
+  opts: { file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var st = await page.evaluate(function () { var v = function (id) { return document.getElementById(id).checkVisibility(); }; return { link: document.getElementById('famLink').textContent, share: v('famShare'), copy: v('famCopy'), open: v('famOpen'), note: document.getElementById('famTrip').innerText }; });
+  ok(!st.share && !st.copy && !st.open, 'buttons in practice: ' + JSON.stringify(st));
+  ok(st.link === 'Practice trip: the link only works for a real trip.', 'link: ' + st.link);
+  ok(!/^Share again sends/m.test(st.note) && /On a real trip, Share again sends/.test(st.note), 'the note under it: ' + st.note);
+} });
+SCENARIOS.push({ name: 'B15 Menu: My Boat and Setup say what each holds', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var r = await page.evaluate(function () { function sm(href) { var a = document.querySelector('#menuList a[href="' + href + '"]'); return a ? a.querySelector('small').textContent : null; } return { setup: sm('setup.html'), boat: sm('boat.html') }; });
+  eq(r.setup, 'Boat basics, limits, route, followers', 'Setup row');
+  eq(r.boat, 'Make, colour, marina, papers', 'My Boat row');
+} });
+['light', 'dark', 'night'].forEach(function (look) {
+  SCENARIOS.push({ name: 'B15 Live Start, Adjust: "Hide my home" is the same switch as Setup and Settings (' + look + ')', size: 'phone', shot: look === 'dark' ? 'b15-hide-home' : null,
+    opts: { noTrip: true, waitFor: '#ready:not([hidden])', look: look, scheme: look === 'light' ? 'light' : 'dark' }, run: async function (page) {
+    await page.click('#adjBtn'); await page.waitForTimeout(200);
+    var g = function () { return page.evaluate(function () {
+      var i = document.getElementById('hideStart'), cs = getComputedStyle(i), r = i.getBoundingClientRect(), l = i.closest('label').getBoundingClientRect();
+      var go = getComputedStyle(document.documentElement).getPropertyValue('--go').trim();
+      var probe = document.createElement('span'); probe.style.color = go; document.body.appendChild(probe); var goRgb = getComputedStyle(probe).color; probe.remove();
+      return { role: i.getAttribute('role'), app: cs.appearance, w: r.width, h: r.height, bg: cs.backgroundColor, go: goRgb, checked: i.checked, row: l.height };
+    }); };
+    var a = await g();
+    ok(a.role === 'switch' && a.app === 'none' && a.w >= 44 && a.h >= 26 && a.row >= 44, 'not a switch: ' + JSON.stringify(a));
+    ok(!a.checked && a.bg !== a.go, 'off looks on: ' + JSON.stringify(a));
+    await page.click('label:has(#hideStart)'); await page.waitForTimeout(400);
+    var b = await g();
+    ok(b.checked && b.bg === b.go, 'on is not the green (go) colour: ' + JSON.stringify(b));
+    if (SHOTS && look === 'dark') await page.locator('label:has(#hideStart)').screenshot({ path: path.join(SHOTS, 'phone-b15-hide-home-on.png') });
+  } });
+});
+// 200 % text: the bottom bar's words never touch, and Setup never scrolls sideways.
+SCENARIOS.push({ name: 'B15 200% text: the bottom bar labels do not touch', size: 'text200', opts: { noTrip: true, file: 'menu.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var r = await page.evaluate(function () {
+    return Array.prototype.map.call(document.querySelectorAll('nav.tabbar a'), function (a) {
+      var rg = document.createRange(); rg.selectNodeContents(a); var b = rg.getBoundingClientRect(); return { t: a.textContent.trim(), l: b.left, r: b.right };
+    });
+  });
+  for (var i = 1; i < r.length; i++) ok(r[i].l - r[i - 1].r >= 2, '"' + r[i - 1].t + '" and "' + r[i].t + '" are ' + px(r[i].l - r[i - 1].r) + ' apart: ' + JSON.stringify(r));
+} });
+SCENARIOS.push({ name: 'B15 200% text: Setup (the one-page form) never scrolls sideways', size: 'text200', opts: { blank: true, noTrip: true, file: 'setup.html', waitFor: '.ob' }, run: async function (page) {
+  var b = await page.$('#obStart'); if (b) { await b.click(); await page.waitForSelector('#f_name'); await page.waitForTimeout(400); }
+  var r = await page.evaluate(function () {
+    var vw = document.documentElement.clientWidth, bad = [];
+    document.querySelectorAll('body *').forEach(function (e) { if (!e.checkVisibility() || e.closest('.leaflet-container')) return; var x = e.getBoundingClientRect(); if (x.width && x.right > vw + 1) bad.push((e.id || e.className || e.tagName) + ' ' + Math.round(x.right)); });
+    return { vw: vw, sw: document.documentElement.scrollWidth, bad: bad.slice(0, 8) };
+  });
+  ok(r.sw <= r.vw + 1 && !r.bad.length, 'sideways: ' + JSON.stringify(r));
+} });
+
+// ---- Rain ahead (Batch 11; RJ, Dec 17-18) ----
+// The same slider goes on past the radar pictures, an hour at a time for the next 6 hours, with
+// Open-Meteo's forecast rain around the route drawn as soft shading: labelled "forecast, not radar"
+// (label, value text, source and a legend). One small Open-Meteo call, only while Radar is on; the
+// tracking page saves nothing. Stand-in rain: fakeRain above.
+var RAIN = { radar: {}, tiles: true, rain: {} };
+// A forecast step is the hour from its time to an hour later: "5\u20136 PM · forecast, not radar"
+// ("11 AM\u201312 PM", with the zone name on Live and the tracking page); value text "5 to 6 PM, ...".
+var RANGE_LBL = /^\d{1,2}(?: [AP]M)?\u2013\d{1,2} [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)? \u00b7 forecast, not radar$/;
+var RANGE_TXT = /^\d{1,2}(?: [AP]M)? to \d{1,2} [AP]M(?: [A-Z]{2,5}| GMT[+-]\d+)?, forecast, not radar$/;
+function rainReqs(page) { return page._cxRadar.filter(function (q) { return q.rain; }); }
+function rainState(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var m = document.querySelector(mapSel), bar = document.querySelector('.rbar');
+    var r = bar.querySelector('input[type=range]'), lg = bar.querySelector('.rbar-legend');
+    var cv = m.querySelector('.leaflet-cxRain-pane canvas'), px = 0, rgb = null;
+    if (cv && getComputedStyle(cv).display !== 'none' && cv.width) {
+      var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, best = 0;
+      for (var i = 3; i < d.length; i += 16) if (d[i] > 8) { px++; if (d[i] > best) { best = d[i]; rgb = [d[i - 3], d[i - 2], d[i - 1]]; } }
+    }
+    var z = function (n) { var e = m.querySelector('.leaflet-' + n + '-pane'); return e ? +getComputedStyle(e).zIndex : null; };
+    var radarShown = Array.prototype.filter.call(m.querySelectorAll('.leaflet-cxRadar-pane .leaflet-layer'), function (l) { return parseFloat(l.style.opacity || '1') > 0; }).length;
+    var list = window.CXRadar && CXRadar._last ? CXRadar._last.list : [];
+    return { label: bar.querySelector('.rbar-time').textContent.trim(), text: r.getAttribute('aria-valuetext'), name: r.getAttribute('aria-label'),
+      value: +r.value, max: +r.max, src: bar.querySelector('.rbar-src').textContent.trim(),
+      legend: lg && getComputedStyle(lg).display !== 'none' && lg.getBoundingClientRect().height > 0 ? lg.textContent.replace(/\s+/g, ' ').trim() : null,
+      shadePx: px, rgb: rgb, zRain: z('cxRain'), zRadar: z('cxRadar'), zRoute: z('overlay'), zMarker: z('marker'), radarShown: radarShown,
+      models: list.filter(function (f) { return f.model; }).map(function (f) { return f.time; }), radars: list.filter(function (f) { return !f.model; }).length,
+      credit: (m.querySelector('.leaflet-control-attribution') || {}).textContent || '' };
+  }, mapSel);
+}
+async function rainOn(page, mapSel) {
+  await radarOn(page, mapSel);
+  await page.waitForFunction(function () { return window.CXRadar && CXRadar._last && CXRadar._last.list.some(function (f) { return f.model; }); }, null, { timeout: 5000 });
+}
+async function toModel(page, which) {   // which: 'last' or 'first' forecast hour
+  await page.evaluate(function (which) {
+    var l = CXRadar._last.list, i = which === 'first' ? l.findIndex(function (f) { return f.model; }) : l.length - 1;
+    var r = document.querySelector('.rbar input[type=range]'); r.value = i;
+    r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true }));
+  }, which || 'last');
+  await page.waitForTimeout(200);
+}
+async function rainFlow(page, mapSel, where, opts) {
+  opts = opts || {};
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) { console.log('(no Leaflet: ' + where + ' rain check skipped)'); return; }
+  ok(!rainReqs(page).length, where + ': rain forecast asked for while Radar is off');
+  await rainOn(page, mapSel);
+  var s = await rainState(page, mapSel);
+  ok(s.radars === 16, where + ': radar pictures changed: ' + s.radars);
+  ok(s.models.length === 6, where + ': want 6 forecast hours, got ' + s.models.length);
+  ok(s.models.every(function (t, i) { return t % 3600 === 0 && (!i || t - s.models[i - 1] === 3600); }), where + ': forecast steps are not whole hours: ' + s.models);
+  var lastRadar = await page.evaluate(function () { var l = CXRadar._last.list.filter(function (f) { return !f.model; }); return l[l.length - 1].time; });
+  ok(s.models[0] >= Math.ceil(Date.now() / 3600e3) * 3600 - 60 && s.models[0] > lastRadar, where + ': the first forecast hour starts before the next whole hour or on an hour the radar covers: ' + s.models[0] + ' / radar ' + lastRadar);
+  ok(s.value === 12 && /latest/.test(s.label), where + ': does not open on the latest radar picture: ' + s.value + ' "' + s.label + '"');
+  ok(/radar/i.test(s.name || ''), where + ': slider name ' + s.name);
+  var rq = rainReqs(page);
+  ok(rq.length === 1, where + ': ' + rq.length + ' rain requests (want one)');
+  var u = new URL(rq[0].rain), n = u.searchParams.get('latitude').split(',').length;
+  ok(u.searchParams.get('hourly') === 'precipitation,precipitation_probability' && u.searchParams.get('timeformat') === 'unixtime' && +u.searchParams.get('forecast_hours') <= 9, where + ': request asks for more: ' + u.search);
+  ok(n <= (opts.maxPts || 15) && n >= 2, where + ': ' + n + ' points asked for');
+  ok(u.searchParams.get('latitude').split(',').every(function (v) { return /^-?\d+(\.\d{1,2})?$/.test(v); }), where + ': points not rounded: ' + u.searchParams.get('latitude'));
+  ok(!s.shadePx, where + ': forecast shading shows on a radar picture');
+  // The last forecast hour.
+  await toModel(page, 'last');
+  s = await rainState(page, mapSel);
+  ok(RANGE_LBL.test(s.label), where + ': forecast hour label "' + s.label + '"');
+  ok(RANGE_TXT.test(s.text || ''), where + ': value text "' + s.text + '"');
+  ok(s.src === 'Rain forecast' && !/radar/i.test(s.src), where + ': the source says "' + s.src + '" on a forecast hour');
+  ok(s.legend && /Forecast, not radar/.test(s.legend), where + ': no legend: ' + s.legend);
+  ok(s.radarShown === 0, where + ': a radar picture shows on a forecast hour');
+  ok(s.shadePx > 50, where + ': no forecast shading on the map (' + s.shadePx + ' px)');
+  ok(s.zRain > s.zRadar && s.zRain < s.zRoute && s.zRain < s.zMarker, where + ': shading layer order: ' + JSON.stringify([s.zRadar, s.zRain, s.zRoute, s.zMarker]));
+  ok(/Open-Meteo/.test(s.credit), where + ': no Open-Meteo credit while the shading shows: ' + s.credit);
+  // Back to the latest radar picture: the shading goes, the radar picture is back.
+  await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.value = 12; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
+  var t = await frameTimes(page); await radarSettles(page, mapSel, t[12]);
+  s = await rainState(page, mapSel);
+  ok(!s.shadePx && !s.legend && s.src === 'Radar', where + ': back on radar: ' + JSON.stringify({ px: s.shadePx, legend: s.legend, src: s.src }));
+  // Off and on again: nothing asked for again (kept for an hour).
+  await page.click(mapSel + ' .tm-radar'); await page.waitForTimeout(150);
+  await rainOn(page, mapSel);
+  ok(rainReqs(page).length === 1, where + ': asked again after Radar off and on: ' + rainReqs(page).length);
+}
+async function rainShot(page, name) { await toModel(page, 'first'); await barShot(page, name); }
+PLAN_SCENARIOS.push({ name: 'Rain ahead (Plan, Dark): the slider goes on hourly for 6 hours with forecast shading, "forecast, not radar"; one small request; both shading styles', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RAIN), run: async function (h) {
+  var page = h.page;
+  await rainFlow(page, '#map', 'Plan', { maxPts: 10 });
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  var styles = await page.evaluate(function () { return CXRain.STYLES; });
+  for (var i = 0; i < styles.length; i++) {
+    await page.evaluate(function (k) { CXRain.setStyle(k); }, styles[i]);
+    await toModel(page, 'last'); await toModel(page, 'first');
+    var s = await rainState(page, '#map');
+    ok(s.shadePx > 50, 'style ' + styles[i] + ': no shading');
+    await barShot(page, 'b11-plan-dark-' + styles[i]);
+  }
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+PLAN_SCENARIOS.push({ name: 'Rain ahead (Plan, Night): the shading, legend and bar are red only', size: 'phone',
+  opts: Object.assign({ look: 'night', scheme: 'dark' }, RAIN), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50 && s.rgb && s.rgb[0] > 200 && s.rgb[1] < 60 && s.rgb[2] < 60, 'Night shading not red: ' + JSON.stringify(s.rgb));
+  await barShot(page, 'b11-plan-night');
+  await nightOk(page, 'Plan on a forecast hour', '#mapwrap');
+  await mapPixelsRed(page, '#map');
+} });
+PLAN_SCENARIOS.push({ name: 'Rain ahead (Plan, Light): soft blue shading on the day chart', size: 'phone',
+  opts: Object.assign({ look: 'light' }, RAIN), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50 && s.rgb && s.rgb[2] > s.rgb[0], 'Light shading: ' + JSON.stringify(s.rgb));
+  await barShot(page, 'b11-plan-light');
+} });
+PLAN_SCENARIOS.push({ name: 'Rain ahead (Plan, iPad, after an ended trip): forecast hours work and the bar fits', size: 'ipad',
+  opts: Object.assign({ look: 'dark', scheme: 'dark', trip: 'ended' }, RAIN), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map'), r = await radarState(page, '#map');
+  ok(s.shadePx > 50 && /forecast, not radar/.test(s.label), 'iPad forecast hour: ' + s.label);
+  ok(r.bar && r.barTop >= r.mapBottom - 1 && !r.overlap.length, 'iPad bar: ' + JSON.stringify({ top: r.barTop, mb: r.mapBottom, ov: r.overlap }));
+  await barShot(page, 'b11-plan-ipad');
+} });
+PLAN_SCENARIOS.push({ name: 'Rain ahead at 200% text: the legend wraps inside the bar', size: 'text200',
+  opts: RAIN, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var over = await page.evaluate(function () { var b = document.querySelector('.rbar'), l = b.querySelector('.rbar-legend'); return b.scrollWidth > b.clientWidth + 1 || l.scrollWidth > l.clientWidth + 1; });
+  ok(!over, 'the radar bar overflows at 200% text on a forecast hour');
+  await barShot(page, 'b11-plan-text200');
+} });
+PLAN_SCENARIOS.push({ name: 'Rain ahead: nothing asked for on Data Saver; radar only when the forecast cannot be reached', size: 'phone',
+  opts: Object.assign({ radarInit: 'try{Object.defineProperty(navigator,"connection",{configurable:true,value:{saveData:true,effectiveType:"4g",addEventListener:function(){},removeEventListener:function(){}}});}catch(e){}' }, RAIN), run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map'); await page.waitForTimeout(500);
+  ok(!rainReqs(page).length, rainReqs(page).length + ' rain requests on Data Saver');
+} });
+PLAN_SCENARIOS.push({ name: 'Rain ahead: the forecast cannot be reached: the radar slider works as before, no forecast hours, no errors', size: 'phone',
+  opts: { radar: {}, tiles: true, rain: { fail: true } }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await radarOn(page, '#map'); await page.waitForTimeout(500);
+  var s = await rainState(page, '#map');
+  ok(rainReqs(page).length === 1 && !s.models.length && s.radars === 16, 'after a failed forecast: ' + JSON.stringify({ req: rainReqs(page).length, models: s.models.length }));
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+SCENARIOS.push({ name: 'Rain ahead (Live, Dark): the same forecast hours under the Live map', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RAIN), run: async function (page) {
+  await rainFlow(page, '#map', 'Live');
+  if (await page.evaluate(function () { return typeof L !== 'undefined'; })) await rainShot(page, 'b11-live-dark');
+} });
+SCENARIOS.push({ name: 'Rain ahead (tracking page): forecast hours, saves nothing on the follower\'s phone', size: 'phone',
+  opts: Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, scheme: 'dark', waitFor: '#map .leaflet-control-container button' }, RAIN), run: async function (page) {
+  await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+  var before = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
+  await rainFlow(page, '#map', 'tracking page');
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await page.click(mapBtn('#map', 'Whole route')); await page.waitForTimeout(300);
+  await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  ok(/^\d{1,2}(?: [AP]M)?\u2013\d{1,2} [AP]M [A-Z]{2,5} \u00b7 forecast, not radar$/.test(s.label), 'tracking page forecast label has no zone name: ' + s.label);
+  ok(after0(await page.evaluate(function () { return localStorage.getItem('cx:beta:rainahead'); })), 'the tracking page saved the rain forecast');
+  await barShot(page, 'b11-family');
+  var after = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
+  ok(after === before, 'the tracking page saved something: ' + before + ' -> ' + after);
+} });
+SCENARIOS.push({ name: 'Rain ahead (tracking page, iPad)', size: 'ipad',
+  opts: Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, RAIN), run: async function (page) {
+  await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50, 'no shading on the iPad tracking page');
+  await barShot(page, 'b11-family-ipad');
+} });
+
+// Merge of #89 (compact radar bar) and Batch 11 (rain ahead): on a forecast hour the compact bar on
+// Live stays one row: "5\u20136 PM EST" with the shading's colour swatch over "Forecast, not radar"
+// (the legend's words are kept for screen readers only); the 390x844 Live map keeps at least 180 px,
+// the view tabs and Trip tools stay above the thumb bar, and the folded "\u00a9" credit includes
+// "Rain forecast: Open-Meteo" while the shading shows.
+SCENARIOS.push({ name: 'Rain ahead on the compact bar (Live, 390x844, forecast hour): one row, two-line label with swatch, map 180 px or more, credit names Open-Meteo', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RAIN), run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  await page.evaluate(function () { var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); });
+  await page.waitForTimeout(500);
+  var c = await page.evaluate(function () {
+    var bar = document.querySelector('.rbar'), R = function (e) { var b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right, h: b.height, w: b.width }; };
+    var lg = bar.querySelector('.rbar-legend'), clk = bar.querySelector('.rt-clock'), rest = bar.querySelector('.rt-rest');
+    var sw = clk ? getComputedStyle(clk, '::after') : null;
+    var tabs = document.querySelector('#views .viewTabs'), thumb = document.getElementById('thumbBar');
+    return { compact: bar.classList.contains('rbar-compact'), bar: R(bar), map: R(document.getElementById('map')),
+      clock: clk ? clk.textContent : null, rest: rest ? rest.innerText : null, clockRow: clk && rest ? [R(clk).b, R(rest).t] : null,
+      swatch: sw ? { w: sw.width, bg: sw.backgroundImage } : null, legend: lg.textContent.replace(/\s+/g, ' ').trim(), legendBox: R(lg),
+      tabs: tabs ? R(tabs).b : null, tabsTop: tabs ? R(tabs).t : null, live: R(document.getElementById('vpLive')).t, thumb: thumb ? R(thumb).t : null };
+  });
+  ok(c.compact, 'the Live bar is not the compact one');
+  ok(/^\d{1,2}(?: [AP]M)?\u2013\d{1,2} [AP]M [A-Z]{2,5}$/.test(c.clock || '') && c.rest === 'Forecast, not radar' && c.clockRow && c.clockRow[0] <= c.clockRow[1] + 1,
+    'compact forecast label is not "5\u20136 PM EST" over "Forecast, not radar": ' + JSON.stringify([c.clock, c.rest, c.clockRow]));
+  ok(c.swatch && c.swatch.w === '24px' && /gradient/.test(c.swatch.bg), 'no rain colour swatch next to the hour: ' + JSON.stringify(c.swatch));
+  ok(/Light to heavy rain/.test(c.legend) && c.legendBox.h <= 1, 'the legend words are not kept for screen readers only: ' + JSON.stringify([c.legend, c.legendBox]));
+  ok(c.map.h >= 180, '390x844, forecast hour: the Live map is only ' + c.map.h + ' px (want 180)');
+  ok(c.bar.h <= 64, '390x844, forecast hour: the compact bar is ' + c.bar.h + ' px tall (want one row, 64 px at most)');
+  ok(c.tabs !== null && c.thumb !== null && c.tabs <= c.thumb + 1, '390x844, forecast hour: the view tabs are under the thumb bar: ' + JSON.stringify([c.tabs, c.thumb]));
+  // Batch 15: the tabs sit above the views, right under the map and the radar bar.
+  ok(c.tabsTop >= c.bar.b - 1 && c.tabs <= c.live + 1, '390x844, forecast hour: the view tabs are not between the radar bar and the Live view: ' + JSON.stringify([c.bar.b, c.tabsTop, c.tabs, c.live]));
+  var v = await views(page); ok(v.tools.bottom <= v.thumb.top + 1, '390x844, forecast hour: Trip tools under the thumb bar');
+  console.log('  (390x844, forecast hour: map ' + Math.round(c.map.h) + ' px, radar bar ' + Math.round(c.bar.h) + ' px)');
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+  var cr = await page.evaluate(function () { var a = document.querySelector('#map .leaflet-control-attribution'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : null; });
+  ok(cr && /Rain forecast: Open-Meteo/.test(cr) && /RainViewer/.test(cr), 'the opened credit does not name the rain forecast: ' + cr);
+  if (SHOTS) await page.locator('#map').screenshot({ path: path.join(SHOTS, 'b11-live-credit-open.png') });
+  await page.click('#map .tm-credit-btn'); await page.waitForTimeout(150);
+} });
+function after0(v) { return v === null; }
+// Review fix (Dec 18): from a forecast hour to a radar picture that is still loading, the forecast
+// shading goes at once: the label then says a radar time and "loading", so no forecast rain under it.
+var SLOW = { ms: 0 };
+PLAN_SCENARIOS.push({ name: 'Rain ahead: from a forecast hour to a radar picture still loading, no forecast shading while it loads', size: 'phone',
+  opts: { look: 'dark', scheme: 'dark', radar: { slow: SLOW }, tiles: true, rain: {} }, run: async function (h) {
+  var page = h.page;
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'last');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50, 'no shading on the last forecast hour');
+  SLOW.ms = 2500;
+  try {
+    var wait = function () { return page.evaluate(function () { return document.querySelector('.rbar').classList.contains('is-wait'); }); };
+    // The finger is still moving (input only): the label already says the radar time.
+    await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.value = 3; r.dispatchEvent(new Event('input', { bubbles: true })); });
+    s = await rainState(page, '#map');
+    ok(await wait() && s.shadePx === 0 && !/forecast/.test(s.label), 'while the finger moves to a radar time: ' + JSON.stringify({ wait: await wait(), px: s.shadePx, label: s.label }));
+    await page.evaluate(function () { var r = document.querySelector('.rbar input[type=range]'); r.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForTimeout(500);
+    s = await rainState(page, '#map');
+    ok(await wait() && s.shadePx === 0 && !s.legend && s.src === 'Radar', 'radar picture loading: ' + JSON.stringify({ wait: await wait(), px: s.shadePx, legend: s.legend, src: s.src, label: s.label }));
+  } finally { SLOW.ms = 0; }
+  var t = await frameTimes(page); await radarSettles(page, '#map', t[3]);
+  s = await rainState(page, '#map');
+  ok(!(await page.evaluate(function () { return document.querySelector('.rbar').classList.contains('is-wait'); })) && s.shadePx === 0 && s.radarShown === 1, 'after the picture loads: ' + JSON.stringify({ px: s.shadePx, radar: s.radarShown }));
+  ok(!h.errors.length, 'script errors: ' + h.errors.join(' | '));
+} });
+SCENARIOS.push({ name: 'Rain ahead (Live): a dry forecast hour says "No rain forecast near the route", no swatch, no shading', size: 'phone',
+  opts: { look: 'dark', scheme: 'dark', radar: {}, tiles: true, rain: { dry: true } }, run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  var sw = await page.evaluate(function () { var e = document.querySelector('.rbar-sw'); return e.getBoundingClientRect().width; });
+  ok(s.legend && /No rain forecast near the route/.test(s.legend) && !/Light to heavy/.test(s.legend) && /Forecast, not radar/.test(s.legend), 'dry legend: ' + s.legend);
+  ok(!sw && !s.shadePx, 'dry hour: swatch ' + sw + ', shading ' + s.shadePx);
+} });
+SCENARIOS.push({ name: 'Rain ahead (Live): the captain\'s page keeps the rain forecast for an hour', size: 'phone',
+  opts: Object.assign({ look: 'dark', scheme: 'dark' }, RAIN), run: async function (page) {
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map');
+  ok(await page.evaluate(function () { return !!localStorage.getItem('cx:beta:rainahead'); }), 'Live did not keep the rain forecast');
+} });
+SCENARIOS.push({ name: 'Rain ahead (tracking page at /beta/family, no .html): saves nothing on the follower\'s phone', size: 'phone',
+  opts: Object.assign({ file: 'family', query: '#k=test-family-key', family: true, noTrip: true, scheme: 'dark', waitFor: '#map .leaflet-control-container button' }, RAIN), run: async function (page) {
+  await page.waitForSelector('#map .boat-ico', { timeout: 5000 });
+  ok(/\/beta\/family$/.test(await page.evaluate(function () { return location.pathname; })), 'not opened at /beta/family');
+  var before = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
+  if (!(await page.evaluate(function () { return typeof L !== 'undefined'; }))) return;
+  await rainOn(page, '#map'); await toModel(page, 'first');
+  var s = await rainState(page, '#map');
+  ok(s.shadePx > 50, 'no shading at /beta/family');
+  var after = await page.evaluate(function () { return JSON.stringify(Object.keys(localStorage).sort()); });
+  ok(after === before && after0(await page.evaluate(function () { return localStorage.getItem('cx:beta:rainahead'); })), 'the tracking page at /beta/family saved something: ' + before + ' -> ' + after);
+} });
+
+// ---- Batch 12a: the center console boat marker (turns to the heading, flips, status stripe) ----
+// What the boat marker on a map shows: the picture, its box, the turn, the flip, the status
+// stripe's colour and anything that would grey the picture out.
+function boatMarker(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var mk = document.querySelector(mapSel + ' .boat-mk');
+    if (!mk) return null;
+    var img = mk.querySelector('img.boat-img'), rot = mk.querySelector('.boat-rot'), flip = mk.querySelector('.boat-flip');
+    var line = mk.querySelector('svg.boat-stripe line');
+    function angle(el) { var m = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); }
+    function sy(el) { var r = /scaleY\((-?[\d.]+)\)/.exec(el.style.transform); return r ? +r[1] : null; }
+    var r = mk.getBoundingClientRect(), ics = img ? getComputedStyle(img) : null;
+    // Every element from the picture up to the map: none may grey it out or fade it.
+    var fade = [], el = img;
+    while (el && el !== document.body) { var cs = getComputedStyle(el); if (/grayscale|opacity|saturate\(0/.test(cs.filter) || +cs.opacity < 1) fade.push((el.className.baseVal || el.className) + ' ' + cs.filter + ' ' + cs.opacity); el = el.parentElement; }
+    return {
+      src: img ? img.getAttribute('src') : null, loaded: img ? img.complete && img.naturalWidth === 256 : false,
+      w: Math.round(r.width), h: Math.round(r.height), heading: +mk.getAttribute('data-heading'),
+      rot: rot ? angle(rot) : null, rotStyle: rot ? rot.style.transform : '', scaleY: flip ? sy(flip) : null,
+      transition: flip ? getComputedStyle(flip).transition : '',
+      cls: ['live', 'overdue', 'stale'].filter(function (k) { return mk.classList.contains('boat-' + k); }),
+      stroke: line ? getComputedStyle(line).stroke : null, imgFilter: ics ? ics.filter : null, fade: fade,
+      stripeIn: !!(flip && line && flip.contains(line)), grey: !!mk.querySelector('.grey')
+    };
+  }, mapSel);
+}
+function boatRuleOk(b, where) {
+  ok(b, where + ': no boat marker');
+  ok(/(^|\/)img\/boats\/center-console\.png$/.test(b.src) && b.loaded, where + ': picture ' + b.src + ' loaded ' + b.loaded);
+  ok(b.w === 44 && b.h === 44, where + ': box ' + b.w + 'x' + b.h);
+  var want = ((b.heading - 90 + 540) % 360) - 180;          // the same turn, in −180..180 as the browser reports it
+  ok(Math.abs(b.rot - want) <= 1 || Math.abs(Math.abs(b.rot) - 180) <= 1 && Math.abs(Math.abs(want) - 180) <= 1, where + ': turned ' + b.rot + ', heading ' + b.heading + ' wants ' + want);
+  var flipped = b.heading === 0 || b.heading > 180;            // fresh marker, no earlier state
+  ok(b.scaleY === (flipped ? -1 : 1) || (b.heading % 180 > 175 || b.heading % 180 < 5), where + ': scaleY ' + b.scaleY + ' at ' + b.heading);
+  ok(/transform 0\.3s( ease)?(,|$)/.test(b.transition), where + ': flip transition ' + b.transition);
+  ok(b.stripeIn, where + ': the stripe is not inside the flipping layer');
+  ok(!b.fade.length && !b.grey, where + ': the picture is greyed or faded: ' + b.fade.join(' | '));
+}
+var STRIPE = { live: 'rgb(47, 191, 113)', overdue: 'rgb(240, 160, 32)', stale: 'rgb(154, 164, 173)' };
+function stripeOk(b, want, where, night) {
+  eq(b.cls.join(), want, where + ': status class');
+  if (!night) eq(b.stroke, STRIPE[want], where + ': stripe colour');
+}
+// A test map with only the boat on it (no tiles, a flat magenta background), made by the page's own
+// makeTripMap, so the boat can be set to any heading. Returns nothing; window.__hm is the map.
+async function headingMap(page) {
+  await page.evaluate(function () {
+    var st = document.createElement('style');
+    st.textContent = '#hdgTest .leaflet-tile-pane,#hdgTest .leaflet-control-container{display:none!important}';
+    document.head.appendChild(st);
+    var d = document.createElement('div'); d.id = 'hdgTest';
+    d.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:240px;z-index:99999;background:#ff00ff!important';
+    document.body.appendChild(d);
+    window.__hm = makeTripMap(d, { points: [] });
+    d.style.background = '#ff00ff';
+  });
+}
+// Set the test map's boat to a heading, then find the nose in a screenshot: the boat pixel
+// furthest along the heading. It must sit on the heading line through the marker's centre.
+async function noseAt(page, h, status) {
+  var box = await page.evaluate(function (a) {
+    window.__hm.setBoat({ lat: 26.75, lon: -79.2 }, a.h, a.status || 'live');
+    window.__hm.recenter();
+    var r = document.querySelector('#hdgTest .boat-mk').getBoundingClientRect();
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+  }, { h: h, status: status });
+  await page.waitForTimeout(450);    // the .3 s flip
+  var R = 40, buf = await page.screenshot({ clip: { x: box.x - R, y: box.y - R, width: 2 * R, height: 2 * R } });
+  return page.evaluate(async function (a) {
+    var im = new Image(); im.src = 'data:image/png;base64,' + a.b64; await im.decode();
+    var c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    var d = g.getImageData(0, 0, c.width, c.height).data, k = c.width / (2 * a.R), cx = c.width / 2, cy = c.height / 2;
+    var rad = a.h * Math.PI / 180, ux = Math.sin(rad), uy = -Math.cos(rad), best = -1e9, pts = [], hull = [0, 0];
+    for (var y = 0; y < c.height; y++) for (var x = 0; x < c.width; x++) {
+      var i = (y * c.width + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2];
+      if (r > gg * 1.4 && b > gg * 1.4 && Math.abs(r - b) < 60) continue;      // the magenta background (and its shadow)
+      var dx = x + 0.5 - cx, dy = y + 0.5 - cy, p = dx * ux + dy * uy;
+      pts.push([p, dx * -uy + dy * ux]);                                       // along, across (to the right of the heading)
+      if (p > best) best = p;
+      if (b > r + 40 && b > gg) { hull[0] += dy; hull[1]++; }
+    }
+    var tip = pts.filter(function (q) { return q[0] >= best - 1.5 * k; });
+    var across = tip.reduce(function (s, q) { return s + q[1]; }, 0) / (tip.length || 1);
+    return { along: best / k, across: across / k, errDeg: Math.atan2(across, best) * 180 / Math.PI, hullDy: hull[1] ? hull[0] / hull[1] / k : null };
+  }, { b64: buf.toString('base64'), R: R, h: h });
+}
+
+SCENARIOS.push({ name: 'Boat marker (12a): Live uses the center console picture, turned heading − 90, flipped by the rule, green stripe, never greyed', size: 'phone',
+  opts: { tiles: true }, run: async function (page) {
+  await page.waitForSelector('#map .boat-mk img.boat-img', { timeout: 8000 });
+  await page.waitForTimeout(500);
+  var b = await boatMarker(page, '#map');
+  boatRuleOk(b, 'Live');
+  stripeOk(b, 'live', 'Live');
+  await page.$eval('#map', function (m) { m.scrollIntoView({ block: 'center' }); });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-live-light.png') });
+} });
+SCENARIOS.push({ name: 'Boat marker (12a): Live past the overdue time: amber stripe, the picture still in full colour', size: 'phone',
+  opts: { tiles: true, overdueInMs: -60e3 }, run: async function (page) {
+  await page.waitForFunction(function () { var m = document.querySelector('#map .boat-mk'); return m && m.classList.contains('boat-overdue'); }, null, { timeout: 10000 });
+  var b = await boatMarker(page, '#map');
+  boatRuleOk(b, 'Live overdue');
+  stripeOk(b, 'overdue', 'Live overdue');
+  await page.$eval('#map', function (m) { m.scrollIntoView({ block: 'center' }); });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-live-overdue.png') });
+} });
+[['fresh', {}, 'live'], ['quiet 30 min (old position)', { familyQuiet: true }, 'stale'], ['overdue', { familyOverdue: true }, 'overdue']].forEach(function (v) {
+  SCENARIOS.push({ name: 'Boat marker (12a): the family page uses it too, ' + v[0] + ': ' + v[2] + ' stripe, the picture never greyed', size: 'phone',
+    opts: Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, tiles: true, waitFor: '#map .boat-mk img.boat-img' }, v[1]), run: async function (page) {
+    await page.waitForTimeout(500);
+    var b = await boatMarker(page, '#map');
+    boatRuleOk(b, 'family ' + v[0]);
+    stripeOk(b, v[2], 'family ' + v[0]);
+    await page.$eval('#map', function (m) { m.scrollIntoView({ block: 'center' }); });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-family-' + v[2] + '.png') });
+  } });
+});
+SCENARIOS.push({ name: 'Boat marker (12a): the nose points exactly at 0, 45 … 315 (measured in a screenshot); hull at the bottom at 90 and 270', size: 'phone',
+  opts: {}, run: async function (page) {
+  await headingMap(page);
+  var bad = [];
+  for (var h = 0; h < 360; h += 45) {
+    var n = await noseAt(page, h);
+    if (Math.abs(n.errDeg) > 3 || Math.abs(n.along - 44 * (230 - 128) / 256) > 2) bad.push(h + ': ' + JSON.stringify(n));
+    if ((h === 90 || h === 270) && !(n.hullDy > 2)) bad.push(h + ' hull not at the bottom: ' + JSON.stringify(n));
+    var b = await boatMarker(page, '#hdgTest');
+    if (b.heading !== h || ((b.rot - (h - 90)) % 360 + 360) % 360 > 1 && ((b.rot - (h - 90)) % 360 + 360) % 360 < 359) bad.push(h + ' turned ' + b.rot);
+  }
+  ok(!bad.length, bad.join(' | '));
+} });
+SCENARIOS.push({ name: 'Boat marker (12a): sweeping 350 → 10 and 170 → 190 a degree at a time flips once each; 0 flipped, 90 not, 270 flipped', size: 'phone',
+  opts: {}, run: async function (page) {
+  await headingMap(page);
+  var r = await page.evaluate(function () {
+    function sy() { return /scaleY\(-1\)/.test(document.querySelector('#hdgTest .boat-flip').style.transform) ? -1 : 1; }
+    function sweep(from, to) {
+      var flips = 0, last = null;
+      for (var h = from; h <= to; h++) { window.__hm.setBoat({ lat: 26.75, lon: -79.2 }, (h + 360) % 360, 'live'); var s = sy(); if (last !== null && s !== last) flips++; last = s; }
+      return flips;
+    }
+    var out = {};
+    window.__hm.clearBoat(); out.a = sweep(-10, 10);
+    window.__hm.clearBoat(); out.b = sweep(170, 190);
+    [0, 90, 270].forEach(function (h) { window.__hm.clearBoat(); window.__hm.setBoat({ lat: 26.75, lon: -79.2 }, h, 'live'); out['h' + h] = sy(); });
+    return out;
+  });
+  ok(r.a === 1 && r.b === 1 && r.h0 === -1 && r.h90 === 1 && r.h270 === -1, JSON.stringify(r));
+} });
+// Screenshots for the pull request: headings 0, 90, 180, 270 and the three stripes on small maps in
+// each look (Light, Dark, Satellite, Night); Night also passes the red-only scan with the boat in it.
+[['light', false], ['dark', false], ['light', true], ['night', false]].forEach(function (v) {
+  var look = v[0], sat = v[1], tag = sat ? 'satellite' : look;
+  SCENARIOS.push({ name: 'Boat marker (12a): headings 0/90/180/270 and live/overdue/stale stripes in ' + tag + (look === 'night' ? ' (only reds; the picture tinted red)' : ''), size: 'phone',
+    opts: { tiles: true, look: look, seed: sat ? { 'cx:beta:mapSat': '1' } : {} }, run: async function (page) {
+    await page.evaluate(function (zoom) {
+      var st = document.createElement('style');
+      st.textContent = '#bsheet .leaflet-control-container{display:none!important}#bsheet{position:fixed;left:0;top:0;right:0;z-index:99999;display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--bg)}#bsheet>div{width:124px}#bsheet>div>div{width:124px;height:110px}#bsheet b{display:block;font:12px sans-serif;color:var(--ink);text-align:center}';
+      document.head.appendChild(st);
+      var sh = document.createElement('div'); sh.id = 'bsheet'; document.body.appendChild(sh);
+      [[0, 'live'], [90, 'live'], [180, 'live'], [270, 'live'], [45, 'live'], [45, 'overdue'], [45, 'stale']].forEach(function (c) {
+        var w = document.createElement('div'), m = document.createElement('div'), l = document.createElement('b');
+        l.textContent = c[0] + '° ' + c[1]; w.appendChild(m); w.appendChild(l); sh.appendChild(w);
+        var tm = makeTripMap(m, { points: [] });
+        tm.map.setView([26.75, -79.2], zoom, { animate: false });   // the chart below zoom 11, the satellite picture at 12
+        tm.setBoat({ lat: 26.75, lon: -79.2 }, c[0], c[1]);
+      });
+    }, sat ? 12 : 9);
+    await page.waitForTimeout(900);
+    var bs = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#bsheet .boat-mk'), function (m) { return m.className; }); });
+    ok(bs.length === 7, 'boats: ' + bs.length);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-sheet-' + tag + '.png'), clip: { x: 0, y: 0, width: 390, height: 400 } });
+    if (look === 'night') {
+      var f = await page.evaluate(function () { return getComputedStyle(document.querySelector('#bsheet .boat-img')).filter; });
+      ok(/sepia/.test(f) && /hue-rotate/.test(f), 'Night picture filter: ' + f);
+      var strokes = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#bsheet .boat-stripe line'), function (l) { return getComputedStyle(l).stroke; }); });
+      ok(strokes[4] !== strokes[5] && strokes[5] !== strokes[6] && strokes[4] !== strokes[6], 'Night stripes not told apart: ' + strokes.slice(4).join(' '));
+      await nightOk(page, 'boat sheet', '#bsheet');
+      await page.evaluate(function () { document.getElementById('bsheet').remove(); });
+      await nightOk(page, 'Live map with the boat', '#map');
+    }
+  } });
+});
 
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {
@@ -4288,7 +5470,7 @@ async function main() {
           await page.keyboard.press('Escape');
           await page.evaluate(function () {
             var d = document.getElementById('toolsSheet'); if (d && d.open) d.close();
-            ['stopDialog', 'arrDialog', 'destDialog'].forEach(function (id) { var e = document.getElementById(id); if (e) e.hidden = true; });
+            ['stopDialog', 'arrDialog', 'destDialog'].forEach(function (id) { var e = document.getElementById(id); if (e) { e.hidden = true; if (e.open && e.close) e.close(); } });
             var sc = document.getElementById('scroller'); if (sc) sc.scrollTop = 0;
             window.scrollTo(0, 0);
           });

@@ -1,4 +1,4 @@
-// ---------- Trip maths (Live page and family page) ----------
+// ---------- Trip maths (Live page, family page and the Plan page departure times) ----------
 // Calculations only: no screen code, no saved data, reads no other file.
 // The route, gate line and arrival rule are passed in by the page.
 // Loaded as a plain script (defines the global TripMath) and by Node for tests.
@@ -110,15 +110,20 @@ var TripMath = (function () {
     return side === 'west' ? pos.lon < lon : pos.lon > lon;
   }
 
-  // Start gate (D1). True only when this reading may be recorded and shared.
-  // trip: { status, hideStart, startPoint }. rules.gate: { side, lon }.
-  function mayShare(reading, trip, rules) {
+  // Start gate. True only when this reading may be recorded and shared.
+  // RJ, Dec 16 2026: followers see the whole trip, dock to dock. Only with
+  // "Hide my home" on is anything held back: readings within the arrival
+  // circle (radiusNm, default 500 yards) of where the trip started. The old
+  // Green Turtle line is gone.
+  // trip: { status, hideStart, startPoint, gateOpened }.
+  function mayShare(reading, trip, rules, radiusNm) {
     if (!trip || trip.status !== 'underway') return false;
     if (!isGood(reading)) return false;
-    if (trip.hideStart === false) return true;
-    if (!trip.startPoint) return false;
-    if (distNm(reading, trip.startPoint) <= GATE_NM) return false;
-    return pastLine(reading, rules.gate.side, rules.gate.lon);
+    if (trip.hideStart !== true) return true;
+    // Picked up on another device with no start point carried: follow what
+    // the first device knew.
+    if (!trip.startPoint) return !!trip.gateOpened;
+    return distNm(reading, trip.startPoint) > (isNum(radiusNm) ? radiusNm : GATE_NM);
   }
 
   // Direction guard: is this reading nearer the route's first point than its last?
@@ -148,7 +153,9 @@ var TripMath = (function () {
   // One reading inside the ending zone for this trip. With a home port only
   // the 500 yards round it count (not the route's end, nor "past it").
   function inEndZone(reading, rules, rule) {
-    if (rule && rule.kind === 'home') return distNm(reading, rule) <= GATE_NM;
+    // 'dest': a destination changed underway (piece 6b): the 500 yards round it.
+    // The circle is the captain's choice (piece 4: 250, 500 or 1,000 yards), else 500.
+    if (rule && (rule.kind === 'home' || rule.kind === 'dest')) return distNm(reading, rule) <= (isNum(rule.r) ? rule.r : GATE_NM);
     return inArrivalZone(reading, rules);
   }
 
@@ -198,7 +205,7 @@ var TripMath = (function () {
     var route = read.route || {};
     var points = route.points || [];
     out.leftNm = points.length ? leftNm(last, points) : null;
-    out.sogKt = isNum(last.sog) ? last.sog : null;
+    out.sogKt = isNum(last.sog) && last.sog <= 80 ? last.sog : null;   // over 80 kt is a GPS jump (Batch 13)
     out.motion = motion(out.sogKt, route.cruiseKt);
     out.etaMs = etaMs(last.t, out.leftNm, out.sogKt);
     out.etaPast = out.etaMs !== null && out.etaMs < nowMs;
@@ -209,11 +216,103 @@ var TripMath = (function () {
     return out;
   }
 
+  // ---------- Plan page: departure times (F5, F7) ----------
+  // Hours are decimals in Eastern time (5.5 = 5:30 AM).
+  // Other days: every half hour 5:30 to 11:00. Today: every half hour from the
+  // next half hour after now up to one hour before sunset at the departure point
+  // (rounded down to the half hour), never before 5:30. No sunset known: 11:00.
+  function depHours(isToday, nowHour, sunsetHour) {
+    var first = 5.5, last = 11, out = [];
+    if (isToday) {
+      if (isNum(nowHour)) first = Math.max(first, Math.floor(nowHour * 2) / 2 + 0.5);
+      if (isNum(sunsetHour)) last = Math.floor((sunsetHour - 1) * 2 + 1e-9) / 2;
+    }
+    for (var h = first; h <= last + 1e-9; h += 0.5) out.push(h);
+    return out;
+  }
+
+  // True when the arrival is after sunset (both in the same units). Unknown: false.
+  function afterDark(arrive, sunset) {
+    return isNum(arrive) && isNum(sunset) && arrive > sunset;
+  }
+
+  // Lowest level, then lowest worst wave, then earliest.
+  function better(a, b) {
+    if (a.level !== b.level) return a.level - b.level;
+    if (a.worstWave !== b.worstWave) return a.worstWave - b.worstWave;
+    return Number(a.dep) - Number(b.dep);
+  }
+  // The ★ Best departure: forecast data, not the captain's own extra time and
+  // not arriving after dark. allowDark: the one to show when every time arrives after dark.
+  function bestDep(options, allowDark) {
+    var c = (options || []).filter(function (o) { return o.level >= 0 && !o.extra && (allowDark || !o.dark); });
+    return c.length ? c.sort(better)[0] : null;
+  }
+  // The onboarding first verdict: the same rule as Plan. Score each departure hour,
+  // mark the ones that arrive after dark, name the Best (never an after-dark one) or null.
+  function firstBest(hours, scoreAt, sunsetMs) {
+    var opts = (hours || []).map(function (h) {
+      var o = scoreAt(h);
+      o.dark = o.level >= 0 && afterDark(o.rows[o.rows.length - 1].t.getTime(), sunsetMs);
+      return o;
+    });
+    return bestDep(opts);
+  }
+  // The short list: the 3 best (after-dark times only behind the daylight ones),
+  // plus the saved or LEFT time(s) when not among them, in clock order.
+  // keepMs: a time, an array of times, or null.
+  function shortDeps(options, keepMs) {
+    var keep = keepMs == null ? [] : [].concat(keepMs).map(Number);
+    var c = (options || []).filter(function (o) { return o.level >= 0 && !o.extra; });
+    var top = c.filter(function (o) { return !o.dark; }).sort(better)
+      .concat(c.filter(function (o) { return o.dark; }).sort(better)).slice(0, 3);
+    (options || []).forEach(function (o) {
+      if (top.indexOf(o) < 0 && keep.indexOf(Number(o.dep)) >= 0) top.push(o);
+    });
+    return top.sort(function (a, b) { return Number(a.dep) - Number(b.dep); });
+  }
+
+  // ---- The GO call's rules for one route point (Batch 7: shared by the call and the route colours) ----
+  // v: the forecast at the hour the boat passes the point (wave ft, wind kt, gust kt, rain %, code);
+  // my: the captain's limits {seasFt, windKt, noNorth, windRule}; northInStream: a Gulf Stream point
+  // (or the inlet) with the wind from the north. level: 0 within the limits, 1 crossable not
+  // comfortable, 2 over a limit, -1 no seas and no wind data. why: what raised it, for the flag lines.
+  function pointLevel(v, my, northInStream) {
+    var level = 0, why = [];
+    var up = function (l, k) { if (l > level) level = l; if (k) why.push(k); };
+    if (v.wave != null) {
+      if (v.wave > my.seasFt) up(2, 'seas');
+      else if (v.wave >= my.seasFt - 1) up(1);
+    }
+    if (my.noNorth && northInStream && v.wind != null) {
+      if (v.wind >= my.windKt) up(2, 'north');
+      else if (v.wind >= my.windKt - 5) up(1, 'northNear');
+    } else if (my.windRule && v.wind != null && v.wind > my.windKt) up(1, 'wind');   // CROSSABLE, not NO-GO (RJ, Nov 27)
+    if (v.code != null && v.code >= 95) up(1, 'storm');
+    else if (v.rain != null && v.rain >= 60) why.push('rain');
+    if (v.gust != null && v.gust >= 25) up(1, 'gust');
+    return { level: v.wave == null && v.wind == null ? -1 : level, why: why };
+  }
+  // The route coloured by leg: for each leg between two route points, the worse of its two ends
+  // ('go', 'maybe', 'no'), or 'none' when either end has no forecast. points: the scored rows.
+  var LEG_NAMES = ['go', 'maybe', 'no'];
+  function legLevels(points) {
+    var lv = function (p) { return p && isNum(p.level) && p.level >= 0 && p.level <= 2 ? p.level : -1; };
+    var out = [];
+    for (var i = 1; i < (points || []).length; i++) {
+      var a = lv(points[i - 1]), b = lv(points[i]);
+      out.push(a < 0 || b < 0 ? 'none' : LEG_NAMES[Math.max(a, b)]);
+    }
+    return out;
+  }
+
   return {
+    depHours: depHours,
+    pointLevel: pointLevel, legLevels: legLevels, afterDark: afterDark, bestDep: bestDep, firstBest: firstBest, shortDeps: shortDeps,
     GATE_NM: GATE_NM, QUIET_MS: QUIET_MS,
     distNm: distNm, lineLength: lineLength, alongLine: alongLine, leftNm: leftNm,
     isGood: isGood, avgSpeed: avgSpeed, motion: motion, etaMs: etaMs,
-    mayShare: mayShare, nearerStart: nearerStart, inArrivalZone: inArrivalZone,
+    mayShare: mayShare, pastLine: pastLine, nearerStart: nearerStart, inArrivalZone: inArrivalZone,
     fmtLatLon: fmtLatLon, familyState: familyState,
     endRule: endRule, inEndZone: inEndZone, HOME_PORT_NM: HOME_PORT_NM
   };

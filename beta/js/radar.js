@@ -19,6 +19,10 @@
 // the zoom-7 picture is enlarged, so radar never vanishes when the map is zoomed in.
 // The radar sits in its own map layer ("pane") between the chart and the route, so the dark chart
 // filter (Dark) never touches it and Night turns it red on its own (css/look.css).
+// Rain ahead (Batch 11, js/rainahead.js): after the radar pictures the slider goes on an hour at a time
+// for the next few hours with Open-Meteo's forecast rain around the route, drawn as soft shading and
+// labelled "forecast, not radar" (label, value text, source and a legend). A forecast hour is drawn
+// from memory, so the map and the label never disagree; the radar pictures are hidden meanwhile.
 // Undo: remove this file's <script> lines and the CXRadar.attach calls in map.js and tripmap.js.
 (function (root) {
   'use strict';
@@ -58,11 +62,36 @@
     var h = Math.floor(m / 60), r = m % 60;
     return (h ? h + ' hr' + (r ? ' ' + r + ' min' : '') : r + ' min') + ' ago';
   }
-  // "3:40 PM · 20 min ago", "3:50 PM · latest, 8 min ago", "4:10 PM · forecast".
+  // A rain-ahead step is the hour from its time to an hour later: "5\u20136 PM", "11 AM\u201312 PM",
+  // with the zone name where clock() gives one ("5\u20136 PM EST"). sep: the en dash, or " to " for
+  // the slider's value text.
+  function hourRange(sec, zone, sep) {
+    var o = { hour: 'numeric', minute: '2-digit', timeZone: zone || TZ };
+    if (zone !== undefined && zone !== null) o.timeZoneName = 'short';
+    if (zone === 'local') { delete o.timeZone; }
+    var fmt = new Intl.DateTimeFormat('en-US', o);
+    function parts(s) { var p = {}; fmt.formatToParts(new Date(s * 1000)).forEach(function (x) { p[x.type] = x.value; }); return p; }
+    function hm(p) { return p.hour + (p.minute && p.minute !== '00' ? ':' + p.minute : ''); }
+    var a = parts(sec), b = parts(sec + 3600);
+    var r = a.dayPeriod === b.dayPeriod ? hm(a) + sep + hm(b) + ' ' + b.dayPeriod : hm(a) + ' ' + a.dayPeriod + sep + hm(b) + ' ' + b.dayPeriod;
+    return b.timeZoneName ? r + ' ' + b.timeZoneName : r;
+  }
+  // "3:40 PM · 20 min ago", "3:50 PM · latest, 8 min ago", "4:10 PM · forecast";
+  // a rain-ahead step (Batch 11, js/rainahead.js): "5\u20136 PM · forecast, not radar".
   function label(f, nowMs, latest, zone) {
+    if (f.model) return hourRange(f.time, zone, '\u2013') + ' \u00b7 forecast, not radar';
     var t = clock(f.time, zone) + ' \u00b7 ';
     if (f.forecast) return t + 'forecast';
     return t + (latest ? 'latest, ' : '') + ago(f.time, nowMs);
+  }
+  // The slider's value text: the label, except a rain-ahead step reads "5 to 6 PM, forecast, not radar".
+  function valueText(f, nowMs, latest, zone) {
+    return f.model ? hourRange(f.time, zone, ' to ') + ', forecast, not radar' : label(f, nowMs, latest, zone);
+  }
+  // The radar pictures, then the rain-ahead hours (times in seconds): marked model and forecast.
+  function addModel(f, times) {
+    var m = (times || []).map(function (t) { return { time: t, path: null, forecast: true, model: true }; });
+    return { list: f.list.concat(m), nowIdx: f.nowIdx, tile: f.tile };
   }
   // Which pictures to load, nearest the one shown first.
   function order(i, n, max) {
@@ -112,6 +141,13 @@
     var box = map.getContainer();
     var on = false, data = null, idx = -1, fetchedAt = 0, layers = {}, shownIdx = -1;
     var tick = null, retry = null, settle = null, wanted = -1, fails = 0, held = false, pending = null;
+    // Rain ahead (Batch 11, js/rainahead.js): opts.rain = { line: route points (or a function giving
+    // them), save: keep the answer for an hour on this phone (captain's pages only), known(t): the
+    // route points' rain at hour t from a forecast the page already has (Plan), or null }.
+    var RA = root.CXRain || null, rain = opts.rain && RA ? opts.rain : null;
+    var radarData = null, grid = null, gridLine = null, gridAt = 0, gridBusy = false, knownUsed = false;
+    var shade = rain ? RA.layer(map) : null;
+    if (shade) shade.hide();
 
     var pane = map.createPane('cxRadar');
     pane.style.zIndex = 350;                  // over the chart and seamarks (200), under the route (400)
@@ -141,14 +177,19 @@
 
     // The bar under the map.
     var bar = doc.createElement('div');
-    bar.className = 'rbar';
+    // opts.compact (Live and the tracking page, whose maps are small on a phone): one row, the
+    // picture's time on the left ("4:10 PM EST" over "Radar · 18 min ago" or "forecast") and the
+    // slider filling the rest; no "2 hr ago / Now / Forecast" row (the "Now" tick and the dashed
+    // forecast part of the track stay). At large text it wraps to two rows.
+    bar.className = 'rbar' + (opts.compact ? ' rbar-compact' : '');
     bar.hidden = true;
     bar.innerHTML =
       '<p class="rbar-msg" role="status"></p>' +
       '<div class="rbar-head"><span class="rbar-time" aria-hidden="true"></span><span class="rbar-src">Radar</span></div>' +
       '<div class="rbar-track"><input type="range" class="rbar-range" min="0" max="0" step="1" value="0" aria-label="Radar picture time">' +
-      '<span class="rbar-now" aria-hidden="true"></span></div>' +
-      '<div class="rbar-scale" aria-hidden="true"><span class="rbar-old">2 hr ago</span><span class="rbar-nowlbl">Now</span><span class="rbar-fc">Forecast</span></div>';
+      '<span class="rbar-now" aria-hidden="true"></span><span class="rbar-hr" aria-hidden="true" hidden></span></div>' +
+      '<div class="rbar-scale" aria-hidden="true"><span class="rbar-old">2 hr ago</span><span class="rbar-nowlbl">Now</span><span class="rbar-fc">Forecast</span></div>' +
+      '<div class="rbar-legend"><span class="rbar-sw" aria-hidden="true"></span><span class="rbar-lgw">Light to heavy rain</span><b class="rbar-lgn">Forecast, not radar</b></div>';
     var after = opts.after || box;
     after.parentNode.insertBefore(bar, after.nextSibling);
     var ro = null;
@@ -156,7 +197,8 @@
     var q = function (c) { return bar.querySelector(c); };
     var timeEl = q('.rbar-time'), msgEl = q('.rbar-msg'), range = q('.rbar-range'), nowTick = q('.rbar-now'),
       track = q('.rbar-track'), scale = q('.rbar-scale'), nowLbl = q('.rbar-nowlbl'), fcLbl = q('.rbar-fc'), head = q('.rbar-head'),
-      oldLbl = q('.rbar-old');
+      oldLbl = q('.rbar-old'), srcEl = q('.rbar-src'), swEl = q('.rbar-sw'), lgwEl = q('.rbar-lgw'), hrTick = q('.rbar-hr');
+    if (rain) range.setAttribute('aria-label', 'Radar and rain forecast time');
 
     function env() {
       return { hidden: doc.hidden, onLine: root.navigator.onLine, conn: root.navigator.connection };
@@ -172,7 +214,7 @@
     // Large text on a narrow map: when "2 hr ago", "Now" and "Forecast" do not fit in one line,
     // only "Now" stays (the label above gives each picture's time and says "forecast").
     function fitScale() {
-      if (scale.hidden || !scale.clientWidth) return;
+      if (opts.compact || scale.hidden || !scale.clientWidth) return;
       scale.classList.remove('is-tight');
       var o = oldLbl.getBoundingClientRect(), n = nowLbl.getBoundingClientRect();
       if (scale.scrollWidth > scale.clientWidth + 1 || o.right > n.left - 4) scale.classList.add('is-tight');
@@ -190,17 +232,36 @@
       track.style.setProperty('--now', x);   // where the dashed forecast part of the track starts
       var fc = data.list.length - 1 - data.nowIdx;
       fcLbl.hidden = !fc;
+      // Rain ahead: a small tick where the hourly forecast begins (the first forecast-hour step).
+      var m0 = -1;
+      data.list.forEach(function (fr, k) { if (m0 < 0 && fr.model) m0 = k; });
+      hrTick.hidden = m0 < 0;
+      if (m0 >= 0) hrTick.style.left = 'calc(22px + (100% - 44px) * ' + where(m0) + ')';
       bar.classList.toggle('has-fc', !!fc);
     }
     function showLabel() {
       if (!data || idx < 0) return;
-      var now = Date.now(), t = label(data.list[idx], now, idx === data.nowIdx, opts.zone);
-      timeEl.textContent = t;
+      var now = Date.now(), f = data.list[idx], latest = idx === data.nowIdx, t = label(f, now, latest, opts.zone);
+      // The label's words in parts, so the compact bar can put the clock time on its own line (the
+      // separator and "latest, " are hidden there; the "Now" tick shows it). A rain-ahead hour
+      // (Batch 11): "5\u20136 PM EST" over "Forecast, not radar".
+      var clk = f.model ? hourRange(f.time, opts.zone, '\u2013') : clock(f.time, opts.zone);
+      timeEl.textContent = '';
+      [['rt-clock', clk], ['rt-sep', ' \u00b7 '], ['rt-latest', f.forecast || !latest ? '' : 'latest, '],
+        ['rt-rest', f.model ? 'forecast, not radar' : f.forecast ? 'forecast' : ago(f.time, now)]].forEach(function (p) {
+        if (!p[1]) return;
+        var sp = doc.createElement('span'); sp.className = p[0]; sp.textContent = p[1]; timeEl.appendChild(sp);
+      });
+      if (timeEl.textContent !== t) timeEl.textContent = t;   // never other words than label()
       oldLbl.textContent = ago(data.list[0].time, now);
       fitScale();
-      range.setAttribute('aria-valuetext', t);
+      range.setAttribute('aria-valuetext', valueText(f, now, idx === data.nowIdx, opts.zone));
       range.value = String(idx);
-      bar.classList.toggle('is-fc', !!data.list[idx].forecast);
+      bar.classList.toggle('is-fc', !!f.forecast);
+      // A rain-ahead hour never says "Radar": the source reads "Rain forecast" and the legend shows.
+      bar.classList.toggle('is-model', !!f.model);
+      srcEl.textContent = f.model ? 'Rain forecast' : 'Radar';
+      if (f.model && swEl) { swEl.style.background = RA.swatch(map); bar.style.setProperty('--rsw', swEl.style.background); }
     }
 
     // ---- Picture layers ----
@@ -224,6 +285,7 @@
       var l = layers[idx];
       if (!l) return;
       Object.keys(layers).forEach(function (k) { layers[k].setOpacity(layers[k] === l ? OPACITY : 0); });
+      if (shade) shade.hide();
       shownIdx = idx;
       bar.classList.remove('is-wait', 'is-off');
       if (l._cxBad && !l._cxGood) bar.classList.add('is-bad');
@@ -237,7 +299,7 @@
     }
     function prefetch() {
       if (!on || !mayLoad(env()).ok) return;
-      order(idx, data.list.length, KEEP).forEach(function (i) { layerFor(i); });
+      order(idx, data.list.length, KEEP).forEach(function (i) { if (!data.list[i].model) layerFor(i); });
       trim();
     }
     // Show picture i: the old one stays until the new one has loaded, so the map never flashes empty.
@@ -246,6 +308,7 @@
     function show(i) {
       idx = i;
       if (!on || !data) { showLabel(); return; }
+      if (data.list[i] && data.list[i].model) { showModel(i); return; }
       var gate = mayLoad(env());
       if (!gate.ok) {
         wanted = i === shownIdx ? -1 : i;
@@ -260,6 +323,9 @@
       if (msgEl.textContent) message('');
       bar.classList.remove('is-off');
       showLabel();
+      // From a forecast hour to a radar picture still loading: the shading goes at once, so the map
+      // never shows forecast rain under a radar time (the bar says "loading" until the picture is in).
+      if (shade && shade.shown()) shade.hide();
       var l = layerFor(i);
       trim();
       if (l._cxReady) reveal();
@@ -268,6 +334,58 @@
     function clearLayers() {
       Object.keys(layers).forEach(function (k) { map.removeLayer(layers[k]); });
       layers = {}; shownIdx = -1;
+      if (shade) shade.hide();
+    }
+
+    // ---- Rain ahead (Batch 11) ----
+    // A forecast hour is drawn at once from what is in memory (nothing to download), so the map and
+    // the label always agree: the radar pictures are hidden and the shading for that hour shows.
+    function rainAt(t) {
+      var v = RA.valuesAt(grid, t);
+      if (knownUsed && rain.known) { var k = rain.known(t); if (k && k.length) v = v.concat(k); }
+      return v;
+    }
+    function showModel(i) {
+      wanted = -1;
+      Object.keys(layers).forEach(function (k) { layers[k].setOpacity(0); });
+      var v = rainAt(data.list[i].time);
+      shade.show(v);
+      // A dry hour all round: the legend says so, with no colour swatch.
+      var wet = v.some(function (p) { return RA.level(p.mm, p.pp) > 0; });
+      lgwEl.textContent = wet ? 'Light to heavy rain' : 'No rain forecast near the route';
+      bar.classList.toggle('is-dry', !wet);   // the compact bar says "no rain" after the hour
+      swEl.hidden = !wet;
+      shownIdx = i;
+      bar.classList.remove('is-wait', 'is-off', 'is-bad');
+      showLabel();
+    }
+    // The radar pictures, then the forecast hours that have data (none until the forecast is in).
+    function combine() {
+      if (!radarData || !rain || !grid || !grid.length) return radarData;
+      var last = radarData.list[radarData.list.length - 1].time;
+      return addModel(radarData, RA.hours(last, Date.now() / 1000, RA.HOURS, function (t) { return RA.valuesAt(grid, t).length > 0; }));
+    }
+    // One small Open-Meteo call (js/rainahead.js says exactly what): only while Radar is on, the page
+    // is in front and downloading is allowed; at most once an hour (after a failure, 10 minutes).
+    function loadRain() {
+      if (!rain || !on || gridBusy || !mayLoad(env()).ok) return;
+      var line = typeof rain.line === 'function' ? rain.line() : rain.line;
+      // The route itself (all its points) names the answer: once asked for a route, the same answer
+      // is used for the hour even if the page's own forecast (Plan) comes in meanwhile, so tapping
+      // Radar before that forecast loads never makes a second request.
+      var key = RA.url(RA.points(line, false));
+      if (!key) return;
+      if (key === gridLine && Date.now() - gridAt < (grid ? RA.MAX_AGE_MS : 10 * 60e3)) return;
+      var soon = Math.ceil(Date.now() / 3600e3) * 3600, k = rain.known ? rain.known(soon) : null;
+      var known = !!(k && k.length), pts = RA.points(line, known);
+      if (!RA.url(pts)) return;
+      gridBusy = true; gridLine = key; gridAt = Date.now();
+      RA.load(pts, !!rain.save).then(function (g) {
+        gridBusy = false; grid = g; knownUsed = known;
+        if (!on || !radarData) return;
+        if (held) { pending = true; return; }
+        apply(combine());
+      }).catch(function () { gridBusy = false; });
     }
 
     // ---- The list of pictures ----
@@ -288,9 +406,10 @@
         var fresh = frames(j);
         if (!fresh.list.length) throw new Error('no pictures');
         fails = 0;
+        radarData = fresh;
         // A finger on the slider: the new list waits until it lets go, so the thumb never jumps.
-        if (held) { pending = fresh; return; }
-        apply(fresh);
+        if (held) { pending = true; return; }
+        apply(combine());
       }).catch(function () {
         if (!on) return;
         var k = Math.min(fails, BACKOFF.length - 1); fails++;
@@ -308,8 +427,11 @@
         if (ni >= 0) layers[ni] = old[k]; else map.removeLayer(old[k]);
       });
       if (shownIdx >= 0 && data) {
-        var st = data.list[shownIdx] && data.list[shownIdx].time; shownIdx = -1;
-        Object.keys(layers).forEach(function (k) { if (layers[k]._cxTime === st) shownIdx = +k; });
+        var sf = data.list[shownIdx]; shownIdx = -1;
+        if (sf && sf.model) {
+          fresh.list.forEach(function (f, n) { if (f.model && f.time === sf.time) shownIdx = n; });
+          if (shownIdx < 0 && shade) shade.hide();
+        } else if (sf) Object.keys(layers).forEach(function (k) { if (layers[k]._cxTime === sf.time) shownIdx = +k; });
       }
       data = fresh; fetchedAt = Date.now();
       api._last = data;
@@ -319,6 +441,7 @@
     }
     function resume() {
       if (!on) return;
+      loadRain();
       if (!data || Date.now() - fetchedAt >= REFRESH_MS) refresh();
       else {
         show(wanted >= 0 ? wanted : idx);   // blocked: show() keeps the picture shown and says why
@@ -333,10 +456,11 @@
       bar.classList.remove('is-wait', 'is-off', 'is-bad');
       if (on) {
         if (data && Date.now() - fetchedAt < REFRESH_MS) { idx = data.nowIdx; message(''); show(idx); }   // back on: the latest picture
-        else { data = null; idx = -1; refresh(); }
+        else { data = null; radarData = null; idx = -1; refresh(); }
+        loadRain();
         // Once a minute: the "min ago" words; every 10 minutes, a fresh list (only when allowed).
         // A retry already waiting (after a failed list) is left to run on its own.
-        tick = setInterval(function () { showLabel(); if (!retry && Date.now() - fetchedAt >= REFRESH_MS) resume(); }, 60e3);
+        tick = setInterval(function () { showLabel(); loadRain(); if (!retry && Date.now() - fetchedAt >= REFRESH_MS) resume(); }, 60e3);
       } else {
         clearLayers();
       }
@@ -349,7 +473,10 @@
       clearTimeout(settle);
       if (on && data && !mayLoad(env()).ok) { show(i); return; }
       idx = i; showLabel();
-      bar.classList.toggle('is-wait', idx !== shownIdx);
+      var toRadar = !(data && data.list[idx] && data.list[idx].model);
+      bar.classList.toggle('is-wait', idx !== shownIdx && toRadar);
+      // The label already says a radar time: no forecast shading meanwhile.
+      if (toRadar && idx !== shownIdx && shade && shade.shown()) shade.hide();
       settle = setTimeout(function () { show(+range.value); }, 120);
     });
     range.addEventListener('change', function () {
@@ -361,7 +488,7 @@
     function letGo() {
       if (!held) return;
       held = false;
-      if (pending && on) { var p = pending; pending = null; apply(p); }
+      if (pending && on) { pending = null; apply(combine()); }
     }
     range.addEventListener('pointerdown', function () { held = true; });
     root.addEventListener('pointerup', letGo);
@@ -383,12 +510,13 @@
       root.removeEventListener('online', onNet);
       if (conn && conn.removeEventListener) conn.removeEventListener('change', onNet);
       if (bar.parentNode) bar.parentNode.removeChild(bar);
+      if (shade) shade.remove();
     });
     message('');
     return { button: function () { return btn; }, bar: bar, isOn: function () { return on; } };
   }
 
-  var api = { frames: frames, label: label, order: order, drop: drop, mayLoad: mayLoad, keep: keep, attach: attach, _last: null };
+  var api = { frames: frames, label: label, valueText: valueText, addModel: addModel, order: order, drop: drop, mayLoad: mayLoad, keep: keep, attach: attach, _last: null };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') root.CXRadar = api;
 })(typeof window !== 'undefined' ? window : this);

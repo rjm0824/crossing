@@ -1,6 +1,14 @@
-# Overdue notice: emergency numbers (DRAFT, not checked)
+# Overdue notice: emergency numbers
 
-**Status:** draft for RJ or his attorney to check (design decision D6 in
+**Chosen (RJ, Dec 18, 2026):** US Coast Guard **Sector Miami 24-hour Command
+Center, (833) 642-7271**, plus 911. Source: the official Coast Guard Atlantic
+Area page for Sector Miami,
+https://www.atlanticarea.uscg.mil/Our-Organization/Southeast-District/Units/Sector-Miami/
+(checked Dec 18, 2026). **Not yet confirmed by a phone call.** Re-check it once
+a year. It is shown in the beta family page's overdue notice (step 2, as tap-to-call
+links) and on the beta Safety page with the VHF channels for the captain.
+
+**Earlier status (Nov 26):** draft for RJ or his attorney to check (design decision D6 in
 `docs/designs/live-family.md`). **Nothing here is shown in the app** until a
 person has called or confirmed each number with the agency itself. Found by
 web search on Nov 26, 2026; the sources disagree, so treat every number below
@@ -27,7 +35,7 @@ is for people on boats and is not useful to them).
 | **911** | Local emergency services, any US phone | General | High. Always works; they relay to the Coast Guard. |
 | (305) 415-6800 | US Coast Guard Southeast District (formerly District 7) Command Center, Miami: "maritime emergency use only" | [uscg.mil unit page](https://www.uscg.mil/home/Unit-Display/Article/1561446/southeast-district-formerly-d7/) (about 16 months old) | Medium. Official page, but the district was renamed and the page may be out of date. |
 | (800) 874-7561 | Southeast District Command Center, 24-hour emergency line | [uscg.mil/d7](http://www.uscg.mil/d7/) | Medium. Official, but differs from the line above. |
-| (833) 642-7271 | Coast Guard Sector Miami 24-hour Command Center | [Atlantic Area: Sector Miami](https://www.atlanticarea.uscg.mil/Our-Organization/Southeast-District/Units/Sector-Miami/) | Medium. Official; Sector Miami covers the Palm Beach approach. |
+| **(833) 642-7271** (chosen by RJ, Dec 18, 2026; not yet confirmed by a phone call) | Coast Guard Sector Miami 24-hour Command Center | [Atlantic Area: Sector Miami](https://www.atlanticarea.uscg.mil/Our-Organization/Southeast-District/Units/Sector-Miami/) | Medium. Official; Sector Miami covers the Palm Beach approach. |
 
 ### The Bahamas (Abaco side of the crossing)
 

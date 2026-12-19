@@ -1,0 +1,249 @@
+/* Onboarding (MVP row 8). Screens with a navy header, as in
+   docs/mockups/Onboarding.dc.html; colours from css/look.css (light or dark, F11). Its own file: app.css is shared with the
+   frozen Live and family pages. */
+:root{--ob-ink:var(--ink);--ob-soft:var(--soft);--ob-bg:var(--bg);--ob-panel:var(--panel);--ob-line:var(--line);--ob-navy:var(--bar);--ob-navy2:#17324A;--ob-navyline:#3B5568;--ob-mist:#A9C3D3;--ob-accent:var(--accent);--ob-chip:var(--accent);--ob-chipline:var(--edge);--ob-go:var(--go);--ob-gobg:var(--gobg);--ob-warn:var(--warn);--ob-warnbg:var(--warnbg);--ob-warnline:var(--warnline)}
+*{box-sizing:border-box}
+small{font-size:max(14px,.83em)}
+html,body{margin:0;background:var(--ob-bg);color:var(--ob-ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,input{font:inherit}
+[hidden]{display:none!important}
+.preview{display:none;background:#f2b33d;color:#231700;font-weight:800;font-size:13px;letter-spacing:.6px;text-align:center;padding:5px 10px;padding-top:calc(5px + env(safe-area-inset-top))}
+.ob{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.ob-in{width:100%;max-width:560px;margin:0 auto}
+.nfn{color:var(--ob-soft);font-size:14px;text-align:center;padding:6px 16px}
+.nfn b{color:var(--ob-ink)}
+
+/* Welcome */
+.welcome{flex:1;display:flex;flex-direction:column;background:var(--ob-navy);color:#fff}
+.welcome .ob-in{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:24px;padding:20px 24px 28px}
+.welcome .top{display:flex;flex-direction:column;gap:14px}
+.welcome .exit{color:var(--ob-mist);text-decoration:none;font-size:15px;min-height:44px;display:inline-flex;align-items:center;align-self:flex-start}
+.welcome .appname{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--ob-mist)}
+.welcome h1{font-size:40px;line-height:1.05;margin:0;font-weight:800;letter-spacing:-.5px}
+.welcome .lede{font-size:16px;color:#CFDDE6;margin:0}
+.welcome .art{background:var(--ob-navy2);border-radius:18px;overflow:hidden}
+.welcome .art svg{display:block;width:100%;height:auto}
+.welcome .acts{display:flex;flex-direction:column;gap:10px}
+.welcome .small{font-size:14px;color:#8FB1C6;text-align:center}
+.welcome .nfn{color:#8FB1C6}.welcome .nfn b{color:#fff}
+.bigwhite{min-height:56px;border:0;border-radius:14px;background:#fff;color:#0E2433;font-size:17px;font-weight:700;cursor:pointer}
+
+/* Step header */
+.ob-head{background:var(--ob-navy);color:#fff}
+.ob-head .ob-in{padding:12px 20px 14px;display:flex;flex-direction:column;gap:10px}
+.ob-head .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.ob-back{min-width:64px;min-height:44px;border:1px solid var(--ob-navyline);background:transparent;color:#fff;border-radius:10px;font-size:14px;padding:0 12px;cursor:pointer}
+.ob-count{font-size:14px;color:var(--ob-mist)}
+.ob-bars{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:4px}
+.ob-bars span{height:4px;border-radius:2px;background:var(--ob-navyline)}
+.ob-bars span.on{background:#fff}
+.ob-head h1{font-size:24px;margin:0;font-weight:800}
+
+/* Step body and footer */
+.ob-body{flex:1}
+.ob-body .ob-in{padding:16px;display:flex;flex-direction:column;gap:12px}
+.ob-foot{position:sticky;bottom:0;background:var(--ob-bg);border-top:1px solid var(--ob-line)}
+.ob-foot .ob-in{padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.ob-next{width:100%;min-height:54px;border:0;border-radius:14px;background:var(--ob-accent);color:var(--onaccent);font-size:17px;font-weight:700;cursor:pointer}
+.ob-next.quiet{background:var(--nafill);color:var(--onna)}
+.ob-next:disabled{opacity:.55;cursor:default}
+.ob-card{background:var(--ob-panel);border:1px solid var(--ob-line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.ob-card p{margin:0}
+.ob-help{font-size:14px;color:var(--ob-soft);margin:0}
+.ob-placeholder{font-size:14px;color:var(--ob-warn);background:var(--ob-warnbg);border:1px solid var(--ob-warnline);border-radius:10px;padding:8px 10px;margin:0}
+.ob-ok{font-size:14px;color:var(--ob-go);background:var(--ob-gobg);border-radius:10px;padding:8px 10px;margin:0}
+
+/* Safety tick box: the whole box is the tap target */
+.agree{display:flex;align-items:center;gap:12px;min-height:72px;border:2px solid var(--ob-line);border-radius:14px;background:var(--ob-panel);padding:10px 14px;cursor:pointer;font-size:15px}
+.agree.on{border-color:var(--ob-accent)}
+.agree input{position:absolute;opacity:0;width:1px;height:1px}
+.agree .box{flex:0 0 auto;width:26px;height:26px;border-radius:6px;border:2px solid var(--ob-accent);display:flex;align-items:center;justify-content:center;color:var(--onaccent);font-weight:800}
+.agree.on .box{background:var(--ob-accent)}
+.agree input:focus-visible+.box{outline:3px solid var(--ob-chipline);outline-offset:2px}
+.agree a{color:var(--ob-accent)}
+
+/* Questions */
+.msgs{display:flex;flex-direction:column;gap:8px}
+.msg{max-width:82%;padding:10px 12px;border-radius:16px;font-size:15px;border:1px solid var(--ob-line);background:var(--ob-panel);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--ob-accent);border-color:var(--ob-accent);color:var(--onaccent)}
+.msg.est{background:var(--ob-warnbg);border-color:var(--ob-warnline);color:var(--ob-warn)}
+.msg.done{background:var(--ob-gobg);border-color:var(--goline);color:var(--go)}
+.msg.skip{background:transparent;border-style:dashed;color:var(--ob-soft)}
+.qcount{font-size:14px;color:var(--ob-soft)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;border:1px solid var(--ob-chipline);border-radius:999px;background:var(--ob-panel);color:var(--ob-chip);font-size:15px;font-weight:600;padding:0 16px;cursor:pointer}
+.typed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.typed input{min-height:48px;border:1px solid var(--inedge);border-radius:14px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;padding:0 12px;width:100%}
+.typed input:focus{outline:2px solid var(--ob-accent);outline-offset:1px}
+.typed button{min-height:48px;min-width:72px;border:0;border-radius:14px;background:var(--ob-accent);color:var(--onaccent);font-weight:700;cursor:pointer}
+.typed button:disabled{opacity:.55}
+.linkbtn{min-height:44px;border:0;background:transparent;color:var(--ob-accent);font-size:15px;font-weight:600;padding:0;cursor:pointer;align-self:flex-start}
+
+/* Your boat */
+.vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.photocard{padding:12px}
+.addphoto{width:100%;min-height:160px;border-radius:12px;background:var(--ob-bg);border:2px dashed var(--edge);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--ob-accent);cursor:pointer;padding:16px}
+.addphoto b{font-size:17px}.addphoto small{font-size:14px;color:var(--ob-soft)}
+.addphoto:disabled{opacity:.7;cursor:default}
+.camicon{display:flex;color:var(--ob-accent)}
+.boatphoto{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px;background:var(--line)}
+.photorow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px}
+.photook{font-size:14px;font-weight:600;color:var(--ob-go)}
+.photoacts{display:flex;gap:16px}
+.linkbtn.quiet{color:var(--ob-soft)}
+.obfield{display:flex;flex-direction:column;gap:6px}
+.obfield+.obfield{padding-top:12px;border-top:1px solid var(--ob-line)}
+.obfield>span{font-size:14px;color:var(--ob-soft)}
+.obfield input{min-height:48px;border:1px solid var(--inedge);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);font-size:17px;font-weight:600;padding:0 12px;width:100%}
+.obfield input:focus,.follower input:focus{outline:2px solid var(--ob-accent);outline-offset:1px}
+.obfield.est input{border-color:var(--ob-warnline);background:var(--ob-warnbg);color:var(--ob-warn)}
+.obfield.est>span,.obfield small{color:var(--ob-warn);font-size:14px}
+.chips.small .chip{min-height:44px;font-size:14px;padding:0 12px}
+.chip.on{background:var(--ob-accent);border-color:var(--ob-accent);color:var(--onaccent)}
+.ob-ask{background:var(--ob-warnbg);border:1px solid var(--ob-warnline);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ob-ask p{margin:0;font-size:14px;font-weight:600;color:var(--ob-warn)}
+.ob-ask .chip{border-color:var(--ob-warnline);color:var(--ob-warn)}
+.obresult{font-size:15px;font-weight:600;color:var(--bad);margin:0 0 8px}.obresult:empty{display:none}
+.ob-lede{font-size:16px;margin:0}
+
+/* Limits */
+.presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.presets button{min-height:60px;border:2px solid var(--ob-line);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
+.presets button.on{border-color:var(--ob-accent);background:var(--tint)}
+.presets b{font-size:15px}.presets small{font-size:14px;color:var(--ob-soft)}
+/* Very narrow (200 % text on a phone): one preset a row, so "Experienced" never pushes the page sideways (Batch 15). */
+@media (max-width:300px){.presets{grid-template-columns:minmax(0,1fr)}}
+.stepper{background:var(--ob-panel);border:1px solid var(--ob-line);border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.stepper span{display:block;font-size:14px;color:var(--ob-soft)}.stepper b{font-size:22px}
+.pm{display:flex;gap:8px}
+.pm button{width:52px;height:52px;border:1px solid var(--edge);border-radius:12px;background:var(--ob-bg);color:var(--ob-ink);font-size:24px;cursor:pointer}
+.pm button:disabled{opacity:.4;cursor:default}
+.switchrow,.permrow{min-height:72px;border:1px solid var(--ob-line);border-radius:14px;background:var(--ob-panel);color:var(--ob-ink);text-align:left;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;width:100%}
+.switchrow>span:first-child,.permrow>span:first-child{display:flex;flex-direction:column;gap:2px}
+.switchrow b,.permrow b{font-size:16px}
+.switchrow small,.permrow small{font-size:14px;color:var(--ob-soft)}
+.sw{flex:0 0 auto;width:52px;height:32px;border-radius:999px;background:var(--edge);position:relative;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--ob-go)}.sw.on::after{left:23px}
+.permrow:disabled{cursor:default;opacity:1}
+.pill{flex:0 0 auto;font-size:14px;font-weight:700;white-space:nowrap;padding:8px 12px;border-radius:999px;background:var(--ob-accent);color:var(--onaccent)}
+.pill.on{background:var(--ob-gobg);color:var(--go)}.pill.no{background:var(--badbg);color:var(--bad)}
+
+/* Followers */
+.followers{display:flex;flex-direction:column;gap:8px}
+.follower{background:var(--ob-panel);border:1px solid var(--ob-line);border-radius:14px;padding:10px 8px 10px 12px;display:flex;align-items:center;gap:10px}
+.follower .ini{flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:var(--tint);color:var(--ob-chip);font-weight:700;display:flex;align-items:center;justify-content:center}
+.fins{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.follower input{min-height:44px;border:1px solid var(--inedge);border-radius:10px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;padding:0 10px;width:100%}
+.follower input[type=text]{font-weight:600}
+.follower .rm{flex:0 0 auto;width:44px;height:44px;border:0;background:transparent;color:var(--ob-soft);font-size:26px;cursor:pointer}
+.addrow{min-height:52px;border:1px dashed var(--edge);border-radius:14px;background:transparent;color:var(--ob-accent);font-size:16px;font-weight:600;cursor:pointer}
+.ob-card.ob-help{font-size:14px;gap:8px}
+
+/* Done */
+.donebox{padding-top:32px!important;gap:14px!important}
+.kicker{font-size:14px;font-weight:700;color:var(--ob-go);letter-spacing:.06em;text-transform:uppercase}
+.donebox h1{font-size:30px;line-height:1.1;margin:0}
+.donebox #obVerdict:empty{display:none}
+.tips{font-size:15px;gap:6px}
+a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.ob-second{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--edge);border-radius:14px;background:var(--ob-panel);color:var(--ob-ink);font-size:16px;font-weight:600;text-decoration:none}
+
+/* First verdict */
+.vlabel{font-size:14px;color:var(--ob-soft)}
+.vrow{display:flex;align-items:center;gap:14px;font-size:15px}
+/* Badge: the same green, yellow and red circles as the Plan page */
+.vbadge{flex:0 0 auto;width:92px;height:92px;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:20px;line-height:1.1;color:var(--ongo);padding:4px}
+.vbadge.go{background:var(--gofill);color:var(--ongo)}.vbadge.maybe{background:var(--maybefill);color:var(--onmaybe)}.vbadge.no{background:var(--nofill);color:var(--onno)}
+.vwhy{font-size:15px}.vsay{display:block;font-size:18px;margin-bottom:2px}
+
+/* Route (row 9) */
+.routes{display:flex;flex-direction:column;gap:8px}
+.routecard{min-height:64px;border:2px solid var(--ob-line);border-radius:14px;background:var(--ob-panel);color:var(--ob-ink);text-align:left;padding:12px 14px;display:flex;flex-direction:column;gap:4px;cursor:pointer;width:100%}
+.routecard.on{border-color:var(--ob-accent)}
+.routecard b{font-size:16px}.routecard small{font-size:14px;color:var(--ob-soft)}
+.ptlist{margin:6px 0 2px;padding-left:22px;font-size:14px}
+.ptlist li{margin:3px 0}
+.stag{display:inline-block;margin-left:8px;font-size:14px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--ob-accent);background:var(--tint);border-radius:999px;padding:1px 8px;vertical-align:1px}
+
+/* My own route (row 9) */
+.routecard.add{border-style:dashed;border-color:var(--edge);background:transparent}
+.routecard.add b{color:var(--ob-accent)}
+.mapwrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--mapline)}
+.mymap{height:320px;background:var(--mapbg)}
+/* Leaflet's own stylesheet is added after this one (onboard.js), so these say :root to win over its grey map and white credit (Night fix round). */
+:root .mymap.leaflet-container{background:var(--mapbg)}
+/* Map buttons (Chart | Satellite, Whole route): the same as css/app.css's trip-map buttons; Setup doesn't load app.css. */
+.tm-hasbtns .leaflet-top.leaflet-right{left:0}
+.tm-btns.leaflet-control{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;max-width:calc(100% - 12px);margin:6px 6px 0 0}
+.tm-btn{min-height:44px;padding:0 10px;border-radius:999px;border:1px solid var(--edge);background:var(--mapbtn);color:var(--onmapbtn);font:600 14.5px/1.1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
+/* The Chart | Satellite switch (RJ, Dec 18): two buttons joined in one pill; the side that is on is filled. */
+.tm-seg{display:flex;border-radius:999px;border:1px solid var(--edge);background:var(--mapbtn);box-shadow:0 1px 4px rgba(0,0,0,.25);overflow:hidden}
+.tm-seg .tm-btn{border:0;border-radius:0;box-shadow:none;padding:0 10px}
+.tm-seg .tm-btn+.tm-btn{border-left:1px solid var(--edge)}
+.tm-seg .tm-btn[aria-pressed="true"]{background:var(--sel);color:var(--onsel)}
+.tm-seg .tm-btn:focus-visible{outline-offset:-4px}
+.tm-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tm-btn[hidden]{display:none}
+.xhair{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:1000}
+.xhair::before{content:"";position:absolute;inset:0;border:2px solid #B42318;border-radius:50%;box-shadow:0 0 0 2px #fff}
+.xhair::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#B42318;border:2px solid #fff}
+.ptpin{box-sizing:border-box;border-radius:50%;background:#0E2233;color:#fff;font:700 14px/24px system-ui,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.ptpin.stream{background:#0F5F7A}
+.mypts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.mypts li{background:var(--ob-panel);border:1px solid var(--ob-line);border-radius:14px;padding:10px 6px 10px 12px;display:flex;align-items:center;gap:10px}
+.pnum{flex:0 0 auto;width:32px;height:32px;border-radius:50%;background:var(--sel);color:var(--onsel);font-weight:700;display:flex;align-items:center;justify-content:center}
+.pnum.stream{background:var(--ob-accent)}
+.pmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pmain input[type=text]{min-height:44px;border:1px solid var(--inedge);border-radius:10px;font-size:16px;font-weight:600;padding:0 10px;width:100%;color:var(--ob-ink);background:var(--ob-panel)}
+.ptick{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.ptick input{width:24px;height:24px;accent-color:var(--ob-accent);flex:none}
+.mypts .rm{flex:0 0 auto;width:44px;height:44px;border:0;background:transparent;color:var(--ob-soft);font-size:26px;cursor:pointer}
+/* Map credits follow the look; the map tiles do not (Batch 10). */
+:root .leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;border-radius:8px 0 0 0;padding:1px 6px}
+:root .leaflet-container .leaflet-control-attribution a{color:var(--accent)}
+
+/* Setup as one page (Batch 7b): sections, hints, problems beside their box, a short sticky Save. */
+.obform .ob-body .ob-in{gap:14px;padding-bottom:24px}
+.ob-sec{display:flex;flex-direction:column;gap:10px;scroll-margin-top:12px}
+.ob-sec+.ob-sec{padding-top:10px;border-top:1px solid var(--ob-line)}
+.ob-sec h2{font-size:20px;font-weight:800;margin:6px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.obfield>label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;font-weight:600;color:var(--ob-ink)}
+.obfield .fhint{font-size:14px;color:var(--ob-soft)}
+.obfield.est .fhint{color:var(--ob-warn);font-weight:600}
+.ftag{display:inline-block;font-size:14px;font-weight:700;line-height:1.3;border-radius:999px;padding:1px 8px;letter-spacing:0}
+.ftag.need{color:var(--ob-accent);background:var(--tint)}
+.ftag.friend{color:var(--ob-go);background:var(--ob-gobg)}
+.ferr{margin:0;font-size:15px;font-weight:700;color:var(--bad);background:var(--badbg);border-left:4px solid var(--badline);border-radius:6px;padding:6px 10px}
+.ferr:empty{display:none}
+/* A focused box stays clear of the Save bar (its height is --obfoot, set by onboard.js). */
+.obform input,.obform button{scroll-margin-bottom:calc(var(--obfoot,96px) + 12px)}
+.obfield.bad input{border:2px solid var(--bad)}
+.obfield .linkbtn{align-self:flex-start}
+.obform .photocard .addphoto{min-height:96px}
+.obform .ob-foot .ob-in{padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+.obform .ob-foot .obresult{margin:0 0 6px;font-size:14px}
+.obform .ob-next{min-height:50px}
+.obform .ob-card.ob-help a{color:var(--ob-accent)}
+/* Batch 7b contrast fixes (the old steps' controls are now on the checked page): edges 3:1, Night tags on black. */
+.ob-back{border-color:var(--ob-mist)}
+.obfield.est input{border-color:var(--ob-warn)}
+.presets button,.obform .switchrow{border-color:var(--edge)}
+.presets button.on{border-color:var(--ob-accent)}
+:root[data-look=night] .ftag,:root[data-look=night] .stag{background:transparent;border:1px solid var(--edge)}
+:root[data-look=night] .presets button.on{background:var(--ob-panel)}
+/* Describe your boat (Batch 14): one typed line fills the empty boxes; filled boxes say "Check this". */
+.ob-card.describe{border-color:var(--ob-accent)}
+.describe .dlabel{font-size:17px;font-weight:800;color:var(--ob-ink)}
+.describe textarea{min-height:76px;border:1px solid var(--inedge);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);font:inherit;font-size:17px;padding:10px 12px;width:100%;resize:vertical}
+.describe textarea:focus{outline:2px solid var(--ob-accent);outline-offset:1px}
+.describe textarea::placeholder{color:var(--ob-soft);opacity:1}
+.ob-fill{min-height:48px;border:0;border-radius:12px;background:var(--ob-accent);color:var(--onaccent);font-size:16px;font-weight:700;padding:0 18px;cursor:pointer;align-self:flex-start}
+.dmsg{display:flex;flex-direction:column;gap:6px}.dmsg:empty{display:none}
+.dmsg p{margin:0;font-size:15px;line-height:1.4}
+.dmsg .dok{color:var(--ob-go);background:var(--ob-gobg);border-radius:10px;padding:8px 10px;font-weight:600}
+.dmsg .dnote{color:var(--ob-ink)}
+.estbtn{min-height:44px;border:2px solid var(--ob-accent);border-radius:12px;background:transparent;color:var(--ob-accent);font-size:15px;font-weight:700;padding:0 14px;cursor:pointer;align-self:flex-start}
+.ftag.check{color:var(--ob-warn);background:var(--ob-warnbg)}
+.obfield.filled input{border:2px solid var(--ob-warn)}
+:root[data-look=night] .ftag.check{background:transparent;border:1px solid var(--edge)}

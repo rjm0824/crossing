@@ -1,7 +1,8 @@
 // ---------- Family tab (captain's view, MVP row 7) ----------
 // Shows the family link for the trip on this device, "Share again" and
 // "Open the family page". It only READS the trip the Live screen saved
-// (cx:beta:trip) and never changes it or calls the tracker.
+// (cx:beta:trip) and never changes it or calls the tracker. It notes when the
+// link was shared (cx:beta:linkSent, the trip key) for the Live screen.
 (function () {
   var MIN = 60e3, HOUR = 3600e3, LINK_OPEN_MS = 2 * HOUR;   // the link closes 2 h after the trip ends
   var trip = null;
@@ -12,6 +13,7 @@
     if (trip.dir === 'home') p.set('trip', 'home'); else p.delete('trip');
     location.replace(location.pathname + (p.toString() ? '?' + p : '')); return;
   }
+  var PRACTICE_LINK = 'Practice trip: the link only works for a real trip.';
   var key = trip && typeof trip.familyKey === 'string' && /^[A-Za-z0-9_-]{8,200}$/.test(trip.familyKey) ? trip.familyKey : null;
 
   function tz(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); }
@@ -33,7 +35,7 @@
     }
     return (HOME ? 'Heading home! ' : 'Heading to Abaco! ') +
       (trip.leftAt ? 'Left ' : 'Leaving ') + WP[0].name + ' on ' + boat + ' at ' + tz(trip.leftAt || trip.startedAt) +
-      ', aiming for ' + DEST + ' around ' + tz(trip.plannedArrival) + '. ' +
+      ', aiming for ' + DEST + ' around ' + tz(BoatSpeed.arrivalFor(trip, Date.now()).ms) + '. ' +
       'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
       'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
   }
@@ -54,18 +56,34 @@
     if (underway) {
       say('famState', 'Sharing now');
       $('famState').className = 'fstate on';
-      say('famWhen', 'Planned arrival about ' + tz(trip.plannedArrival) + '. If you are not in by ' + t(trip.overdueAt) + ', your followers see an overdue notice.');
+      // Batch 13: the Live screen's estimate from the boat's real speed while it is fresh, else the plan.
+      var arr = BoatSpeed.arrivalFor(trip, now);
+      say('famWhen', (arr.live ? 'Arriving about ' + tz(arr.ms) + ' at the boat\'s speed now' : 'Planned arrival about ' + tz(arr.ms)) + '. If you are not in by ' + t(trip.overdueAt) + ', your followers see an overdue notice.');
     } else {
       say('famState', trip.endedHow === 'stopped' ? 'Sharing stopped' : 'Arrived');
       $('famState').className = 'fstate';
       say('famWhen', 'Trip ended at ' + t(trip.endedAt) + '. Followers see how it ended, with no position, until about ' + t(trip.endedAt + LINK_OPEN_MS) + '. Then the link closes.');
     }
-    $('famLink').textContent = familyLink();
-    $('famOpen').href = familyLink();
-    show('famShare', underway);   // nothing new to share once the trip is over
+    // A practice trip's link only works for a real trip (review fix): it is never
+    // shown, copied or opened, and Share again is hidden (Batch 15; the Family tip
+    // points at this message instead).
+    $('famLink').textContent = trip.practice ? PRACTICE_LINK : familyLink();
+    if (trip.practice) $('famLink').style.fontFamily = 'inherit';
+    $('famOpen').href = trip.practice ? '#' : familyLink();
+    show('famCopy', !trip.practice); show('famOpen', !trip.practice);
+    // Nothing new to share once the trip is over, and nothing to send in a practice trip (Batch 15).
+    show('famShare', underway && !trip.practice);
+    $('famTrip').setAttribute('data-underway', underway ? '1' : '');
+    $('famTrip').setAttribute('data-practice', trip.practice ? '1' : '');
+    if (trip.practice) say('famShareNote', 'On a real trip, Share again sends your followers the tracking link. Nothing from a practice trip is sent.');
   }
 
+  // The Live screen's "Tracking link not sent yet" line goes once the link has gone
+  // out here too. A separate note, so this tab still never changes the trip.
+  function sent() { try { localStorage.setItem('cx:beta:linkSent', JSON.stringify(trip.tripKey)); } catch (e) {} }
   $('famShare').onclick = function () {
+    if (trip.practice) { result(PRACTICE_LINK, 'wait'); return; }
+    sent();
     var msg = familyText();
     var copyInstead = function () {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -81,6 +99,7 @@
     } else copyInstead();
   };
   $('famCopy').onclick = function () {
+    if (trip.practice) { result(PRACTICE_LINK, 'wait'); return; }
     var link = familyLink();
     var fallback = function () {
       var r = document.createRange(); r.selectNodeContents($('famLink'));
@@ -88,7 +107,7 @@
       result('Couldn\'t copy by itself. The link above is selected: press and hold it to copy.', 'wait');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(link).then(function () { result('Link copied', 'good'); }, fallback);
+      navigator.clipboard.writeText(link).then(function () { sent(); result('Link copied', 'good'); }, fallback);
     } else fallback();
   };
 })();

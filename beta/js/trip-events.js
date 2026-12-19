@@ -219,14 +219,32 @@ var TripEvents = (function () {
   // request is not held. When it is held: 'full' until the first trip it was
   // shown on ends (seen = { at, trip }), then 'line' on later trips. An empty
   // value is the first time; an old plain-string value counts as another trip.
-  function lockNoteMode(seen, awakeHeld, tripKey) {
+  // nowMs (Batch 15): on the trip it was first shown on, the full note folds to one line after a minute.
+  function lockNoteMode(seen, awakeHeld, tripKey, nowMs) {
     if (!awakeHeld) return 'warn';
     if (!seen) return 'full';
-    return typeof seen === 'object' && seen.trip && seen.trip === tripKey ? 'full' : 'line';
+    if (!(typeof seen === 'object' && seen.trip && seen.trip === tripKey)) return 'line';
+    return isNum(nowMs) && isNum(seen.at) && nowMs - seen.at > 60e3 ? 'line' : 'full';
+  }
+
+  // Settings (cx:beta:prefs) that Live uses (Batch 15): the overdue time for new trips and
+  // whether to keep the screen on. Only values Settings offers count; else 80 min and on.
+  var OVERDUE_CHOICES = [30, 60, 80, 120];
+  function livePrefs(raw) {
+    var v = null;
+    try { v = JSON.parse(raw); } catch (e) {}
+    v = v && typeof v === 'object' ? v : {};
+    return { overdueMin: OVERDUE_CHOICES.indexOf(v.overdueMin) >= 0 ? v.overdueMin : 80, keepAwake: v.keepAwake !== false };
+  }
+  // The overdue time for a planned arrival: the chosen minutes plus any 30-minute steps from
+  // Adjust this trip, never before the arrival itself.
+  function overdueAfter(plannedMs, overdueMin, steps) {
+    var m = OVERDUE_CHOICES.indexOf(overdueMin) >= 0 ? overdueMin : 80;
+    return Math.max(plannedMs, plannedMs + m * 60e3 + (steps || 0) * 30 * 60e3);
   }
 
   return {
-    lockNoteMode: lockNoteMode,
+    lockNoteMode: lockNoteMode, livePrefs: livePrefs, overdueAfter: overdueAfter,
     PAUSED: PAUSED, BACK: BACK, PICKED: PICKED, HIDE_TRAIL: HIDE_TRAIL, ARRIVE_NM: ARRIVE_NM, CALM: CALM,
     adjustSummary: adjustSummary, names: names, saveCaptain: saveCaptain, recordEveryMs: recordEveryMs, handoverHash: handoverHash, readHandover: readHandover, replacedBy: replacedBy, circleYd: circleYd, ydToNm: ydToNm, CIRCLES: CIRCLES,
     arrivalReadingOk: arrivalReadingOk, canResume: canResume, leftAtFor: leftAtFor, minLeftSteps: minLeftSteps,
