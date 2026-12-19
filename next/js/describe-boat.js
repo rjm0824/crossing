@@ -35,7 +35,8 @@ var DescribeBoat = (function () {
     new RegExp('\\b\\d{2,4}\\s*hp\\b(?:\\s*' + BRAND + 's?\\b)?(?:\\s+' + KIND + '\\b)?', 'i')
   ];
   // Longest first, so "express cruiser" wins over "express".
-  var TYPES = ['center console', 'centre console', 'dual console', 'bay boat', 'deck boat', 'jon boat', 'pontoon', 'bowrider', 'walk-around', 'walkaround',
+  // Batch 12b: the catamaran chips first, so "sailing cat" isn't read as a plain catamaran.
+  var TYPES = ['sailing catamaran', 'power catamaran', 'sailing cat', 'sail cat', 'center console', 'centre console', 'dual console', 'bay boat', 'deck boat', 'jon boat', 'pontoon', 'bowrider', 'walk-around', 'walkaround',
     'cuddy cabin', 'cuddy', 'express cruiser', 'cabin cruiser', 'express', 'sportfisherman', 'sportfisher', 'sport fish', 'sportfish', 'convertible',
     'trawler', 'sail boat', 'sailboat', 'catamaran', 'power cat', 'trimaran', 'motor yacht', 'yacht', 'flybridge', 'skiff', 'downeast'];
   var TYPE_RE = new RegExp('\\b(' + TYPES.map(function (w) { return w.replace(/[- ]/g, '[- ]?'); }).join('|') + ')\\b', 'gi');

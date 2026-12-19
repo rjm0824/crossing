@@ -38,7 +38,7 @@
   var DRAFT = 'cx:next:setupDraft';
   // type, engines, filled and describe: "Describe your boat" (Batch 14).
   var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'followers', 'myRoute',
-    'type', 'engines', 'filled', 'describe'];
+    'type', 'engines', 'filled', 'describe', 'typePicked'];
   function pick(v) { var o = {}; DRAFT_KEYS.forEach(function (k) { o[k] = v[k] === undefined ? null : v[k]; }); return o; }
   function baseOf() { var s = S.load(); return (s && s.savedAt) || 0; }
   function readDraft() {
@@ -214,6 +214,61 @@
       errs.burn.hint.textContent = v.burnEstimate ? 'A rough estimate for a boat this long. Check it after your first trip.' : BURN_HINT;
     }
     showEstimate();
+    // --- Boat type (Batch 12b, RJ Dec 19): picks the boat picture on the map ---
+    // Eight chips, each with its picture, and "Something else" to type one (setup.js iconFor()
+    // picks the nearest picture; "On the map" shows which). An older saved type that isn't a chip
+    // (like "Catamaran") shows under Something else, as saved; nothing changes until a pick.
+    var TYPES = window.BOAT_TYPES || [], ICONS = window.BOAT_ICONS || {};
+    function chipFor(t) {
+      t = String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      for (var i = 0; i < TYPES.length; i++) if (TYPES[i].toLowerCase() === t) return TYPES[i];
+      return null;
+    }
+    var typeOther = !!String(v.type || '').trim() && !chipFor(v.type);
+    var typeInp = h('input', { id: 'f_type', type: 'text', value: typeOther ? v.type : '', maxlength: '40', autocomplete: 'off', autocapitalize: 'words',
+      enterkeyhint: 'done', placeholder: 'e.g. Grand Banks 42', 'aria-label': 'Your boat type', 'aria-describedby': 'h_type' });
+    var typeChips = h('div', { class: 'typechips', id: 'obBoatType' });
+    var typeMap = h('p', { class: 'typemap', id: 'obTypeMap', 'aria-live': 'polite' });
+    var typeChk = tag('Check this', 'check'); typeChk.id = 'c_type'; typeChk.hidden = v.filled.indexOf('type') < 0;
+    var typeWrap = h('div', { class: 'obfield obtype' + (typeChk.hidden ? '' : ' filled'), id: 'w_type', role: 'group', 'aria-labelledby': 'l_type' }, [
+      h('label', { id: 'l_type', for: 'f_type' }, [h('span', { text: 'Boat type' }), typeChk]),
+      h('small', { class: 'fhint', id: 'h_type', text: 'Picks the boat picture on your map.' }),
+      typeChips, typeInp, typeMap
+    ]);
+    errs.type = { wrap: typeWrap, err: h('p'), inp: typeInp, hint: typeWrap.querySelector('.fhint'), chk: typeChk };
+    function pickType(name, other) {
+      typeOther = !!other;
+      v.type = other ? typeInp.value : name; v.typePicked = true;
+      markFilled('type', false);
+      drawType(true);
+      if (other) typeInp.focus({ preventScroll: true });
+    }
+    function typeChip(id, name, key, on, other) {
+      var ic = key && ICONS[key];
+      return h('button', { type: 'button', class: 'tchip' + (on ? ' on' : '') + (other ? ' other' : ''), id: id, 'aria-pressed': on ? 'true' : 'false',
+        onclick: function () { pickType(name, other); } }, [
+        ic ? h('img', { src: ic.src, alt: '', draggable: 'false', width: '44', height: '44' }) : null,
+        h('span', { text: name })
+      ]);
+    }
+    function drawType(keepFocus) {
+      var on = typeOther ? null : chipFor(v.type);
+      var focused = keepFocus && document.activeElement && typeChips.contains(document.activeElement) ? document.activeElement.id : null;
+      typeChips.replaceChildren.apply(typeChips, TYPES.map(function (n) {
+        return typeChip('ty_' + n.toLowerCase().replace(/ /g, '-'), n, n.toLowerCase().replace(/ /g, '-'), n === on);
+      }).concat([typeChip('ty_other', 'Something else', null, typeOther, true)]));
+      typeInp.hidden = !typeOther;
+      if (typeOther && typeInp.value !== v.type) typeInp.value = v.type || '';
+      // Typed (or an older saved type): which picture it gets.
+      var key = window.CXSetup && window.CXSetup.iconFor ? window.CXSetup.iconFor(v.type) : '';
+      var ic = ICONS[key], t = String(v.type || '').trim();
+      typeMap.hidden = !(typeOther && ic);
+      typeMap.replaceChildren.apply(typeMap, typeOther && ic ? [h('img', { src: ic.src, alt: '', width: '44', height: '44' }),
+        h('span', { text: 'On the map: ' + TYPES.filter(function (n) { return n.toLowerCase().replace(/ /g, '-') === key; })[0] + (t ? '' : ' (the usual picture)') })] : []);
+      if (focused && document.getElementById(focused)) document.getElementById(focused).focus({ preventScroll: true });
+    }
+    typeInp.addEventListener('input', function () { v.type = typeInp.value; v.typePicked = true; markFilled('type', false); drawType(); });
+    drawType();
     // --- Describe your boat (Batch 14, RJ Dec 18 "Option A") ---
     // One typed line fills the EMPTY boat boxes, read on this phone by
     // describe-boat.js: no AI, no network. Nothing saves until Save my setup.
@@ -242,8 +297,17 @@
           if (b[0] === 'burn') { v.burnEstimate = false; showEstimate(); }
           put.push(b[2] + ' ' + str + b[3]);
         });
-        // No boxes for these on this page: kept with the boat when it is saved.
-        [['type', 'boat type'], ['engines', 'engines']].forEach(function (b) {
+        // Boat type (Batch 12b): onto the chips (or Something else), marked "Check this";
+        // never over a type the captain picked or typed.
+        if (r.type) {
+          if (String(v.type || '').trim() && v.filled.indexOf('type') < 0) { if (String(v.type).trim() !== r.type) kept.push('Boat type'); }
+          else {
+            v.type = r.type; typeOther = !chipFor(r.type); markFilled('type', true); drawType();
+            put.push('Boat type ' + r.type);
+          }
+        }
+        // No box for this on this page: kept with the boat when it is saved.
+        [['engines', 'engines']].forEach(function (b) {
           if (!r[b[0]]) return;
           if (clip(v[b[0]], 60)) { if (v.filled.indexOf(b[0]) < 0) return; }
           v[b[0]] = r[b[0]]; if (v.filled.indexOf(b[0]) < 0) v.filled.push(b[0]);
@@ -276,6 +340,7 @@
       describeCard(),
       h('div', { class: 'ob-card' }, [
         field('name', 'Boat name', { max: 40, ph: 'e.g. Sea Breeze', need: true, hint: 'Shown on your plan and to the people who follow you.' }),
+        typeWrap,
         field('length', 'Length (feet)', { num: true, ph: 'e.g. 31', hint: 'Just the number, like 31.' }),
         field('cruise', 'Cruise speed (knots)', { num: true, need: true, ph: 'e.g. 26', hint: 'Your usual speed across. Plan uses it for times and fuel.' }),
         field('tank', 'Fuel tank (gallons)', { num: true, ph: 'e.g. 215', hint: 'All tanks together. Leave it empty if you’re not sure.' }),
@@ -461,7 +526,8 @@
     page.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || !e.target || e.target.tagName !== 'INPUT' || e.target.type === 'checkbox') return;
       e.preventDefault();
-      var ins = Array.prototype.slice.call(page.querySelectorAll('main input[type=text]'));
+      // Only boxes on show (the boat type box is hidden until Something else, Batch 12b).
+      var ins = Array.prototype.slice.call(page.querySelectorAll('main input[type=text]')).filter(function (i) { return !i.hidden; });
       var nx = ins[ins.indexOf(e.target) + 1];
       if (nx) { nx.focus(); clearBar(nx); } else e.target.blur();
     });
