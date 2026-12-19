@@ -5216,6 +5216,190 @@ SCENARIOS.push({ name: 'Rain ahead (tracking page at /beta/family, no .html): sa
   ok(after === before && after0(await page.evaluate(function () { return localStorage.getItem('cx:beta:rainahead'); })), 'the tracking page at /beta/family saved something: ' + before + ' -> ' + after);
 } });
 
+// ---- Batch 12a: the center console boat marker (turns to the heading, flips, status stripe) ----
+// What the boat marker on a map shows: the picture, its box, the turn, the flip, the status
+// stripe's colour and anything that would grey the picture out.
+function boatMarker(page, mapSel) {
+  return page.evaluate(function (mapSel) {
+    var mk = document.querySelector(mapSel + ' .boat-mk');
+    if (!mk) return null;
+    var img = mk.querySelector('img.boat-img'), rot = mk.querySelector('.boat-rot'), flip = mk.querySelector('.boat-flip');
+    var line = mk.querySelector('svg.boat-stripe line');
+    function angle(el) { var m = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); }
+    function sy(el) { var r = /scaleY\((-?[\d.]+)\)/.exec(el.style.transform); return r ? +r[1] : null; }
+    var r = mk.getBoundingClientRect(), ics = img ? getComputedStyle(img) : null;
+    // Every element from the picture up to the map: none may grey it out or fade it.
+    var fade = [], el = img;
+    while (el && el !== document.body) { var cs = getComputedStyle(el); if (/grayscale|opacity|saturate\(0/.test(cs.filter) || +cs.opacity < 1) fade.push((el.className.baseVal || el.className) + ' ' + cs.filter + ' ' + cs.opacity); el = el.parentElement; }
+    return {
+      src: img ? img.getAttribute('src') : null, loaded: img ? img.complete && img.naturalWidth === 256 : false,
+      w: Math.round(r.width), h: Math.round(r.height), heading: +mk.getAttribute('data-heading'),
+      rot: rot ? angle(rot) : null, rotStyle: rot ? rot.style.transform : '', scaleY: flip ? sy(flip) : null,
+      transition: flip ? getComputedStyle(flip).transition : '',
+      cls: ['live', 'overdue', 'stale'].filter(function (k) { return mk.classList.contains('boat-' + k); }),
+      stroke: line ? getComputedStyle(line).stroke : null, imgFilter: ics ? ics.filter : null, fade: fade,
+      stripeIn: !!(flip && line && flip.contains(line)), grey: !!mk.querySelector('.grey')
+    };
+  }, mapSel);
+}
+function boatRuleOk(b, where) {
+  ok(b, where + ': no boat marker');
+  ok(/(^|\/)img\/boats\/center-console\.png$/.test(b.src) && b.loaded, where + ': picture ' + b.src + ' loaded ' + b.loaded);
+  ok(b.w === 44 && b.h === 44, where + ': box ' + b.w + 'x' + b.h);
+  var want = ((b.heading - 90 + 540) % 360) - 180;          // the same turn, in −180..180 as the browser reports it
+  ok(Math.abs(b.rot - want) <= 1 || Math.abs(Math.abs(b.rot) - 180) <= 1 && Math.abs(Math.abs(want) - 180) <= 1, where + ': turned ' + b.rot + ', heading ' + b.heading + ' wants ' + want);
+  var flipped = b.heading === 0 || b.heading > 180;            // fresh marker, no earlier state
+  ok(b.scaleY === (flipped ? -1 : 1) || (b.heading % 180 > 175 || b.heading % 180 < 5), where + ': scaleY ' + b.scaleY + ' at ' + b.heading);
+  ok(/transform 0\.3s( ease)?(,|$)/.test(b.transition), where + ': flip transition ' + b.transition);
+  ok(b.stripeIn, where + ': the stripe is not inside the flipping layer');
+  ok(!b.fade.length && !b.grey, where + ': the picture is greyed or faded: ' + b.fade.join(' | '));
+}
+var STRIPE = { live: 'rgb(47, 191, 113)', overdue: 'rgb(240, 160, 32)', stale: 'rgb(154, 164, 173)' };
+function stripeOk(b, want, where, night) {
+  eq(b.cls.join(), want, where + ': status class');
+  if (!night) eq(b.stroke, STRIPE[want], where + ': stripe colour');
+}
+// A test map with only the boat on it (no tiles, a flat magenta background), made by the page's own
+// makeTripMap, so the boat can be set to any heading. Returns nothing; window.__hm is the map.
+async function headingMap(page) {
+  await page.evaluate(function () {
+    var st = document.createElement('style');
+    st.textContent = '#hdgTest .leaflet-tile-pane,#hdgTest .leaflet-control-container{display:none!important}';
+    document.head.appendChild(st);
+    var d = document.createElement('div'); d.id = 'hdgTest';
+    d.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:240px;z-index:99999;background:#ff00ff!important';
+    document.body.appendChild(d);
+    window.__hm = makeTripMap(d, { points: [] });
+    d.style.background = '#ff00ff';
+  });
+}
+// Set the test map's boat to a heading, then find the nose in a screenshot: the boat pixel
+// furthest along the heading. It must sit on the heading line through the marker's centre.
+async function noseAt(page, h, status) {
+  var box = await page.evaluate(function (a) {
+    window.__hm.setBoat({ lat: 26.75, lon: -79.2 }, a.h, a.status || 'live');
+    window.__hm.recenter();
+    var r = document.querySelector('#hdgTest .boat-mk').getBoundingClientRect();
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+  }, { h: h, status: status });
+  await page.waitForTimeout(450);    // the .3 s flip
+  var R = 40, buf = await page.screenshot({ clip: { x: box.x - R, y: box.y - R, width: 2 * R, height: 2 * R } });
+  return page.evaluate(async function (a) {
+    var im = new Image(); im.src = 'data:image/png;base64,' + a.b64; await im.decode();
+    var c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    var d = g.getImageData(0, 0, c.width, c.height).data, k = c.width / (2 * a.R), cx = c.width / 2, cy = c.height / 2;
+    var rad = a.h * Math.PI / 180, ux = Math.sin(rad), uy = -Math.cos(rad), best = -1e9, pts = [], hull = [0, 0];
+    for (var y = 0; y < c.height; y++) for (var x = 0; x < c.width; x++) {
+      var i = (y * c.width + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2];
+      if (r > gg * 1.4 && b > gg * 1.4 && Math.abs(r - b) < 60) continue;      // the magenta background (and its shadow)
+      var dx = x + 0.5 - cx, dy = y + 0.5 - cy, p = dx * ux + dy * uy;
+      pts.push([p, dx * -uy + dy * ux]);                                       // along, across (to the right of the heading)
+      if (p > best) best = p;
+      if (b > r + 40 && b > gg) { hull[0] += dy; hull[1]++; }
+    }
+    var tip = pts.filter(function (q) { return q[0] >= best - 1.5 * k; });
+    var across = tip.reduce(function (s, q) { return s + q[1]; }, 0) / (tip.length || 1);
+    return { along: best / k, across: across / k, errDeg: Math.atan2(across, best) * 180 / Math.PI, hullDy: hull[1] ? hull[0] / hull[1] / k : null };
+  }, { b64: buf.toString('base64'), R: R, h: h });
+}
+
+SCENARIOS.push({ name: 'Boat marker (12a): Live uses the center console picture, turned heading − 90, flipped by the rule, green stripe, never greyed', size: 'phone',
+  opts: { tiles: true }, run: async function (page) {
+  await page.waitForSelector('#map .boat-mk img.boat-img', { timeout: 8000 });
+  await page.waitForTimeout(500);
+  var b = await boatMarker(page, '#map');
+  boatRuleOk(b, 'Live');
+  stripeOk(b, 'live', 'Live');
+  await page.$eval('#map', function (m) { m.scrollIntoView({ block: 'center' }); });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-live-light.png') });
+} });
+SCENARIOS.push({ name: 'Boat marker (12a): Live past the overdue time: amber stripe, the picture still in full colour', size: 'phone',
+  opts: { tiles: true, overdueInMs: -60e3 }, run: async function (page) {
+  await page.waitForFunction(function () { var m = document.querySelector('#map .boat-mk'); return m && m.classList.contains('boat-overdue'); }, null, { timeout: 10000 });
+  var b = await boatMarker(page, '#map');
+  boatRuleOk(b, 'Live overdue');
+  stripeOk(b, 'overdue', 'Live overdue');
+  await page.$eval('#map', function (m) { m.scrollIntoView({ block: 'center' }); });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-live-overdue.png') });
+} });
+[['fresh', {}, 'live'], ['quiet 30 min (old position)', { familyQuiet: true }, 'stale'], ['overdue', { familyOverdue: true }, 'overdue']].forEach(function (v) {
+  SCENARIOS.push({ name: 'Boat marker (12a): the family page uses it too, ' + v[0] + ': ' + v[2] + ' stripe, the picture never greyed', size: 'phone',
+    opts: Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, tiles: true, waitFor: '#map .boat-mk img.boat-img' }, v[1]), run: async function (page) {
+    await page.waitForTimeout(500);
+    var b = await boatMarker(page, '#map');
+    boatRuleOk(b, 'family ' + v[0]);
+    stripeOk(b, v[2], 'family ' + v[0]);
+    await page.$eval('#map', function (m) { m.scrollIntoView({ block: 'center' }); });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-family-' + v[2] + '.png') });
+  } });
+});
+SCENARIOS.push({ name: 'Boat marker (12a): the nose points exactly at 0, 45 … 315 (measured in a screenshot); hull at the bottom at 90 and 270', size: 'phone',
+  opts: {}, run: async function (page) {
+  await headingMap(page);
+  var bad = [];
+  for (var h = 0; h < 360; h += 45) {
+    var n = await noseAt(page, h);
+    if (Math.abs(n.errDeg) > 3 || Math.abs(n.along - 44 * (230 - 128) / 256) > 2) bad.push(h + ': ' + JSON.stringify(n));
+    if ((h === 90 || h === 270) && !(n.hullDy > 2)) bad.push(h + ' hull not at the bottom: ' + JSON.stringify(n));
+    var b = await boatMarker(page, '#hdgTest');
+    if (b.heading !== h || ((b.rot - (h - 90)) % 360 + 360) % 360 > 1 && ((b.rot - (h - 90)) % 360 + 360) % 360 < 359) bad.push(h + ' turned ' + b.rot);
+  }
+  ok(!bad.length, bad.join(' | '));
+} });
+SCENARIOS.push({ name: 'Boat marker (12a): sweeping 350 → 10 and 170 → 190 a degree at a time flips once each; 0 flipped, 90 not, 270 flipped', size: 'phone',
+  opts: {}, run: async function (page) {
+  await headingMap(page);
+  var r = await page.evaluate(function () {
+    function sy() { return /scaleY\(-1\)/.test(document.querySelector('#hdgTest .boat-flip').style.transform) ? -1 : 1; }
+    function sweep(from, to) {
+      var flips = 0, last = null;
+      for (var h = from; h <= to; h++) { window.__hm.setBoat({ lat: 26.75, lon: -79.2 }, (h + 360) % 360, 'live'); var s = sy(); if (last !== null && s !== last) flips++; last = s; }
+      return flips;
+    }
+    var out = {};
+    window.__hm.clearBoat(); out.a = sweep(-10, 10);
+    window.__hm.clearBoat(); out.b = sweep(170, 190);
+    [0, 90, 270].forEach(function (h) { window.__hm.clearBoat(); window.__hm.setBoat({ lat: 26.75, lon: -79.2 }, h, 'live'); out['h' + h] = sy(); });
+    return out;
+  });
+  ok(r.a === 1 && r.b === 1 && r.h0 === -1 && r.h90 === 1 && r.h270 === -1, JSON.stringify(r));
+} });
+// Screenshots for the pull request: headings 0, 90, 180, 270 and the three stripes on small maps in
+// each look (Light, Dark, Satellite, Night); Night also passes the red-only scan with the boat in it.
+[['light', false], ['dark', false], ['light', true], ['night', false]].forEach(function (v) {
+  var look = v[0], sat = v[1], tag = sat ? 'satellite' : look;
+  SCENARIOS.push({ name: 'Boat marker (12a): headings 0/90/180/270 and live/overdue/stale stripes in ' + tag + (look === 'night' ? ' (only reds; the picture tinted red)' : ''), size: 'phone',
+    opts: { tiles: true, look: look, seed: sat ? { 'cx:beta:mapSat': '1' } : {} }, run: async function (page) {
+    await page.evaluate(function (zoom) {
+      var st = document.createElement('style');
+      st.textContent = '#bsheet .leaflet-control-container{display:none!important}#bsheet{position:fixed;left:0;top:0;right:0;z-index:99999;display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--bg)}#bsheet>div{width:124px}#bsheet>div>div{width:124px;height:110px}#bsheet b{display:block;font:12px sans-serif;color:var(--ink);text-align:center}';
+      document.head.appendChild(st);
+      var sh = document.createElement('div'); sh.id = 'bsheet'; document.body.appendChild(sh);
+      [[0, 'live'], [90, 'live'], [180, 'live'], [270, 'live'], [45, 'live'], [45, 'overdue'], [45, 'stale']].forEach(function (c) {
+        var w = document.createElement('div'), m = document.createElement('div'), l = document.createElement('b');
+        l.textContent = c[0] + '° ' + c[1]; w.appendChild(m); w.appendChild(l); sh.appendChild(w);
+        var tm = makeTripMap(m, { points: [] });
+        tm.map.setView([26.75, -79.2], zoom, { animate: false });   // the chart below zoom 11, the satellite picture at 12
+        tm.setBoat({ lat: 26.75, lon: -79.2 }, c[0], c[1]);
+      });
+    }, sat ? 12 : 9);
+    await page.waitForTimeout(900);
+    var bs = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#bsheet .boat-mk'), function (m) { return m.className; }); });
+    ok(bs.length === 7, 'boats: ' + bs.length);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'b12a-sheet-' + tag + '.png'), clip: { x: 0, y: 0, width: 390, height: 400 } });
+    if (look === 'night') {
+      var f = await page.evaluate(function () { return getComputedStyle(document.querySelector('#bsheet .boat-img')).filter; });
+      ok(/sepia/.test(f) && /hue-rotate/.test(f), 'Night picture filter: ' + f);
+      var strokes = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#bsheet .boat-stripe line'), function (l) { return getComputedStyle(l).stroke; }); });
+      ok(strokes[4] !== strokes[5] && strokes[5] !== strokes[6] && strokes[4] !== strokes[6], 'Night stripes not told apart: ' + strokes.slice(4).join(' '));
+      await nightOk(page, 'boat sheet', '#bsheet');
+      await page.evaluate(function () { document.getElementById('bsheet').remove(); });
+      await nightOk(page, 'Live map with the boat', '#map');
+    }
+  } });
+});
+
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {
     for (var trip of ['fresh', 'ended']) {

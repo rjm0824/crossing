@@ -19,6 +19,8 @@
   var PT = inNode ? require('../js/practice-tracker.js') : window.PracticeTracker;
   var RD = inNode ? (function () { try { return require('../js/radar.js'); } catch (e) { return null; } })() : (window.CXRadar || null);
   var RA = inNode ? (function () { try { return require('../js/rainahead.js'); } catch (e) { return null; } })() : (window.CXRain || null);
+  // tripmap.js (Batch 12a): the boat marker's turn and flip rules (BoatMarker); the map itself needs Leaflet.
+  var BM = inNode ? (function () { try { return require('../js/tripmap.js').BoatMarker; } catch (e) { return null; } })() : (window.BoatMarker || null);
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -2023,6 +2025,58 @@
     eq(cm({ hash: '#captain' }, { 'cx:beta:setup': '{}' }), false, 'already captain');
     eq(cm({ framed: true }, { 'cx:beta:setup': '{}' }), false, 'a panel');
     eq(cm({ path: '/beta/live.html' }, { 'cx:beta:setup': '{}' }), false, 'not the Plan page');
+  });
+
+  // ---- Batch 12a: the center console boat marker turns, flips and shows status ----
+  function needBM() { ok(BM, 'beta/js/tripmap.js BoatMarker is missing'); }
+  check('boat marker: one icon path per boat type with a default; one box size (44 px)', function () {
+    needBM();
+    eq(BM.PX, 44, 'box size');
+    eq(BM.ICONS['Center console'], 'img/boats/center-console.png');
+    eq(BM.src('Center console'), 'img/boats/center-console.png');
+    eq(BM.src('Sportfish'), 'img/boats/center-console.png', 'unknown type falls back to the default');
+    eq(BM.src(undefined), 'img/boats/center-console.png', 'no type: the default');
+  });
+  check('boat marker: the picture is turned heading − 90 (it is drawn heading east)', function () {
+    needBM();
+    eq(BM.rotateDeg(90), 0); eq(BM.rotateDeg(0), -90); eq(BM.rotateDeg(180), 90); eq(BM.rotateDeg(270), 180);
+    eq(BM.rotateDeg(45), -45); eq(BM.rotateDeg(315), 225);
+    eq(BM.rotateDeg(360), -90, '360 is due north'); eq(BM.rotateDeg(-90), 180, '-90 is 270');
+    eq(BM.rotateDeg(359.6), -90, 'rounded to the degree');
+  });
+  check('boat marker: flipped west of north/south, due north included; east side not', function () {
+    needBM();
+    eq(BM.flipped(null, 0), true, '0 (due north)');
+    eq(BM.flipped(null, 90), false, '90');
+    eq(BM.flipped(null, 180), false, '180');
+    eq(BM.flipped(null, 270), true, '270');
+    eq(BM.flipped(null, 45), false, '45'); eq(BM.flipped(null, 135), false, '135');
+    eq(BM.flipped(null, 225), true, '225'); eq(BM.flipped(null, 315), true, '315');
+  });
+  check('boat marker: the 5 degree grace keeps the last flip (no flicker round north or south)', function () {
+    needBM();
+    eq(BM.flipped(false, 186), true); eq(BM.flipped(false, 185), false); eq(BM.flipped(false, 354), true); eq(BM.flipped(false, 355), false);
+    eq(BM.flipped(true, 6), false); eq(BM.flipped(true, 5), true); eq(BM.flipped(true, 174), false); eq(BM.flipped(true, 175), true);
+    eq(BM.flipped(false, 2), false); eq(BM.flipped(true, 2), true); eq(BM.flipped(false, 180), false); eq(BM.flipped(true, 180), true);
+    function sweep(from, to, back) {
+      var hs = [], h; for (h = from; h <= to; h++) hs.push((h + 360) % 360);
+      if (back) for (h = to; h >= from; h--) hs.push((h + 360) % 360);
+      var f = BM.flipped(null, hs[0]), changes = 0;
+      hs.forEach(function (x) { var n = BM.flipped(f, x); if (n !== f) changes++; f = n; });
+      return changes;
+    }
+    eq(sweep(-10, 10), 1, '350 to 10 flips once');
+    eq(sweep(170, 190), 1, '170 to 190 flips once');
+    // Wobbling round due north (358, 2, 357, 3 ...) never flips.
+    var f = BM.flipped(null, 350), n = 0;
+    [358, 2, 357, 3, 359, 1, 356, 4].forEach(function (x) { var g = BM.flipped(f, x); if (g !== f) n++; f = g; });
+    eq(n, 0, 'wobble round north');
+  });
+  check('boat marker: status from the page (live, overdue, stale; true/false as before)', function () {
+    needBM();
+    eq(BM.status(false), 'live'); eq(BM.status(undefined), 'live'); eq(BM.status(true), 'stale');
+    eq(BM.status('overdue'), 'overdue'); eq(BM.status('stale'), 'stale'); eq(BM.status('live'), 'live');
+    eq(BM.status('nonsense'), 'live');
   });
 
   // ---- Run ----

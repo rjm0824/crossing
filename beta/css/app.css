@@ -74,7 +74,17 @@ td.g{color:var(--go)}td.m{color:var(--maybe)}td.n{color:var(--no);font-weight:70
 .track{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--nafill);display:inline-block}
 .dot.live{background:var(--go);box-shadow:0 0 0 4px rgba(47,191,113,.25)}
-.boat-ico{width:34px;height:34px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+/* The boat marker (js/tripmap.js, Batch 12a): the boat's picture, turned by .boat-rot and flipped by
+   .boat-flip, with the status stripe on the foredeck. Only --stripe changes with the status. */
+.boat-mk{--stripe:#2fbf71}
+.boat-mk.boat-overdue{--stripe:#f0a020}
+.boat-mk.boat-stale{--stripe:#9aa4ad}
+.boat-rot,.boat-flip{position:absolute;inset:0;transform-origin:50% 50%}
+.boat-flip{transition:transform .3s ease}
+.boat-img{position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));-webkit-user-select:none;user-select:none;pointer-events:none}
+.boat-stripe{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.boat-stripe line{stroke:var(--stripe)}
+@media (prefers-reduced-motion:reduce){.boat-flip{transition:none}}
 .err{color:var(--maybe);font-size:14px}
 .chk{list-style:none;padding:0;margin:6px 0 0}
 .chk li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
@@ -123,7 +133,6 @@ input[type=password]{background:var(--field);color:var(--ink);border:1px solid v
 .mapfs svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:square}
 .mapfs:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .has-mapfs .tm-btns.leaflet-control{margin-right:55px;max-width:calc(100% - 61px)}
-.boat-ico.grey{filter:grayscale(1) opacity(.5)}
 /* ---------- Live and family pages (docs/mockups/Main.dc.html; colours from css/look.css) ---------- */
 body.tp{
   background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:0 env(safe-area-inset-right) 40px env(safe-area-inset-left)}

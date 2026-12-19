@@ -13,7 +13,7 @@
 // checks that every beta page, script and style is listed below.
 // Undo: delete this file. The phone drops the saved copy the next time it
 // checks with signal (the browser removes a worker whose file is gone).
-var VERSION = '2026-12-18-p15c';
+var VERSION = '2026-12-19-i12b';
 var CACHE = 'cx-beta-app-' + VERSION;
 var LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
                'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
@@ -26,6 +26,7 @@ var FILES = [
   'js/onboard.js', 'js/period.js', 'js/photo.js', 'js/plan.js', 'js/practice-tracker.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/radar.js', 'js/rainahead.js', 'js/route-weather.js',
   'js/routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup-form.js', 'js/setup.js', 'js/share.js', 'js/sun.js', 'js/tides.js', 'js/tips.js',
   'js/tour.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/views.js', 'js/warnings.js',
+  'img/boats/center-console.png',
   '../apple-touch-icon.png?v=1', '../favicon.png?v=1'
 ];
 // Pages that always go straight to the network (followers' page and test pages),
