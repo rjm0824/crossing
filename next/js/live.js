@@ -144,12 +144,18 @@
   if (trip && trip.dir && trip.dir !== DIR) { location.replace(linkWith(trip.dir)); return; }
 
   var map = null;
+  function boatIcon() {
+    var S = window.CXSetup, s = S && S.load ? S.load() : null;
+    return S && S.iconFor ? S.iconFor(s && s.boat && s.boat.type) : undefined;
+  }
   function ensureMap() {
     var want = trip && trip.type === 'track' ? 'track' : 'crossing';
     if (map && map.kind !== want) { map.map.remove(); map = null; }
     if (!map) {
-      map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule })
-        : makeTripMap($('map'), { line: TRACK, points: RULES.points, saveRain: true });
+      // The boat's picture (Batch 12b): from the boat type saved in Setup (setup.js iconFor).
+      var bi = boatIcon();
+      map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule, boatIcon: bi })
+        : makeTripMap($('map'), { line: TRACK, points: RULES.points, saveRain: true, boatIcon: bi });
       map.kind = want;
       // The radar bar (Batch 10, radar.js) sits between the map and the views: when radar is
       // turned on or off, or its bar grows (a message, large text), the map is re-fitted so
@@ -869,7 +875,7 @@
     var now = svcNow();
     // Map and stats follow every reading, recorded or not (they stay on this device).
     if (cur) {
-      map.setBoat(cur, heading(), false);
+      map.setBoat(cur, heading(), now > trip.overdueAt ? 'overdue' : 'live');   // the boat's stripe (Batch 12a)
       var trail = store.get('trail') || [];
       map.setTrail(trail);
       // Practice runs 60 times fast, so a 10-minute average would lag: use the made-up boat's speed.
