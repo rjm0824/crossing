@@ -4585,7 +4585,7 @@ SCENARIOS.push({ name: 'B15 family quiet, phone set to dark: "Estimate was about
   ok(c.ratio >= 4.5, '"' + c.text + '" is ' + c.ratio + ':1, want 4.5:1');
 } });
 // Item 3: the Live confirmation boxes are real modal dialogs, like Trip tools: focus goes in and stays in,
-// Escape closes them as the safe choice, and focus goes back to the button that opened them.
+// Escape closes them as the cancel choice, and focus goes back to the button that opened them.
 function dlgState(page, sel) {
   return page.evaluate(function (sel) {
     var d = document.querySelector(sel), a = document.activeElement;
@@ -4593,7 +4593,7 @@ function dlgState(page, sel) {
       focus: a ? (a.id || a.className || a.tagName) : null, live: !document.getElementById('live').hidden };
   }, sel);
 }
-async function modalDialog(page, sel, openSteps, wantBack, safe) {
+async function modalDialog(page, sel, openSteps, wantBack, after) {
   for (var s of openSteps) { await page.click(s); await page.waitForTimeout(250); }
   var st = await dlgState(page, sel);
   ok(st.tag === 'DIALOG' && st.open && st.modal && st.shown && !st.hidden, sel + ' is not an open modal dialog: ' + JSON.stringify(st));
@@ -4612,7 +4612,7 @@ async function modalDialog(page, sel, openSteps, wantBack, safe) {
   st = await dlgState(page, sel);
   ok(!st.open && st.hidden && !st.shown, sel + ': Escape did not close it: ' + JSON.stringify(st));
   eq(st.focus, wantBack, sel + ': focus after Escape');
-  if (safe) await safe(st);
+  if (after) await after(st);
 }
 SCENARIOS.push({ name: 'B15 Live Stop sharing box: a modal dialog; Escape = Keep sharing; focus back on Stop sharing', size: 'phone', run: async function (page) {
   await modalDialog(page, '#stopDialog', ['#stopBtn'], 'stopBtn', async function (st) { ok(st.live, 'Escape stopped the trip'); });

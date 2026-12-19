@@ -64,8 +64,8 @@
   }
   // The confirmation boxes (Stop sharing, You're in?, Change destination, Delete and the hand-over
   // questions) are real modal dialogs, like Trip tools (Batch 15): the page behind is switched off,
-  // Tab stays inside, Escape is the safe choice and focus goes back to the button that opened it.
-  var SAFE = { stopDialog: 'stopNo', arrDialog: 'arrNo', destDialog: 'destCancel', delDialog: 'delNo', tookDialog: 'tookKeep', handAskDialog: 'handAskKeep' };
+  // Tab stays inside, Escape picks the "don't do it" button and focus goes back to the button that opened it.
+  var CANCEL = { stopDialog: 'stopNo', arrDialog: 'arrNo', destDialog: 'destCancel', delDialog: 'delNo', tookDialog: 'tookKeep', handAskDialog: 'handAskKeep' };
   function modal(d, on) {
     var isOpen = !!d.open || d.hasAttribute('open');
     if (on) {
@@ -97,10 +97,10 @@
       else if (!e.shiftKey && (a === last || !d.contains(a))) { e.preventDefault(); first.focus(); }
     });
   }
-  Object.keys(SAFE).forEach(function (id) {
+  Object.keys(CANCEL).forEach(function (id) {
     var d = $(id);
     if (!d || d.tagName !== 'DIALOG') return;
-    d.addEventListener('cancel', function (e) { e.preventDefault(); $(SAFE[id]).click(); });
+    d.addEventListener('cancel', function (e) { e.preventDefault(); $(CANCEL[id]).click(); });
     trapTab(d);
   });
   function text(id, s) { $(id).textContent = s; }
