@@ -70,6 +70,8 @@ var PAGES = [
   // Radar with its time slider (Batch 10): the bar under the map, on the latest picture and on a forecast one.
   { name: 'Plan, radar bar', open: plan({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Plan, radar bar on a forecast picture', open: plan({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(true) },
+  // Rain ahead (Batch 11): the bar on a forecast hour, with its legend ("Forecast, not radar").
+  { name: 'Plan, radar bar on a rain-ahead hour', open: plan({ radar: {}, tiles: true, rain: {} }), only: '.rbar', prep: radarBar('model') },
   { name: 'Plan, radar bar with no radar', open: plan({ radar: { fail: true }, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Live Start', open: live({ noTrip: true }), prep: async function (page) {
     await page.click('#adjBtn').catch(function () {}); await page.waitForTimeout(150);
@@ -144,6 +146,7 @@ var PAGES = [
   { name: 'Tracking page (family)', open: live(Object.assign({}, FAMILY)) },
   { name: 'Live trip, radar bar', open: live({ radar: {}, tiles: true }), only: '.rbar', prep: radarBar(false) },
   { name: 'Tracking page (family), radar bar', open: live(Object.assign({ radar: {}, tiles: true }, FAMILY)), only: '.rbar', prep: radarBar(false) },
+  { name: 'Tracking page (family), radar bar on a rain-ahead hour', open: live(Object.assign({ radar: {}, tiles: true, rain: {} }, FAMILY)), only: '.rbar', prep: radarBar('model') },
   { name: 'Tracking page (family), overdue', open: live(Object.assign({ familyOverdue: true }, FAMILY)), prep: async function (page) {
     await page.waitForFunction(function () { return !document.getElementById('odAlert').hidden; }, null, { timeout: 10000 });
   } }
@@ -158,6 +161,8 @@ function radarBar(ahead) {
       var t = document.querySelector('.rbar .rbar-time'), m = document.querySelector('.rbar .rbar-msg');
       return (t && /\u00b7/.test(t.textContent) && t.getBoundingClientRect().height > 0) || (m && m.textContent.trim() && !/Loading/.test(m.textContent) && m.getBoundingClientRect().height > 0);
     }, null, { timeout: 8000 });
+    // 'model': wait for the rain-ahead hours (Batch 11), then the last one.
+    if (ahead === 'model') await page.waitForFunction(function () { return window.CXRadar && CXRadar._last && CXRadar._last.list.some(function (f) { return f.model; }); }, null, { timeout: 8000 });
     if (ahead) { await page.focus('.rbar input[type=range]'); await page.keyboard.press('End'); }
     await page.$eval('.rbar', function (e) { e.scrollIntoView({ block: 'center' }); });
     await page.waitForTimeout(400);

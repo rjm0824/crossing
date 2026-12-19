@@ -104,7 +104,7 @@
     if (map && map.kind !== want) { map.map.remove(); map = null; }
     if (!map) {
       map = want === 'track' ? makeTripMap($('map'), { line: [], points: [], center: trip.endRule })
-        : makeTripMap($('map'), { line: TRACK, points: RULES.points });
+        : makeTripMap($('map'), { line: TRACK, points: RULES.points, saveRain: true });
       map.kind = want;
       // The radar bar (Batch 10, radar.js) sits between the map and the views: when radar is
       // turned on or off, or its bar grows (a message, large text), the map is re-fitted so
