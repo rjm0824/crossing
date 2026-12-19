@@ -4680,7 +4680,7 @@ SCENARIOS.push({ name: 'B15 Live: the green "Screen will stay awake" note is one
 // in the same place in both views, on a tall and a short phone, with radar on.
 ['phone', 'phoneToolbars'].forEach(function (size) {
   SCENARIOS.push({ name: 'B15 Live: the Live / Route weather switch is above the views and stays in one place in both views (radar on)', size: size,
-    shot: size === 'phone' ? 'b15-live-route-weather' : null, opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {
+    opts: Object.assign({ forecast: true }, RADAR), run: async function (page) {   // screenshot taken in the run, on Route weather
     if (await page.evaluate(function () { return typeof L !== 'undefined'; })) {
       await radarOn(page, '#map');
       var t = await frameTimes(page); await radarSettles(page, '#map', t[12]);
