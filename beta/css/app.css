@@ -481,6 +481,18 @@ body.mapfull #scroller{overflow:hidden}
 .rbar.has-fc .rbar-fc{right:auto;margin-left:5px}
 .rbar-scale.is-tight .rbar-old,.rbar-scale.is-tight .rbar-fc{display:none}
 body.mapfull .rbar{margin:0 12px 8px}
+/* Rain ahead (Batch 11, js/rainahead.js): forecast hours after the radar pictures. The legend shows only
+   on a forecast hour: a swatch in the map's shading colours (set by the script for Light, Dark and
+   Night), "Light to heavy rain" and, in bold, "Forecast, not radar". */
+.rbar-legend{display:none;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px;margin:4px 0 2px;font-size:14px;line-height:20px;color:var(--soft)}
+.rbar.is-model .rbar-legend{display:flex}
+.rbar-sw{flex:none;width:44px;height:12px;border-radius:6px;border:1px solid var(--line)}
+.rbar-lgn{font-weight:700;color:var(--ink)}
+.rbar.is-model .rbar-src{color:var(--ink);font-weight:600}
+.leaflet-cxRain-pane canvas{position:absolute;top:0;left:0;pointer-events:none}
+/* A small tick under the track where the hourly forecast begins (radar pictures before it). */
+.rbar-hr{position:absolute;top:35px;width:2px;height:9px;margin-left:-1px;background:var(--accent);border-radius:1px;pointer-events:none}
+.rbar-hr[hidden]{display:none}
 /* The compact bar (Live and the tracking page; RJ, Dec 18): one row about 58 px tall, the time on the
    left in two short lines ("4:10 PM EST" over "Radar · 18 min ago" or "forecast"), the slider filling
    the rest. No scale row; the "Now" tick and the dashed forecast track stay. Large text: two rows. */
@@ -501,3 +513,12 @@ body.mapfull .rbar{margin:0 12px 8px}
 body.mapfull .rbar-compact{margin:0 12px 8px}
 /* Visually hidden, read by screen readers (Batch 15: the hour-by-hour table's caption). */
 .sronly{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* Rain ahead on the compact bar (#89 merged with Batch 11): no extra row, so the 390x844 Live map keeps
+   180 px on a forecast hour too. The label reads "5-6 PM EST" with the shading's colour swatch (or
+   "no rain" on a dry hour) over "Forecast, not radar". The legend's words stay for screen
+   readers only (the slider's value text says "forecast, not radar" too). */
+.rbar-compact .rt-rest::first-letter{text-transform:uppercase}
+.rbar-compact .rbar-legend{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.rbar-compact{position:relative}
+.rbar-compact.is-model:not(.is-dry) .rt-clock::after{content:"";display:inline-block;width:24px;height:10px;margin-left:7px;vertical-align:1px;border-radius:5px;border:1px solid var(--line);background:var(--rsw,var(--accent))}
+.rbar-compact.is-model.is-dry .rt-clock::after{content:" \00b7  no rain";font-size:14px;font-weight:600;color:var(--soft)}

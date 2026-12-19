@@ -5,7 +5,7 @@ async function loadForecast(){
   const pts=[...RT.wp,...(RT.abaco?[INSIDE,WHALE]:[])];   // RT: active-route.js (row 9)
   const lat=pts.map(p=>p.lat).join(','), lon=pts.map(p=>p.lon).join(',');
   const marineU=`https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_direction,sea_level_height_msl,sea_surface_temperature&length_unit=imperial&timezone=${encodeURIComponent(TZ)}&forecast_days=5&cell_selection=sea`;
-  const windU=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,weather_code,temperature_2m&daily=sunrise,sunset&wind_speed_unit=kn&temperature_unit=fahrenheit&timezone=${encodeURIComponent(TZ)}&forecast_days=5`;
+  const windU=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,temperature_2m&daily=sunrise,sunset&wind_speed_unit=kn&temperature_unit=fahrenheit&timezone=${encodeURIComponent(TZ)}&forecast_days=5`;
   // Row 17 (RJ chose B): the last forecast is kept on the device. With no
   // signal, a saved one for the same route and direction, under 36 hours old,
   // is used instead, and FC_SAVED_AT says when it was saved so the page can
@@ -44,7 +44,7 @@ function at(pt,key){ // forecast values at an hour key "YYYY-MM-DDTHH:00"
   const sst=g(pt.m,'sea_surface_temperature',i);
   return {sst:sst==null?null:sstC?sst*9/5+32:sst,air:g(pt.w,'temperature_2m',j),
           wave:g(pt.m,'wave_height',i),per:g(pt.m,'wave_period',i),wdir:g(pt.m,'wave_direction',i),swell:g(pt.m,'swell_wave_height',i),sdir:g(pt.m,'swell_wave_direction',i),sea:g(pt.m,'sea_level_height_msl',i),
-          wind:g(pt.w,'wind_speed_10m',j),dir:g(pt.w,'wind_direction_10m',j),gust:g(pt.w,'wind_gusts_10m',j),rain:g(pt.w,'precipitation_probability',j),code:g(pt.w,'weather_code',j)};
+          wind:g(pt.w,'wind_speed_10m',j),dir:g(pt.w,'wind_direction_10m',j),gust:g(pt.w,'wind_gusts_10m',j),rain:g(pt.w,'precipitation_probability',j),mm:g(pt.w,'precipitation',j),code:g(pt.w,'weather_code',j)};
 }
 const hourKey = d => etKey(new Date(Math.round(d.getTime()/3600e3)*3600e3));
 
