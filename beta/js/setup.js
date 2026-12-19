@@ -11,7 +11,9 @@
 //   boat: {
 //     name, make, length, engines, colour, marina,  // My Boat profile (strings)
 //     captain,     // the captain's first name, shown to followers (friends launch)
-//     type,        // 'Center console' | 'Walkaround' | 'Express cruiser' | 'Catamaran' | typed text
+//     type,        // a Setup chip ('Center console', 'Sportfish', 'Walkaround', 'Express cruiser', 'Trawler',
+//                  // 'Sailboat', 'Power catamaran', 'Sailing catamaran'; boaticons.js) or typed text. Older
+//                  // setups may say 'Catamaran': iconFor() reads it as a power catamaran, it is never rewritten.
 //     cruiseKt,    // number, 5 to 60
 //     tankGal,     // number, 10 to 2000
 //     burnGph,     // number, 1 to 200
@@ -69,5 +71,39 @@
     try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; }
   }
 
-  window.CXSetup = { KEY: KEY, load: load, save: save };
+  // ---------- Which map picture for the saved boat type (Batch 12b; RJ, Dec 19) ----------
+  // Returns a key of BOAT_ICONS (boaticons.js). Case and extra spaces don't matter. In order:
+  // 1. a Setup chip name exactly; 2. words in it, the more specific types first (so "sailing cat"
+  // is a sailing catamaran before "cat" makes it a power one; "cat" and "cc" only as whole words);
+  // 3. nothing found, or no type: the generic (the walkaround). Only reads; the saved type stays as typed.
+  var ICON_WORDS = [
+    ['sailing-catamaran', ['sailing cat', 'sail cat', 'sailing catamaran']],
+    ['power-catamaran', ['power cat', 'catamaran', /\bcat\b/]],
+    ['sailboat', ['sail', 'sloop', 'ketch', 'yawl', 'cutter', 'schooner']],
+    ['sportfish', ['sportfish', 'sport fish', 'convertible', 'flybridge fish']],
+    ['trawler', ['trawler', 'grand banks', 'downeast', 'lobster']],
+    ['express-cruiser', ['express', 'cruiser', 'sundancer', 'cabin cruiser']],
+    ['walkaround', ['walkaround', 'walk around', 'walk-around', 'cuddy']],
+    ['center-console', ['center console', 'centre console', /\bcc\b/, 'console', 'skiff', 'bay boat']]
+  ];
+  var BI = typeof BOAT_TYPES !== 'undefined' ? { BOAT_TYPES: BOAT_TYPES, GENERIC_ICON: GENERIC_ICON }
+    : typeof require === 'function' ? require('./boaticons.js') : { BOAT_TYPES: [], GENERIC_ICON: 'walkaround' };
+  function iconFor(type) {
+    var t = typeof type === 'string' ? type.toLowerCase().replace(/\s+/g, ' ').trim() : '';
+    if (!t) return BI.GENERIC_ICON;
+    for (var i = 0; i < BI.BOAT_TYPES.length; i++) {
+      if (BI.BOAT_TYPES[i].toLowerCase() === t) return BI.BOAT_TYPES[i].toLowerCase().replace(/ /g, '-');
+    }
+    for (var j = 0; j < ICON_WORDS.length; j++) {
+      var words = ICON_WORDS[j][1];
+      for (var k = 0; k < words.length; k++) {
+        if (typeof words[k] === 'string' ? t.indexOf(words[k]) >= 0 : words[k].test(t)) return ICON_WORDS[j][0];
+      }
+    }
+    return BI.GENERIC_ICON;
+  }
+
+  var api = { KEY: KEY, load: load, save: save, iconFor: iconFor };
+  if (typeof window !== 'undefined') window.CXSetup = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
