@@ -170,7 +170,10 @@ async function run(name, fn) {
       await run(size + ': Settings keep the tracking choices', async function () {
         await open(p, base, 'settings.html');
         var on = await p.page.$$eval('#prefsBox button[aria-checked=true]', function (els) { return els.map(function (e) { return e.textContent; }); });
-        eq(on.join(','), '10 min,2 hours,On', 'chosen settings');
+        // The tracking interval is hidden since Batch 15 (its value is still saved); the other two show as picked.
+        eq(on.filter(function (t) { return t !== '10 min'; }).join(','), '2 hours,On', 'chosen settings');
+        var s = await saved(p);
+        ok(/"intervalMin":10/.test(s['cx:next:prefs'] || ''), 'the saved interval is kept: ' + s['cx:next:prefs']);
       });
       await run(size + ': Live shows the ended trip and My Trips gets it as a past trip', async function () {
         await open(p, base, 'live.html');

@@ -38,7 +38,7 @@ window.addEventListener('hashchange',()=>location.reload());
     st.hidden=false;
   };
   const extras=()=>Promise.allSettled([loadModels(),loadAlerts()]).then(()=>{if(FC)render();});
-  try{await loadForecast();stamp();render();extras();}
+  try{await loadForecast();stamp();if(!TRIP_PLAN)firstDayWithDeps();render();extras();}
   catch(e){$('upd').textContent='Forecast failed to load';$('call').innerHTML='<div class="badge na">Offline</div><div class="why">Couldn\'t reach the forecast service. Pull to refresh, or use Check the sources below.</div>';renderSummaries(null);}
   // Move the tide "now" marker every minute.
   setInterval(()=>{if(FC)renderTFF(LASTSEL);},60e3);

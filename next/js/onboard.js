@@ -36,7 +36,9 @@
   // only while the saved setup is the one it started from, and cleared on Save
   // or when the captain chooses to leave without saving.
   var DRAFT = 'cx:next:setupDraft';
-  var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'followers', 'myRoute'];
+  // type, engines, filled and describe: "Describe your boat" (Batch 14).
+  var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'followers', 'myRoute',
+    'type', 'engines', 'filled', 'describe'];
   function pick(v) { var o = {}; DRAFT_KEYS.forEach(function (k) { o[k] = v[k] === undefined ? null : v[k]; }); return o; }
   function baseOf() { var s = S.load(); return (s && s.savedAt) || 0; }
   function readDraft() {
@@ -96,6 +98,7 @@
       h('div', { class: 'acts' }, [
         h('button', { type: 'button', class: 'bigwhite', id: 'obStart', text: unsaved() ? 'Carry on setting up' : finished ? 'Change my setup' : started ? 'Carry on setting up' : 'Set up my boat', onclick: function () { go('form'); } }),
         h('span', { class: 'small', text: 'One page. About 2 minutes. Free while we test it with friends.' }),
+        h('span', { class: 'small', id: 'obFriendTip', text: 'Got a friend\u2019s setup link? Open it to fill everything at once.' }),
         // First open (sent here once by the Plan page or Live): a way straight there.
         !started && /[?&]first=1/.test(location.search) ? h('a', { class: 'linkbtn', id: 'obSkip', href: fromLive ? 'live.html' : 'index.html#captain', style: 'color:#A9C3D3;align-self:center;min-height:44px;display:inline-flex;align-items:center', text: fromLive ? 'Skip for now, go to Live' : 'Skip for now, show me the plan', onclick: leaveGuard }) : null,
         planningAid()
@@ -128,9 +131,13 @@
   function formPage() {
     var s0 = S.load() || {};
     var v = F.fromSaved(s0);
+    v.filled = []; v.describe = '';
     var start = JSON.stringify(pick(v));
     var draft = readDraft(), restored = false;
     if (draft) { Object.assign(v, JSON.parse(JSON.stringify(draft.v))); restored = JSON.stringify(pick(v)) !== start; }
+    if (!Array.isArray(v.filled)) v.filled = [];
+    if (typeof v.describe !== 'string') v.describe = '';
+    v.type = v.type || ''; v.engines = v.engines || '';
     if (!restored) clearDraft();
     st.v = v;
     st.dirty = function () { return JSON.stringify(pick(v)) !== start; };
@@ -157,17 +164,26 @@
         'aria-required': o.need ? 'true' : null });
       var hint = h('small', { class: 'fhint', id: hintId, text: o.hint || '' });
       var err = h('p', { class: 'ferr', id: errId });
-      var wrap = h('div', { class: 'obfield' + (o.est ? ' est' : ''), id: 'w_' + k }, [
-        h('label', { for: 'f_' + k }, [h('span', { text: label }), o.need ? tag('Needed', 'need') : null, friendHas(k) && o.num ? tag('From your friend', 'friend') : null]),
+      // "Check this": filled by Describe your boat, until the captain edits the box.
+      var chk = tag('Check this', 'check'); chk.id = 'c_' + k; chk.hidden = v.filled.indexOf(k) < 0;
+      var wrap = h('div', { class: 'obfield' + (o.est ? ' est' : '') + (chk.hidden ? '' : ' filled'), id: 'w_' + k }, [
+        h('label', { for: 'f_' + k }, [h('span', { text: label }), o.need ? tag('Needed', 'need') : null, friendHas(k) && o.num ? tag('From your friend', 'friend') : null, chk]),
         inp, hint, err, o.extra || null
       ]);
       inp.addEventListener('input', function () {
         v[k] = inp.value;
+        markFilled(k, false);
         if (wrap.classList.contains('bad')) setErr(k, '');
         if (o.oninput) o.oninput();
       });
-      errs[k] = { wrap: wrap, err: err, inp: inp, hint: hint };
+      errs[k] = { wrap: wrap, err: err, inp: inp, hint: hint, chk: chk };
       return wrap;
+    }
+    function markFilled(k, on) {
+      var i = v.filled.indexOf(k);
+      if (on && i < 0) v.filled.push(k);
+      if (!on && i >= 0) v.filled.splice(i, 1);
+      if (errs[k]) { errs[k].chk.hidden = !on; errs[k].wrap.classList.toggle('filled', !!on); }
     }
     function setErr(k, text) {
       var e = errs[k]; if (!e) return;
@@ -178,15 +194,19 @@
     }
 
     // --- Your boat ---
-    var BURN_HINT = 'At cruise. Not sure? Leave it empty, or tap Estimate.';
-    var burnEst = h('button', { type: 'button', class: 'linkbtn', id: 'obEstimate', text: 'Estimate from the length', onclick: function () {
-      var r = F.readNum(v.length), len = r.n != null && r.n >= 10 && r.n <= 200 ? r.n : null;
-      if (!len) { setErr('length', 'Add the length first, then I can estimate the burn.'); errs.length.inp.focus({ preventScroll: true }); return; }
+    var BURN_HINT = 'At cruise. Not sure? Tap Estimate it for me, or leave it empty.';
+    function lengthNow() { var r = F.readNum(v.length); return r.n != null && r.n >= 10 && r.n <= 200 ? r.n : null; }
+    function estimate() {
+      var len = lengthNow();
+      if (!len) { setErr('length', 'Add the length first, then I can estimate the burn.'); errs.length.inp.focus({ preventScroll: true }); return false; }
       var e = F.estimateBurn(len, v.engines, v.type);
       v.burn = String(e); v.burnEstimate = true;
-      errs.burn.inp.value = v.burn; setErr('burn', '');
+      errs.burn.inp.value = v.burn; setErr('burn', ''); markFilled('burn', false);
       showEstimate();
-    } });
+      return true;
+    }
+    // Easy to see (Batch 14): an outlined button, not a link.
+    var burnEst = h('button', { type: 'button', class: 'estbtn', id: 'obEstimate', text: 'Estimate it for me', onclick: estimate });
     var burnField = field('burn', 'Fuel burn (gallons an hour)', { num: true, ph: 'e.g. 28', hint: BURN_HINT, extra: burnEst,
       oninput: function () { v.burnEstimate = false; showEstimate(); } });
     function showEstimate() {
@@ -194,8 +214,66 @@
       errs.burn.hint.textContent = v.burnEstimate ? 'A rough estimate for a boat this long. Check it after your first trip.' : BURN_HINT;
     }
     showEstimate();
+    // --- Describe your boat (Batch 14, RJ Dec 18 "Option A") ---
+    // One typed line fills the EMPTY boat boxes, read on this phone by
+    // describe-boat.js: no AI, no network. Nothing saves until Save my setup.
+    function describeCard() {
+      var D = window.DescribeBoat;
+      var box = h('textarea', { id: 'obDescribe', maxlength: String(D.MAX), rows: '2', autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done',
+        'aria-describedby': 'obDescribeHelp', placeholder: 'e.g. 31 ft Contender named Reel Time, twin 300s, 215 gal, cruise 30 kt' });
+      box.value = v.describe;
+      var out = h('div', { class: 'dmsg', id: 'obFillMsg', 'aria-live': 'polite' });
+      box.addEventListener('input', function () { v.describe = box.value; });
+      box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fill(); } });
+      var BOXES = [['name', 'name', 'Boat name', ''], ['length', 'lengthFt', 'Length', ' ft'], ['cruise', 'cruiseKt', 'Cruise speed', ' kt'],
+        ['tank', 'tankGal', 'Fuel tank', ' gal'], ['burn', 'burnGph', 'Fuel burn', ' gph']];
+      function line(text, cls) { return h('p', { class: cls || '', text: text }); }
+      function fill() {
+        var text = clip(v.describe, D.MAX);
+        if (!text) { out.replaceChildren(line('Type a line about your boat first, like the example.', 'dnote')); box.focus({ preventScroll: true }); return; }
+        var r = D.parse(text), put = [], kept = [], extra = [];
+        BOXES.forEach(function (b) {
+          var val = r[b[1]];
+          if (val == null || val === '') return;
+          var str = String(val);
+          // Never over what the captain typed (a box still marked from an earlier fill may change).
+          if (String(v[b[0]] || '').trim() && v.filled.indexOf(b[0]) < 0) { if (String(v[b[0]]).trim() !== str) kept.push(b[2]); return; }
+          v[b[0]] = str; errs[b[0]].inp.value = str; setErr(b[0], ''); markFilled(b[0], true);
+          if (b[0] === 'burn') { v.burnEstimate = false; showEstimate(); }
+          put.push(b[2] + ' ' + str + b[3]);
+        });
+        // No boxes for these on this page: kept with the boat when it is saved.
+        [['type', 'boat type'], ['engines', 'engines']].forEach(function (b) {
+          if (!r[b[0]]) return;
+          if (clip(v[b[0]], 60)) { if (v.filled.indexOf(b[0]) < 0) return; }
+          v[b[0]] = r[b[0]]; if (v.filled.indexOf(b[0]) < 0) v.filled.push(b[0]);
+          extra.push(b[1] + ' \u201c' + r[b[0]] + '\u201d');
+        });
+        var kids = [];
+        if (put.length) kids.push(line('Filled: ' + put.join(', ') + '. Check each box marked \u201cCheck this\u201d.', 'dok'));
+        if (extra.length) kids.push(line('Also kept with your boat when you tap Save my setup: ' + extra.join(' and ') + ' (change ' + (extra.length > 1 ? 'them' : 'it') + ' later in My Boat).', 'dnote'));
+        if (kept.length) kids.push(line('I left ' + kept.join(', ') + ' as you typed ' + (kept.length > 1 ? 'them.' : 'it.'), 'dnote'));
+        r.notes.forEach(function (n) { kids.push(line(n, 'dnote')); });
+        if (!put.length && !extra.length && !kept.length) kids.unshift(line('I couldn\u2019t find anything to fill. Numbers need their units, like: 31 ft, cruise 26 kt, 215 gal, 28 gph.', 'dnote'));
+        // Burn still empty: offer the estimate right here.
+        if (!String(v.burn || '').trim() && lengthNow()) {
+          kids.push(h('button', { type: 'button', class: 'estbtn', id: 'obFillEst', text: 'Fuel burn is empty: estimate it for me', onclick: function (e) {
+            if (estimate()) { e.currentTarget.remove(); out.appendChild(line('Fuel burn ' + v.burn + ' gph is a rough estimate. Check it after your first trip.', 'dnote')); }
+          } }));
+        }
+        out.replaceChildren.apply(out, kids);
+      }
+      return h('div', { class: 'ob-card describe', id: 'obDescribeCard' }, [
+        h('label', { for: 'obDescribe', class: 'dlabel', text: 'Describe your boat' }),
+        h('p', { class: 'ob-help', id: 'obDescribeHelp', text: 'Type it the way you\u2019d say it. I fill only the empty boxes below and mark them for you to check. Works with no signal; nothing is saved until you tap Save my setup.' }),
+        box,
+        h('button', { type: 'button', class: 'ob-fill', id: 'obFill', text: 'Fill my boxes', onclick: fill }),
+        out
+      ]);
+    }
     var boatSec = h('section', { class: 'ob-sec', id: 'secBoat', 'aria-labelledby': 'hBoat' }, [
       h('h2', { id: 'hBoat', text: 'Your boat' }),
+      describeCard(),
       h('div', { class: 'ob-card' }, [
         field('name', 'Boat name', { max: 40, ph: 'e.g. Sea Breeze', need: true, hint: 'Shown on your plan and to the people who follow you.' }),
         field('length', 'Length (feet)', { num: true, ph: 'e.g. 31', hint: 'Just the number, like 31.' }),
@@ -375,7 +453,7 @@
     if (window.ResizeObserver) new ResizeObserver(sizeBar).observe(foot);
     page.addEventListener('focusin', function (e) {
       var t = e.target;
-      if (!t || t.tagName !== 'INPUT') return;
+      if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
       sizeBar();
       requestAnimationFrame(function () { if (document.activeElement === t) clearBar(t); });
     });

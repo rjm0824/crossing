@@ -27,9 +27,11 @@ var Tips = (function () {
     { id: 'live-start', place: 'live-ready', target: '#startBtn', prefer: 'above',   // Adjust this trip, below it, stays in sight
       text: 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.' },
     { id: 'live-bar', place: 'live-trip', target: '#thumbBar .tbIn', above: true, clear: '#toolsBtn',   // Trip tools stays in sight
-      text: 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.' },
+      text: 'Stop sharing and Copy tracking link always stay in the bar at the bottom. Trip tools, above that bar, has the rest.' },
     { id: 'family-link', place: 'family', target: '#famShare',      // only while a trip is underway (Share again shows)
-      text: 'Tap Share again to send the tracking link to the people who follow you. They need no app.' }
+      text: 'Tap Share again to send the tracking link to the people who follow you. They need no app.',
+      // A practice trip has no Share again (Batch 15): the same tip points at the practice message instead.
+      practice: { target: '#famLinkHead', text: 'On a real trip your tracking link shows here, with Share again to send it. They need no app.' } }
   ];
 
   function parseSeen(raw) {
@@ -288,6 +290,8 @@ if (typeof document !== 'undefined') (function () {
     if (tab !== 'live') return null;
     return shown($('ready')) ? 'ready' : shown($('live')) ? 'live' : shown($('ended')) ? 'ended' : null;
   }
+  // Family tab: a trip is sharing now (Share again shows; in a practice trip the tab says so instead).
+  function famUnderway() { var f = $('famTrip'); return shown($('famShare')) || (shown(f) && f.getAttribute('data-underway') === '1'); }
   function scrolledAway() {
     var sc = $('scroller');
     return (sc ? sc.scrollTop : 0) > 8 || window.pageYOffset > 8;
@@ -298,9 +302,11 @@ if (typeof document !== 'undefined') (function () {
     if (!where) return;
     var t = Tips.nextFor(where, readSeen(), {
       inPanel: inPanel, shownThisVisit: shownThisVisit, overdue: overdue(), busy: busy(),
-      underway: where === 'family' && shown($('famShare'))
+      underway: where === 'family' && famUnderway()
     });
     if (!t) return;
+    var tgt = t.target, txt = t.text;
+    if (t.practice && !shown(document.querySelector(t.target)) && $('famTrip') && $('famTrip').getAttribute('data-practice') === '1') { tgt = t.practice.target; txt = t.practice.text; }
     var still = false;
     if (where === 'plan') {      // only once the call is a real GO / Crossable / No-go
       var bd = document.querySelector('#call .badge');
@@ -312,7 +318,7 @@ if (typeof document !== 'undefined') (function () {
         still = true;
       }
     }
-    show(t.id, t.target, t.text, { above: t.above, prefer: t.prefer, clear: t.clear, still: still });
+    show(t.id, tgt, txt, { above: t.above, prefer: t.prefer, clear: t.clear, still: still });
   }
   var timer = 0;
   function trySoon(ms) { clearTimeout(timer); timer = setTimeout(tryNow, ms == null ? 500 : ms); }

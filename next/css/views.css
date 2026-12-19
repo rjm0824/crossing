@@ -1,10 +1,10 @@
 /* ---------- Live: two views below the map (Batch 9) ----------
    Live (the numbers and Trip tools) and Route weather, one at a time on a phone:
-   swipe sideways in this area or tap a tab (the tabs and dots sit under the views,
-   so on a short screen Trip tools keeps its place above the thumb bar). The map above never swipes. From
+   swipe sideways in this area or tap a tab (the tabs and dots sit above the views, right under the
+   map, so they stay in one place whichever view shows: Batch 15). The map above never swipes. From
    760 px wide (iPad) both show side by side, with no tabs. Loaded by live.html only. */
 .tp #live .views{display:flex;flex-direction:column;gap:2px}
-.tp #live .viewTabs{order:2;display:flex;align-items:center;justify-content:center;gap:2px}   /* under the views, as a phone's page dots; first for screen readers */
+.tp #live .viewTabs{display:flex;align-items:center;justify-content:center;gap:2px}   /* above the views, right under the map: the same place in both views (Batch 15) */
 .tp #live .viewTabs [role=tab]{min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--soft);
   font:inherit;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .tp #live .viewTabs [role=tab][aria-selected=true]{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
@@ -23,7 +23,7 @@
   .tp #live .viewWin{overflow:visible;height:auto!important}
   .tp #live .viewTrack{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;transform:none!important}
   .tp #live .pane.off{visibility:visible}
-  .tp #live .pane .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tp #live .pane .stats{grid-template-columns:minmax(0,1fr);gap:6px}   /* one number a row: big enough to read at arm's length (Batch 15) */
 }
 
 /* Route weather */
