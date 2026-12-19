@@ -18,6 +18,7 @@
   var BS = inNode ? require('../js/boat-speed.js') : window.BoatSpeed;
   var PT = inNode ? require('../js/practice-tracker.js') : window.PracticeTracker;
   var RD = inNode ? (function () { try { return require('../js/radar.js'); } catch (e) { return null; } })() : (window.CXRadar || null);
+  var RA = inNode ? (function () { try { return require('../js/rainahead.js'); } catch (e) { return null; } })() : (window.CXRain || null);
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -670,6 +671,106 @@
     eq(RD.keep(a, 12, b), b.nowIdx, 'was on the latest');
     eq(b.list[RD.keep(a, 5, b)].time, a.list[5].time, 'was on an older picture');
     eq(RD.keep(a, 0, b), b.nowIdx, 'that picture has dropped off: back to the latest');
+  });
+
+  // ---- Rain ahead (Batch 11; RJ, Dec 17-18) ----
+  // After the radar pictures, the same slider goes on hour by hour for the next few hours with
+  // Open-Meteo's forecast rain along and around the route, drawn as soft shading: "Forecast, not radar".
+  function needRA() { ok(RA, 'beta/js/rainahead.js (CXRain) is missing'); }
+  var LINE = [{ lat: 26.7722, lon: -80.0301 }, { lat: 26.8575, lon: -79.5633 }, { lat: 26.9134, lon: -79.0907 }, { lat: 26.9726, lon: -78.6657 }, { lat: 27.0512, lon: -78.2122 }, { lat: 26.77, lon: -77.33 }];
+  check('Rain ahead: 6 hours ahead by default, a constant that is easy to change', function () {
+    needRA();
+    eq(RA.HOURS, 6);
+    ok(RA.STYLES.length === 2 && RA.STYLES.indexOf(RA.STYLE) >= 0, 'two shading styles, one picked: ' + RA.STYLES + ' / ' + RA.STYLE);
+  });
+  check('Rain ahead points: a handful along the route and a few each side of it, rounded', function () {
+    needRA();
+    var p = RA.points(LINE, false);
+    ok(p.length >= 5 && p.length <= 15, p.length + ' points');
+    eq(p[0].lat, 26.77, 'rounded to 2 decimals (about half a mile)'); eq(p[0].lon, -80.03);
+    var on = RA.points(LINE, true);
+    ok(on.length < p.length && on.length >= 4, 'with the route points already known (Plan): only the side points are asked for: ' + on.length);
+    ok(on.every(function (q) { return LINE.every(function (w) { return TM.distNm(q, w) > 10; }); }), 'side points are off the route');
+    eq(RA.points([], false).length, 0, 'no route: nothing to ask');
+    eq(RA.points([{ lat: 26.5, lon: -80 }], false).length, 1, 'one point: just that point');
+  });
+  check('Rain ahead request: one Open-Meteo call, rain and rain chance only, the next few hours, nothing else', function () {
+    needRA();
+    var u = new URL(RA.url([{ lat: 26.77, lon: -80.03 }, { lat: 26.9, lon: -79.5 }]));
+    eq(u.origin + u.pathname, 'https://api.open-meteo.com/v1/forecast');
+    eq(u.searchParams.get('latitude'), '26.77,26.9'); eq(u.searchParams.get('longitude'), '-80.03,-79.5');
+    eq(u.searchParams.get('hourly'), 'precipitation,precipitation_probability');
+    eq(u.searchParams.get('timeformat'), 'unixtime');
+    // Enough for HOURS steps that may start up to two hours after the current hour, plus one (each
+    // step's rain is read at its end: Open-Meteo's hourly rain is for the hour before).
+    eq(+u.searchParams.get('forecast_hours'), RA.HOURS + 3, 'forecast_hours');
+    eq(RA.url([]), null);
+  });
+  var H0 = Date.UTC(2026, 11, 18, 21) / 1000;     // 4:00 PM EST
+  function omOne(mm, pp) { return { hourly: { time: [H0, H0 + 3600, H0 + 7200], precipitation: mm, precipitation_probability: pp } }; }
+  check('Rain ahead: the answer read per point and hour (the hour t to t+1 h reads Open-Meteo\'s value at t+1 h); a point with no value is left out', function () {
+    needRA();
+    var g = RA.parse([omOne([0, 1.2, null], [10, 70, null]), omOne([0, 0, 0], [0, 5, 0])], [{ lat: 1, lon: 2 }, { lat: 3, lon: 4 }]);
+    eq(g.length, 2);
+    var v = RA.valuesAt(g, H0);
+    eq(v.length, 2); eq(v[0].mm, 1.2, '4-5 PM is Open-Meteo\'s 5 PM value (rain in the hour before)'); eq(v[0].pp, 70); eq(v[1].lat, 3);
+    eq(RA.valuesAt(g, H0 + 3600).length, 1, 'a null hour is left out');
+    eq(RA.valuesAt(g, H0 + 7200).length, 0, 'the last value time ends the data: nothing for the hour after it');
+    eq(RA.valuesAt(g, H0 + 99 * 3600).length, 0);
+    eq(RA.parse(omOne([1], [2]), [{ lat: 1, lon: 2 }]).length, 1, 'one point: Open-Meteo answers an object, not a list');
+    eq(RA.parse(null, [{ lat: 1, lon: 2 }]).length, 0);
+  });
+  check('Rain ahead shading strength: none for dry or unlikely hours, more for more rain', function () {
+    needRA();
+    eq(RA.level(0, 80), 0, 'no rain amount');
+    eq(RA.level(null, 10), 0, 'only a low chance');
+    eq(RA.level(null, null), 0);
+    ok(RA.level(0.3, 60) > 0, 'light rain shows');
+    ok(RA.level(4, 90) > RA.level(0.5, 90), 'heavier is stronger');
+    ok(RA.level(1, 90) > RA.level(1, 30), 'likelier is stronger');
+    ok(RA.level(30, 100) <= 1, 'never over 1');
+    ok(RA.level(null, 80) > 0, 'a high chance with no amount (an older saved forecast) still shows');
+    eq(RA.level(2, 25), 0, 'under a 30% chance: nothing, even with an amount');
+    eq(RA.level(0.5, 29), 0);
+    ok(RA.level(0.5, 30) > 0, '30% and over shows');
+  });
+  check('Rain ahead hours: whole hours after the last radar picture, up to 6 hours from now, only hours with data', function () {
+    needRA();
+    var now = H0 + 10 * 60, lastRadar = H0 + 30 * 60;   // now 4:10 PM, radar forecast up to 4:30 PM
+    var hrs = RA.hours(lastRadar, now, 6, function () { return true; });
+    eq(hrs[0], H0 + 3600, 'first: 5:00 PM'); eq(hrs[hrs.length - 1], H0 + 6 * 3600, 'last: 10:00 PM (6 hours after 4:10 PM, on the hour)');
+    eq(hrs.length, 6);
+    eq(RA.hours(lastRadar, now, 6, function (t) { return t <= H0 + 2 * 3600; }).length, 2, 'only the hours that have data');
+    eq(RA.hours(H0, H0, 6, function () { return true; })[0], H0 + 3600, 'on the hour: the next hour');
+    // Radar's own look-ahead runs past the next hour (now 4:50 PM, radar to 5:20 PM): start at 6 PM,
+    // never on an hour the radar already covers, and still exactly 6 steps.
+    hrs = RA.hours(H0 + 80 * 60, H0 + 50 * 60, 6, function () { return true; });
+    eq(hrs[0], H0 + 2 * 3600, 'first: 6:00 PM'); eq(hrs.length, 6);
+    // No radar look-ahead (latest picture 4:40 PM, now 4:50): the next whole hour after now.
+    eq(RA.hours(H0 + 40 * 60, H0 + 50 * 60, 6, function () { return true; })[0], H0 + 3600);
+  });
+  check('Rain ahead frames go after the radar ones; the label and the slider value text say "forecast, not radar"', function () {
+    needRD(); needRA();
+    var f = RD.frames(rvList(13, 3, T0));
+    var m = RD.addModel(f, [T0 + 4200, T0 + 7800]);
+    eq(m.list.length, 18); eq(m.nowIdx, 12);
+    ok(m.list[16].model && m.list[16].forecast && !m.list[15].model, 'model frames are marked');
+    eq(RD.addModel(f, []).list.length, 16, 'no forecast hours: the radar list as it was');
+    var now = (T0 + 8 * 60) * 1000;
+    eq(RD.label(m.list[16], now, false), '5\u20136 PM \u00b7 forecast, not radar', 'a step is the hour from 5 to 6 PM');
+    eq(RD.valueText(m.list[16], now, false), '5 to 6 PM, forecast, not radar');
+    eq(RD.valueText(m.list[16], now, false, 'UTC'), '10 to 11 PM UTC, forecast, not radar');
+    eq(RD.label({ time: Date.UTC(2026, 11, 18, 16) / 1000, model: true, forecast: true }, now, false), '11 AM\u201312 PM \u00b7 forecast, not radar', 'across noon');
+    eq(RD.valueText(f.list[12], now, true), RD.label(f.list[12], now, true), 'radar pictures: the value text is the label');
+    ok(!/radar/i.test(RD.label(m.list[16], now, false).replace('not radar', '')), 'a forecast hour never claims radar');
+  });
+  check('Rain ahead cache: used for an hour for the same points, then asked again', function () {
+    needRA();
+    var c = { at: 1000, url: 'u1', grid: [] };
+    ok(RA.fresh(c, 'u1', 1000 + 59 * 60e3), 'under an hour');
+    ok(!RA.fresh(c, 'u1', 1000 + 61 * 60e3), 'over an hour');
+    ok(!RA.fresh(c, 'u2', 2000), 'other points');
+    ok(!RA.fresh(null, 'u1', 2000));
   });
 
   // ---- Sending more often (RJ, Dec 16) ----

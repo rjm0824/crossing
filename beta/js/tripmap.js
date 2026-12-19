@@ -6,6 +6,8 @@
 // Its buttons: the Chart | Satellite switch, Find boat (only once there is a
 // boat; its place is kept so the row doesn't shift) and Whole route. opts.pick
 // (a map for picking a spot: home port, new destination): the switch only.
+// opts.saveRain (Live only): the radar's rain-ahead forecast may be kept on this phone for an hour;
+// without it nothing is saved (the tracking page).
 // addChartLayers(map) alone gives any other map the Chart | Satellite switch and
 // addButton() for more (My Trips past-trip map, onboarding route map).
 // Uses TripMath for distances.
@@ -195,7 +197,11 @@ function makeTripMap(element, opts) {
     // the weather ahead of the boat; nothing is saved on their phone).
     // Times are the phone's own, with the zone name, as on the rest of Live and the tracking page.
     // A radar fault never stops the map (or Live's start) from working.
-    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local', compact: true }); } catch (e) { if (window.console) console.warn('radar', e); } }
+    // Rain ahead (Batch 11): forecast rain around the route after the radar pictures. Saved for an
+    // hour on this phone only when the page asks for it (opts.saveRain: Live, the captain's page);
+    // the tracking page and anything else keep the forecast in memory only. compact: the one-row bar.
+    var rainOpts = lineSrc.length ? { line: lineSrc, save: !!opts.saveRain } : null;
+    if (typeof CXRadar !== 'undefined') { try { CXRadar.attach(map, { zone: 'local', compact: true, rain: rainOpts }); } catch (e) { if (window.console) console.warn('radar', e); } }
   }
   foldCredits(map);
   function showFollow() {
