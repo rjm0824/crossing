@@ -96,11 +96,12 @@
 :root[data-look=night] .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.6) sepia(1) hue-rotate(-35deg) saturate(12) brightness(.45)}
 :root[data-look=night] .leaflet-overlay-pane path{stroke:var(--ink)}
 :root[data-look=night] .leaflet-overlay-pane path.leaflet-interactive[fill]:not([fill=none]){fill:var(--tint);fill-opacity:1}
-:root[data-look=night] .boat-ico path,:root[data-look=night] .boat-ico rect{stroke:#000}
-:root[data-look=night] .boat-ico>path:first-child{fill:var(--ink)}
-:root[data-look=night] .boat-ico rect{fill:var(--tint)}
-:root[data-look=night] .boat-ico path+rect+path{stroke:#000}
-:root[data-look=night] .boat-ico{filter:none}
+/* The boat (Batch 12a): its picture tinted red like the map, and the status stripe in three reds told
+   apart by brightness (live bright, overdue mid, stale dim); the status is also in words on the page. */
+:root[data-look=night] .boat-img{filter:grayscale(1) brightness(.55) sepia(1) hue-rotate(-40deg) saturate(8) brightness(.75) drop-shadow(0 0 1.5px #000)}
+:root[data-look=night] .boat-mk{--stripe:#FF6A4F}
+:root[data-look=night] .boat-mk.boat-overdue{--stripe:#C2402A}
+:root[data-look=night] .boat-mk.boat-stale{--stripe:#6E2017}
 :root[data-look=night] .leaflet-container a{color:var(--accent)}
 :root[data-look=night] .leaflet-attribution-flag{display:none!important}   /* the small blue and yellow flag in the map credit */
 /* The route coloured by leg (Batch 7; RJ, Dec 18): all red, told apart by the line, never by colour:

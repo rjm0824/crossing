@@ -822,7 +822,7 @@
     var now = svcNow();
     // Map and stats follow every reading, recorded or not (they stay on this device).
     if (cur) {
-      map.setBoat(cur, heading(), false);
+      map.setBoat(cur, heading(), now > trip.overdueAt ? 'overdue' : 'live');   // the boat's stripe (Batch 12a)
       var trail = store.get('trail') || [];
       map.setTrail(trail);
       // Practice runs 60 times fast, so a 10-minute average would lag: use the made-up boat's speed.

@@ -306,7 +306,9 @@
         for (var i = pos.length - 1; i >= 0; i--) {
           if (TripMath.distNm(pos[i], held.last) > 0.02) { prev = pos[i]; break; }
         }
-        map.setBoat(held.last, prev ? tripHeading(prev, held.last) : 270, greyed);
+        // The boat's stripe (Batch 12a): amber once the overdue notice shows (it says more than an
+        // old position), grey for an old position, else green.
+        map.setBoat(held.last, prev ? tripHeading(prev, held.last) : 270, odShow === 'overdue' ? 'overdue' : greyed ? 'stale' : 'live');
       }
     } else if (arr && arrRoute) {
       $('map').hidden = false;
