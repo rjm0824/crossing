@@ -230,3 +230,18 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 .presets button.on{border-color:var(--ob-accent)}
 :root[data-look=night] .ftag,:root[data-look=night] .stag{background:transparent;border:1px solid var(--edge)}
 :root[data-look=night] .presets button.on{background:var(--ob-panel)}
+/* Describe your boat (Batch 14): one typed line fills the empty boxes; filled boxes say "Check this". */
+.ob-card.describe{border-color:var(--ob-accent)}
+.describe .dlabel{font-size:17px;font-weight:800;color:var(--ob-ink)}
+.describe textarea{min-height:76px;border:1px solid var(--edge);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);font:inherit;font-size:17px;padding:10px 12px;width:100%;resize:vertical}
+.describe textarea:focus{outline:2px solid var(--ob-accent);outline-offset:1px}
+.describe textarea::placeholder{color:var(--ob-soft);opacity:1}
+.ob-fill{min-height:48px;border:0;border-radius:12px;background:var(--ob-accent);color:var(--onaccent);font-size:16px;font-weight:700;padding:0 18px;cursor:pointer;align-self:flex-start}
+.dmsg{display:flex;flex-direction:column;gap:6px}.dmsg:empty{display:none}
+.dmsg p{margin:0;font-size:15px;line-height:1.4}
+.dmsg .dok{color:var(--ob-go);background:var(--ob-gobg);border-radius:10px;padding:8px 10px;font-weight:600}
+.dmsg .dnote{color:var(--ob-ink)}
+.estbtn{min-height:44px;border:2px solid var(--ob-accent);border-radius:12px;background:transparent;color:var(--ob-accent);font-size:15px;font-weight:700;padding:0 14px;cursor:pointer;align-self:flex-start}
+.ftag.check{color:var(--ob-warn);background:var(--ob-warnbg)}
+.obfield.filled input{border:2px solid var(--ob-warn)}
+:root[data-look=night] .ftag.check{background:transparent;border:1px solid var(--edge)}
