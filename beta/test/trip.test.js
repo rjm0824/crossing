@@ -21,6 +21,11 @@
   var RA = inNode ? (function () { try { return require('../js/rainahead.js'); } catch (e) { return null; } })() : (window.CXRain || null);
   // tripmap.js (Batch 12a): the boat marker's turn and flip rules (BoatMarker); the map itself needs Leaflet.
   var BM = inNode ? (function () { try { return require('../js/tripmap.js').BoatMarker; } catch (e) { return null; } })() : (window.BoatMarker || null);
+  // Batch 12b: the boat-type table (boaticons.js) and the matcher on the saved type (setup.js).
+  var BI = inNode ? (function () { try { return require('../js/boaticons.js'); } catch (e) { return null; } })()
+    : (typeof BOAT_ICONS !== 'undefined' ? { BOAT_ICONS: BOAT_ICONS, GENERIC_ICON: GENERIC_ICON, BOAT_TYPES: BOAT_TYPES } : null);
+  var CS = inNode ? (function () { try { return require('../js/setup.js'); } catch (e) { return null; } })() : (window.CXSetup || null);
+  var DB12 = inNode ? require('../js/describe-boat.js') : window.DescribeBoat;
   var PL = inNode ? require('../js/plan.js') : (typeof planSummaries === 'function' ? { planSummaries: planSummaries } : null);
 
   var checks = [];
@@ -2029,13 +2034,9 @@
 
   // ---- Batch 12a: the center console boat marker turns, flips and shows status ----
   function needBM() { ok(BM, 'beta/js/tripmap.js BoatMarker is missing'); }
-  check('boat marker: one icon path per boat type with a default; one box size (44 px)', function () {
+  check('boat marker: one box size (44 px) for a boat of scale 1', function () {
     needBM();
     eq(BM.PX, 44, 'box size');
-    eq(BM.ICONS['Center console'], 'img/boats/center-console.png');
-    eq(BM.src('Center console'), 'img/boats/center-console.png');
-    eq(BM.src('Sportfish'), 'img/boats/center-console.png', 'unknown type falls back to the default');
-    eq(BM.src(undefined), 'img/boats/center-console.png', 'no type: the default');
   });
   check('boat marker: the picture is turned heading − 90 (it is drawn heading east)', function () {
     needBM();
@@ -2077,6 +2078,83 @@
     eq(BM.status(false), 'live'); eq(BM.status(undefined), 'live'); eq(BM.status(true), 'stale');
     eq(BM.status('overdue'), 'overdue'); eq(BM.status('stale'), 'stale'); eq(BM.status('live'), 'live');
     eq(BM.status('nonsense'), 'live');
+  });
+
+  // ---- Batch 12b: a map icon for every boat type, picked from Setup ----
+  function needBI() { ok(BI, 'beta/js/boaticons.js is missing'); ok(CS && CS.iconFor, 'beta/js/setup.js iconFor is missing'); }
+  var B12_SCALES = { 'center-console': 1.00, 'sportfish': 1.02, 'walkaround': 1.00, 'express-cruiser': 1.00, 'trawler': 1.00,
+    'sailboat': 1.18, 'power-catamaran': 1.01, 'sailing-catamaran': 1.25 };
+  check('boat types: one table of 8 icons (picture and scale), generic is the walkaround', function () {
+    needBI();
+    eq(Object.keys(BI.BOAT_ICONS).join(), Object.keys(B12_SCALES).join(), 'the 8 types in order');
+    Object.keys(B12_SCALES).forEach(function (k) {
+      eq(BI.BOAT_ICONS[k].src, 'img/boats/' + k + '.png', k + ' picture');
+      eq(BI.BOAT_ICONS[k].scale, B12_SCALES[k], k + ' scale');
+    });
+    eq(BI.GENERIC_ICON, 'walkaround', 'RJ\u2019s generic');
+    eq(BI.BOAT_TYPES.join(), 'Center console,Sportfish,Walkaround,Express cruiser,Trawler,Sailboat,Power catamaran,Sailing catamaran', 'the Setup chips');
+  });
+  check('boat types: the marker uses the type\u2019s picture; unknown or none: the generic walkaround', function () {
+    needBM(); needBI();
+    eq(BM.src('sportfish'), 'img/boats/sportfish.png');
+    eq(BM.src('center-console'), 'img/boats/center-console.png');
+    eq(BM.src('Center console'), 'img/boats/walkaround.png', 'a key, not the chip name');
+    eq(BM.src('nonsense'), 'img/boats/walkaround.png'); eq(BM.src(undefined), 'img/boats/walkaround.png');
+  });
+  check('boat types: box = 44 x scale (rounded), so every boat is the same length on the map', function () {
+    needBM();
+    var want = { 'center-console': 44, 'sportfish': 45, 'walkaround': 44, 'express-cruiser': 44, 'trawler': 44, 'sailboat': 52, 'power-catamaran': 44, 'sailing-catamaran': 55 };
+    Object.keys(want).forEach(function (k) { eq(BM.px(k), want[k], k); });
+    eq(BM.px(undefined), 44, 'generic');
+  });
+  check('boat types: the stripe stays the same size on the boat (x 50+20/scale to 50+36/scale, width 2.8/scale)', function () {
+    needBM();
+    var s1 = BM.stripe('center-console'); eq(s1.x1, 70); eq(s1.x2, 86); eq(s1.w, 2.8);
+    var s2 = BM.stripe('sailing-catamaran'); eq(s2.x1, 66); eq(s2.x2, 78.8); eq(s2.w, 2.24);
+    var s3 = BM.stripe('sailboat'); near(s3.x1, 50 + 20 / 1.18, 0.01); near(s3.x2, 50 + 36 / 1.18, 0.01); near(s3.w, 2.8 / 1.18, 0.01);
+  });
+  // The matcher table (also in the PR): saved type -> icon.
+  var B12_MATCH = [['Center console', 'center-console'], ['Sportfish', 'sportfish'], ['Walkaround', 'walkaround'], ['Express cruiser', 'express-cruiser'],
+    ['Trawler', 'trawler'], ['Sailboat', 'sailboat'], ['Power catamaran', 'power-catamaran'], ['Sailing catamaran', 'sailing-catamaran'],
+    ['Catamaran', 'power-catamaran'], ['Leopard sailing cat', 'sailing-catamaran'], ['Hatteras convertible', 'sportfish'], ['Grand Banks 42', 'trawler'],
+    ['Sea Ray Sundancer', 'express-cruiser'], ['Intrepid 310 walkaround', 'walkaround'], ['Boston Whaler', 'walkaround'], ['', 'walkaround'], [undefined, 'walkaround']];
+  check('boat types: the matcher on the saved type (chip names, then keywords, else the walkaround)', function () {
+    needBI();
+    B12_MATCH.forEach(function (c) { eq(CS.iconFor(c[0]), c[1], JSON.stringify(c[0])); });
+  });
+  check('boat types: the matcher ignores case and spaces; "cat" and "cc" only as words; specific before general', function () {
+    needBI();
+    eq(CS.iconFor('  center   CONSOLE '), 'center-console'); eq(CS.iconFor('SAILBOAT'), 'sailboat');
+    eq(CS.iconFor('Contender 31 CC'), 'center-console'); eq(CS.iconFor('Accord'), 'walkaround', '"cc" inside a word');
+    eq(CS.iconFor('Twin cat'), 'power-catamaran'); eq(CS.iconFor('Bobcat'), 'walkaround', '"cat" inside a word');
+    eq(CS.iconFor('Aquila power cat'), 'power-catamaran'); eq(CS.iconFor('sail cat'), 'sailing-catamaran');
+    eq(CS.iconFor('Sailing catamaran 40'), 'sailing-catamaran'); eq(CS.iconFor('Catalina sloop'), 'sailboat');
+    eq(CS.iconFor('Downeast lobster boat'), 'trawler'); eq(CS.iconFor('Cabin cruiser'), 'express-cruiser');
+    eq(CS.iconFor('Cuddy'), 'walkaround'); eq(CS.iconFor('Bay boat'), 'center-console'); eq(CS.iconFor('Skiff'), 'center-console');
+    eq(CS.iconFor(null), 'walkaround'); eq(CS.iconFor(42), 'walkaround');
+  });
+  check('boat types: saved "Catamaran" is read as a power catamaran and never rewritten', function () {
+    needBI();
+    var v = SF.fromSaved({ boat: { name: 'Goof', type: 'Catamaran' } });
+    eq(v.type, 'Catamaran', 'shown as saved');
+    var r = SF.validate(Object.assign(form({}), { type: v.type, name: 'Goof', cruise: '20' }));
+    ok(!('type' in r.parts.boat), 'saved again without a pick: ' + JSON.stringify(r.parts.boat));
+    eq(CS.iconFor(v.type), 'power-catamaran');
+  });
+  check('boat types: a type picked on the Setup page is saved (chip or typed)', function () {
+    var r = SF.validate(form({ type: 'Trawler', typePicked: true }));
+    eq(r.parts.boat.type, 'Trawler');
+    var t = SF.validate(form({ type: '  Grand Banks 42 ', typePicked: true }));
+    eq(t.parts.boat.type, 'Grand Banks 42');
+    var n = SF.validate(form({ type: '', typePicked: true }));
+    ok(!('type' in n.parts.boat), 'an empty pick saves nothing: ' + JSON.stringify(n.parts.boat));
+  });
+  check('Describe your boat: the new type words land on the Setup chips', function () {
+    eq(DB12.parse('31 ft sailing catamaran').type, 'Sailing catamaran');
+    eq(DB12.parse('40 ft sailing cat').type, 'Sailing cat');
+    eq(DB12.parse('38 ft power catamaran').type, 'Power catamaran');
+    eq(CS.iconFor(DB12.parse('40 ft sailing cat').type), 'sailing-catamaran');
+    eq(CS.iconFor(DB12.parse('a 34 ft sportfish').type), 'sportfish');
   });
 
   // ---- Run ----

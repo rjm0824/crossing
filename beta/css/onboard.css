@@ -247,3 +247,16 @@ a.ob-next{display:flex;align-items:center;justify-content:center;text-decoration
 .ftag.check{color:var(--ob-warn);background:var(--ob-warnbg)}
 .obfield.filled input{border:2px solid var(--ob-warn)}
 :root[data-look=night] .ftag.check{background:transparent;border:1px solid var(--edge)}
+/* Boat type (Batch 12b): chips with the boat's map picture; "Something else" opens a box. */
+.typechips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tchip{min-height:56px;border:2px solid var(--edge);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);font:inherit;font-size:15px;font-weight:600;line-height:1.2;text-align:left;display:flex;align-items:center;gap:8px;padding:4px 10px 4px 6px;cursor:pointer}
+.tchip img{flex:none;width:44px;height:44px;object-fit:contain}
+.tchip.other{padding-left:12px}
+.tchip.on{border-color:var(--ob-accent);background:var(--tint)}
+.tchip:focus-visible{outline:3px solid var(--ob-accent);outline-offset:2px}
+.obtype.filled .tchip.on,.obtype.filled input{border:2px solid var(--ob-warn)}
+.typemap{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;color:var(--ob-ink)}
+.typemap img{flex:none;width:44px;height:44px;object-fit:contain}
+@media (max-width:300px){.typechips{grid-template-columns:minmax(0,1fr)}}
+:root[data-look=night] .tchip.on{background:var(--ob-panel)}
+:root[data-look=night] .tchip img,:root[data-look=night] .typemap img{filter:grayscale(1) brightness(.55) sepia(1) hue-rotate(-40deg) saturate(8) brightness(.75)}
