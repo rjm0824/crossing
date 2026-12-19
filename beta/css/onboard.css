@@ -111,6 +111,8 @@ button,input{font:inherit}
 .presets button{min-height:60px;border:2px solid var(--ob-line);border-radius:12px;background:var(--ob-panel);color:var(--ob-ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
 .presets button.on{border-color:var(--ob-accent);background:var(--tint)}
 .presets b{font-size:15px}.presets small{font-size:14px;color:var(--ob-soft)}
+/* Very narrow (200 % text on a phone): one preset a row, so "Experienced" never pushes the page sideways (Batch 15). */
+@media (max-width:300px){.presets{grid-template-columns:minmax(0,1fr)}}
 .stepper{background:var(--ob-panel);border:1px solid var(--ob-line);border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .stepper span{display:block;font-size:14px;color:var(--ob-soft)}.stepper b{font-size:22px}
 .pm{display:flex;gap:8px}

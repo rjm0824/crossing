@@ -1732,6 +1732,8 @@ SCENARIOS.push({ name: 'Tour: reduced motion: cards change with no slide', size:
 // tracking page or in a panel over Live. These open a fresh phone (freshTips).
 var TIP_TEXT = {};
 require('../js/tips.js').LIST.forEach(function (t) { TIP_TEXT[t.id] = t.text; });
+// The seeded trips are practice trips: the Family tip points at the practice message (Batch 15).
+var TIP_PRACTICE = require('../js/tips.js').LIST.filter(function (t) { return t.id === 'family-link'; })[0].practice.text;
 function tipInfo(page, targetSel) {
   return page.evaluate(function (targetSel) {
     var tips = document.querySelectorAll('.cxtip');
@@ -1765,7 +1767,7 @@ function tipPlaced(t, id, opts) {
   opts = opts || {};
   ok(t.n === 1, t.n + ' tips showing');
   ok(t.id === id, 'tip ' + t.id + ', wanted ' + id);
-  ok(t.text === TIP_TEXT[id], 'text: ' + t.text);
+  ok(t.text === (opts.text || TIP_TEXT[id]), 'text: ' + t.text);
   ok(t.role === 'dialog', 'role ' + t.role);
   ok(t.gotText === 'Got it' && t.gotH >= 44 && t.gotW >= 44, 'Got it ' + px(t.gotW) + ' x ' + px(t.gotH));
   ok(t.font >= 14, 'text ' + t.font + ' px');
@@ -1814,7 +1816,7 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
   SCENARIOS.push({ name: 'Tips: Family tab during a trip, fresh phone: one tip at Share again (' + scheme + ')', size: 'phone',
     opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar', scheme: scheme }, run: async function (page) {
     await waitTip(page);
-    tipPlaced(await tipInfo(page, '#famShare'), 'family-link');
+    tipPlaced(await tipInfo(page, '#famLinkHead'), 'family-link', { text: TIP_PRACTICE });
     await tipShot(page, 'tip-family-' + scheme);
   } });
 });
@@ -1839,7 +1841,7 @@ async function tipShot(page, name) { if (SHOTS) await page.screenshot({ path: pa
   } });
   SCENARIOS.push({ name: 'Tips: Family tab tip placed right at ' + size, size: size, opts: { freshTips: true, file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
     await waitTip(page);
-    tipPlaced(await tipInfo(page, '#famShare'), 'family-link');
+    tipPlaced(await tipInfo(page, '#famLinkHead'), 'family-link', { text: TIP_PRACTICE });
     if (SHOTS) await tipShot(page, 'tip-' + size + '-family');
   } });
 });
@@ -1974,12 +1976,12 @@ SCENARIOS.push({ name: 'Tips: in a panel over Live only the Family tip shows (Pl
   var f = page.frameLocator('.lp iframe');
   await f.locator('.cxtip').waitFor({ timeout: 5000 });
   var t = await page.frames().find(function (x) { return /family-tab/.test(x.url()); }).evaluate(function () {
-    var tip = document.querySelector('.cxtip'), r = tip.getBoundingClientRect(), s = document.getElementById('famShare').getBoundingClientRect();
+    var tip = document.querySelector('.cxtip'), r = tip.getBoundingClientRect(), s = document.getElementById('famLinkHead').getBoundingClientRect();
     return { n: document.querySelectorAll('.cxtip').length, id: tip.getAttribute('data-tip'), text: tip.querySelector('p').textContent, below: r.top >= s.bottom - 0.5 || r.bottom <= s.top + 0.5 };
   });
   ok(t.n === 1 && t.id === 'family-link', 'no Family tip in the panel: ' + JSON.stringify(t));
-  ok(t.text === TIP_TEXT['family-link'], 'text: ' + t.text);
-  ok(t.below, 'the tip covers Share again');
+  ok(t.text === TIP_PRACTICE, 'text: ' + t.text);
+  ok(t.below, 'the tip covers the Tracking link heading');
   ok((await tipInfo(page)).n === 0, 'a tip showed on Live under the panel');
   await f.locator('.cxtip .cxgot').click();
   var saved = await page.evaluate(function () { return localStorage.getItem('cx:beta:tipsSeen'); });
@@ -2085,7 +2087,7 @@ SCENARIOS.push({ name: 'new version: no reload while a tip is open; it reloads a
     await f.locator('.cxtip').waitFor({ timeout: 8000 });
     var ft = await f.locator('.cxtip').getAttribute('data-tip');
     ok(ft === 'family-link', 'Family panel tip: ' + ft);
-    var fb = await f.locator('.cxtip').boundingBox(), sb = await f.locator('#famShare').boundingBox();
+    var fb = await f.locator('.cxtip').boundingBox(), sb = await f.locator('#famLinkHead').boundingBox();   // a practice trip (Batch 15)
     ok(fb.y >= sb.y + sb.height - 0.5 || fb.y + fb.height <= sb.y + 0.5, 'the Family tip covers Share again ' + JSON.stringify([fb, sb]));
     ok(await f.locator('.cxtip').count() === 1 && (await tipInfo(page)).n === 0, 'more than one tip');
     await page.waitForTimeout(250);
@@ -3922,13 +3924,10 @@ SCENARIOS.push({ name: 'B13 review: a trip picked up from another device, or one
   await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(500);
   ok(!(await page.$eval('#linkLine', function (e) { return e.checkVisibility(); })), 'a trip from before the update says not sent yet');
 } });
-SCENARIOS.push({ name: 'B13 review: Family tab in a practice run shows no link, no Copy or Open; Share again only says it works for a real trip', size: 'phone', shot: 'b13-family-tab-practice',
+SCENARIOS.push({ name: 'B13 review: Family tab in a practice run shows no link, no Copy, Open or Share again (Batch 15)', size: 'phone', shot: 'b13-family-tab-practice',
   opts: { file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
   var st = await page.evaluate(function () { var v = function (id) { return document.getElementById(id).checkVisibility(); }; return { link: document.getElementById('famLink').textContent, copy: v('famCopy'), open: v('famOpen'), share: v('famShare') }; });
-  ok(st.link === 'Practice trip: the link only works for a real trip.' && !st.copy && !st.open && st.share, JSON.stringify(st));
-  await page.click('#famShare'); await page.waitForTimeout(200);
-  var r = await page.$eval('#famResult', function (e) { return e.textContent; });
-  ok(r === 'Practice trip: the link only works for a real trip.', 'share: ' + r);
+  ok(st.link === 'Practice trip: the link only works for a real trip.' && !st.copy && !st.open && !st.share, JSON.stringify(st));   // Share again hidden since Batch 15
   ok(await page.evaluate(function () { return localStorage.getItem('cx:beta:linkSent'); }) === null, 'practice share marked the link as sent');
 } });
 SCENARIOS.push({ name: 'B13 review: a practice family link never asks the tracker', size: 'phone', shot: 'b13-family-practice-link',
@@ -4749,6 +4748,56 @@ PLAN_SCENARIOS.push({ name: 'B15 Plan: day chips and Best-day cards say which da
   });
   ok(t.cap && /hour by hour/i.test(t.cap) && t.capW <= 1, 'caption (visually hidden, the card has its heading): ' + t.cap + ', ' + t.capW + ' px wide');
   ok(t.th.length >= 5 && t.th.every(function (x) { return x === 'col' || x === 'row'; }), 'th scope: ' + JSON.stringify(t.th));
+} });
+// Item 10, small things.
+SCENARIOS.push({ name: 'B15 Family tab in a practice trip: no Share again; the practice message says the link only works for a real trip', size: 'phone', shot: 'b15-family-tab-practice',
+  opts: { file: 'family-tab.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var st = await page.evaluate(function () { var v = function (id) { return document.getElementById(id).checkVisibility(); }; return { link: document.getElementById('famLink').textContent, share: v('famShare'), copy: v('famCopy'), open: v('famOpen'), note: document.getElementById('famTrip').innerText }; });
+  ok(!st.share && !st.copy && !st.open, 'buttons in practice: ' + JSON.stringify(st));
+  ok(st.link === 'Practice trip: the link only works for a real trip.', 'link: ' + st.link);
+  ok(!/^Share again sends/m.test(st.note) && /On a real trip, Share again sends/.test(st.note), 'the note under it: ' + st.note);
+} });
+SCENARIOS.push({ name: 'B15 Menu: My Boat and Setup say what each holds', size: 'phone', opts: { noTrip: true, file: 'menu.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var r = await page.evaluate(function () { function sm(href) { var a = document.querySelector('#menuList a[href="' + href + '"]'); return a ? a.querySelector('small').textContent : null; } return { setup: sm('setup.html'), boat: sm('boat.html') }; });
+  eq(r.setup, 'Boat basics, limits, route, followers', 'Setup row');
+  eq(r.boat, 'Make, colour, marina, papers', 'My Boat row');
+} });
+['light', 'dark', 'night'].forEach(function (look) {
+  SCENARIOS.push({ name: 'B15 Live Start, Adjust: "Hide my home" is the same switch as Setup and Settings (' + look + ')', size: 'phone', shot: look === 'dark' ? 'b15-hide-home' : null,
+    opts: { noTrip: true, waitFor: '#ready:not([hidden])', look: look, scheme: look === 'light' ? 'light' : 'dark' }, run: async function (page) {
+    await page.click('#adjBtn'); await page.waitForTimeout(200);
+    var g = function () { return page.evaluate(function () {
+      var i = document.getElementById('hideStart'), cs = getComputedStyle(i), r = i.getBoundingClientRect(), l = i.closest('label').getBoundingClientRect();
+      var go = getComputedStyle(document.documentElement).getPropertyValue('--go').trim();
+      var probe = document.createElement('span'); probe.style.color = go; document.body.appendChild(probe); var goRgb = getComputedStyle(probe).color; probe.remove();
+      return { role: i.getAttribute('role'), app: cs.appearance, w: r.width, h: r.height, bg: cs.backgroundColor, go: goRgb, checked: i.checked, row: l.height };
+    }); };
+    var a = await g();
+    ok(a.role === 'switch' && a.app === 'none' && a.w >= 44 && a.h >= 26 && a.row >= 44, 'not a switch: ' + JSON.stringify(a));
+    ok(!a.checked && a.bg !== a.go, 'off looks on: ' + JSON.stringify(a));
+    await page.click('label:has(#hideStart)'); await page.waitForTimeout(400);
+    var b = await g();
+    ok(b.checked && b.bg === b.go, 'on is not the green (go) colour: ' + JSON.stringify(b));
+    if (SHOTS && look === 'dark') await page.locator('label:has(#hideStart)').screenshot({ path: path.join(SHOTS, 'phone-b15-hide-home-on.png') });
+  } });
+});
+// 200 % text: the bottom bar's words never touch, and Setup never scrolls sideways.
+SCENARIOS.push({ name: 'B15 200% text: the bottom bar labels do not touch', size: 'text200', opts: { noTrip: true, file: 'menu.html', waitFor: 'nav.tabbar' }, run: async function (page) {
+  var r = await page.evaluate(function () {
+    return Array.prototype.map.call(document.querySelectorAll('nav.tabbar a'), function (a) {
+      var rg = document.createRange(); rg.selectNodeContents(a); var b = rg.getBoundingClientRect(); return { t: a.textContent.trim(), l: b.left, r: b.right };
+    });
+  });
+  for (var i = 1; i < r.length; i++) ok(r[i].l - r[i - 1].r >= 2, '"' + r[i - 1].t + '" and "' + r[i].t + '" are ' + px(r[i].l - r[i - 1].r) + ' apart: ' + JSON.stringify(r));
+} });
+SCENARIOS.push({ name: 'B15 200% text: Setup (the one-page form) never scrolls sideways', size: 'text200', opts: { blank: true, noTrip: true, file: 'setup.html', waitFor: '.ob' }, run: async function (page) {
+  var b = await page.$('#obStart'); if (b) { await b.click(); await page.waitForSelector('#f_name'); await page.waitForTimeout(400); }
+  var r = await page.evaluate(function () {
+    var vw = document.documentElement.clientWidth, bad = [];
+    document.querySelectorAll('body *').forEach(function (e) { if (!e.checkVisibility() || e.closest('.leaflet-container')) return; var x = e.getBoundingClientRect(); if (x.width && x.right > vw + 1) bad.push((e.id || e.className || e.tagName) + ' ' + Math.round(x.right)); });
+    return { vw: vw, sw: document.documentElement.scrollWidth, bad: bad.slice(0, 8) };
+  });
+  ok(r.sw <= r.vw + 1 && !r.bad.length, 'sideways: ' + JSON.stringify(r));
 } });
 
 async function runPlan(browser, base, report, shot) {

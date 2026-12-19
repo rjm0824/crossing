@@ -166,6 +166,14 @@ body.tp{
 .tp .stepper b{min-width:84px;text-align:center;font-size:18px}
 .tp label.switch{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:600}
 .tp label.switch input{width:26px;height:26px;accent-color:var(--go);flex:none}
+/* Batch 15: the same green switch as Setup and Settings (a pill; on = the GO colour), still a real checkbox. */
+.tp label.switch{justify-content:space-between}
+.tp label.switch input[role=switch]{-webkit-appearance:none;appearance:none;order:2;position:relative;width:52px;height:32px;margin:0;border-radius:999px;background:var(--field);border:2px solid var(--inedge);box-sizing:border-box;cursor:pointer;transition:background .15s}
+.tp label.switch input[role=switch]::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--soft);transition:left .15s}
+.tp label.switch input[role=switch]:checked{background:var(--go);border-color:var(--go)}
+.tp label.switch input[role=switch]:checked::before{left:23px;background:var(--ongo)}
+.tp label.switch input[role=switch]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.tp label.switch input[role=switch],.tp label.switch input[role=switch]::before{transition:none}}
 .tp input[type=password],.tp input[type=text]{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--inedge);background:var(--field);color:var(--ink)}
 .tp .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tp .stats span{display:block;font-size:14px;color:var(--soft)}

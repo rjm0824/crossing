@@ -1039,6 +1039,8 @@
     eq(by['live-trip'], 'Stop sharing and Copy tracking link always stay in the bar at the bottom. Trip tools, above that bar, has the rest.');   // Batch 15: no "here" or "just above"
     eq(by.family, 'Tap Share again to send the tracking link to the people who follow you. They need no app.');
     eq(TI.LIST[3].target, '#famShare', 'the Family tip points at Share again');
+    eq(TI.LIST[3].practice.target, '#famLinkHead', 'in a practice trip, at the practice message (Batch 15)');
+    ok(TI.LIST[3].practice.text.length <= 120 && !/Tap Share again/.test(TI.LIST[3].practice.text), TI.LIST[3].practice.text);
     TI.LIST.forEach(function (t) {
       ok(t.text.length <= 120, t.id + ' is ' + t.text.length + ' characters');
       ok(!BANNED.test(t.text), t.id + ' uses the banned word');
