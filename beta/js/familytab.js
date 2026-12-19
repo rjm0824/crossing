@@ -65,13 +65,17 @@
       say('famWhen', 'Trip ended at ' + t(trip.endedAt) + '. Followers see how it ended, with no position, until about ' + t(trip.endedAt + LINK_OPEN_MS) + '. Then the link closes.');
     }
     // A practice trip's link only works for a real trip (review fix): it is never
-    // shown, copied or opened. Share again stays where it is (the Family tip
-    // points at it) and only says so.
+    // shown, copied or opened, and Share again is hidden (Batch 15; the Family tip
+    // points at this message instead).
     $('famLink').textContent = trip.practice ? PRACTICE_LINK : familyLink();
     if (trip.practice) $('famLink').style.fontFamily = 'inherit';
     $('famOpen').href = trip.practice ? '#' : familyLink();
     show('famCopy', !trip.practice); show('famOpen', !trip.practice);
-    show('famShare', underway);   // nothing new to share once the trip is over
+    // Nothing new to share once the trip is over, and nothing to send in a practice trip (Batch 15).
+    show('famShare', underway && !trip.practice);
+    $('famTrip').setAttribute('data-underway', underway ? '1' : '');
+    $('famTrip').setAttribute('data-practice', trip.practice ? '1' : '');
+    if (trip.practice) say('famShareNote', 'On a real trip, Share again sends your followers the tracking link. Nothing from a practice trip is sent.');
   }
 
   // The Live screen's "Tracking link not sent yet" line goes once the link has gone

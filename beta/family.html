@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Follow the boat · Crossing</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/look.css?v=r11e">
-<link rel="stylesheet" href="css/app.css?v=d14b">
+<link rel="stylesheet" href="css/look.css?v=p15c">
+<link rel="stylesheet" href="css/app.css?v=p15c">
 </head>
 <body class="tp">
 <div class="preview" title="A test version of the tracking page">BETA · Test version of the tracking page</div>
@@ -20,13 +20,16 @@
 <main>
   <div class="alert" id="odAlert" hidden role="alert">
     <b id="odHead"></b>
-    <span id="odWhere"></span>
-    <span id="odPos"></span>
     <span>This page cannot call for help. If you are worried:</span>
     <ol class="odSteps">
       <li id="odStep1">Try calling the captain first.</li>
-      <li>No answer: call the US Coast Guard on <a href="tel:+18336427271">(833) 642-7271</a> (24 hours) or <a href="tel:911">911</a>, and read them the position above.</li>
+      <li>No answer: call the US Coast Guard (24 hours) or 911 with a button below, and read them the position.</li>
     </ol>
+    <div id="odPosBox" class="odPos"><span id="odWhere"></span> <span id="odPos"></span></div>
+    <div class="callBtns">
+      <a class="callbtn" href="tel:+18336427271">Call the Coast Guard <span class="nw">(833) 642-7271</span></a>
+      <a class="callbtn" href="tel:911">Call 911</a>
+    </div>
   </div>
   <div class="note" id="unavail" hidden role="status"></div>
   <div class="note" id="planChange" hidden role="status"></div>
@@ -47,6 +50,17 @@
     <span class="sub" id="calm" hidden></span>
     <span class="sub" id="selfUpd" hidden></span>
   </div>
+  <div class="card worry" id="worry" hidden>
+    <b>If you are worried:</b>
+    <ol class="odSteps">
+      <li id="worryStep1">Try calling the captain first.</li>
+      <li id="worryStep2">No answer: call the US Coast Guard (24 hours) or 911, and read them the last known position above.</li>
+    </ol>
+    <div class="callBtns">
+      <a class="callbtn" href="tel:+18336427271">Call the Coast Guard <span class="nw">(833) 642-7271</span></a>
+      <a class="callbtn" href="tel:911">Call 911</a>
+    </div>
+  </div>
   <div id="newTripBox" hidden><button type="button" class="bigbtn" id="newTripBtn">Open the new trip</button></div>
   <button type="button" class="bigbtn plain" id="remindBtn" hidden></button>
   <div class="result" id="remindResult" aria-live="polite"></div>
@@ -61,12 +75,12 @@
 <script src="js/trip-math.js?v=r11e"></script>
 <script src="js/boat-speed.js?v=r11e"></script>
 <script src="js/tracker-api.js?v=20261216"></script>
-<script src="js/rainahead.js?v=d14b"></script>
-<script src="js/radar.js?v=d14b"></script>
-<script src="js/tripmap.js?v=d14b"></script>
+<script src="js/rainahead.js?v=p15b"></script>
+<script src="js/radar.js?v=p15b"></script>
+<script src="js/tripmap.js?v=p15b"></script>
 <script src="js/calendar.js?v=20261128"></script>
-<script src="js/trip-events.js?v=ux2"></script>
-<script src="js/family.js?v=r11e"></script>
+<script src="js/trip-events.js?v=p15c"></script>
+<script src="js/family.js?v=p15c"></script>
 <script src="js/self-update.js?v=w6b"></script>
 </body>
 </html>

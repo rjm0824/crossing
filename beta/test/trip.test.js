@@ -886,6 +886,33 @@
     eq(TE.lockNoteMode({ at: 1765900000000, trip: 'k1' }, true, 'k2'), 'line');
     eq(TE.lockNoteMode('1765900000000', true, 'k1'), 'line');
   });
+  check('Tips: the Live bar tip says where the buttons are without "here" or "just above" (Batch 15)', function () {
+    var t = TI.LIST.filter(function (x) { return x.id === 'live-bar'; })[0].text;
+    ok(!/\bhere\b/.test(t) && !/just above/.test(t) && /bottom/.test(t) && /Trip tools/.test(t), t);
+  });
+  // Batch 15: the full note shows for the first minute of the trip, then one line.
+  check('lockNoteMode: one line once the full note has shown for a minute on this trip', function () {
+    var at = 1765900000000;
+    eq(TE.lockNoteMode({ at: at, trip: 'k1' }, true, 'k1', at + 30e3), 'full', 'half a minute in');
+    eq(TE.lockNoteMode({ at: at, trip: 'k1' }, true, 'k1', at + 61e3), 'line', 'after a minute');
+    eq(TE.lockNoteMode({ at: at, trip: 'k1' }, false, 'k1', at + 61e3), 'warn', 'the warning never folds');
+  });
+  // Batch 15: Settings › Overdue time and Keep screen on reach Live.
+  check('livePrefs: the saved overdue time and keep-awake, else 80 min and on', function () {
+    eq(JSON.stringify(TE.livePrefs(null)), '{"overdueMin":80,"keepAwake":true}');
+    eq(JSON.stringify(TE.livePrefs('not json')), '{"overdueMin":80,"keepAwake":true}');
+    eq(JSON.stringify(TE.livePrefs('{"overdueMin":120,"keepAwake":false,"intervalMin":30}')), '{"overdueMin":120,"keepAwake":false}');
+    eq(JSON.stringify(TE.livePrefs('{"overdueMin":45,"keepAwake":"no"}')), '{"overdueMin":80,"keepAwake":true}', 'only values on the list');
+    [30, 60, 80, 120].forEach(function (m) { eq(TE.livePrefs(JSON.stringify({ overdueMin: m })).overdueMin, m); });
+  });
+  check('overdueAfter: planned arrival plus the chosen overdue time and any 30-minute steps, never before the arrival', function () {
+    var p = 1765900000000, MIN = 60e3;
+    eq(TE.overdueAfter(p, 80, 0), p + 80 * MIN);
+    eq(TE.overdueAfter(p, 120, 0), p + 120 * MIN, 'two hours');
+    eq(TE.overdueAfter(p, 30, 1), p + 60 * MIN, '30 min plus one step');
+    eq(TE.overdueAfter(p, 30, -2), p, 'never before the planned arrival');
+    eq(TE.overdueAfter(p, undefined, 0), p + 80 * MIN, 'no setting: 80 min');
+  });
   check('lockNoteMode: warns whenever the stay-awake request is not held, even when seen', function () {
     eq(TE.lockNoteMode('', false, 'k1'), 'warn');
     eq(TE.lockNoteMode({ at: 1, trip: 'k1' }, false, 'k1'), 'warn');
@@ -1110,9 +1137,11 @@
     var by = {}; TI.LIST.forEach(function (t) { by[t.place] = t.text; });
     eq(by.plan, 'This is the call for the selected day and time. It\'s a planning aid: you decide.');
     eq(by['live-ready'], 'Start sharing here. Adjust this trip below changes overdue time, when you left and your home port.');
-    eq(by['live-trip'], 'Stop sharing and Copy tracking link are always here. Trip tools, just above, has the rest.');
+    eq(by['live-trip'], 'Stop sharing and Copy tracking link always stay in the bar at the bottom. Trip tools, above that bar, has the rest.');   // Batch 15: no "here" or "just above"
     eq(by.family, 'Tap Share again to send the tracking link to the people who follow you. They need no app.');
     eq(TI.LIST[3].target, '#famShare', 'the Family tip points at Share again');
+    eq(TI.LIST[3].practice.target, '#famLinkHead', 'in a practice trip, at the practice message (Batch 15)');
+    ok(TI.LIST[3].practice.text.length <= 120 && !/Tap Share again/.test(TI.LIST[3].practice.text), TI.LIST[3].practice.text);
     TI.LIST.forEach(function (t) {
       ok(t.text.length <= 120, t.id + ' is ' + t.text.length + ' characters');
       ok(!BANNED.test(t.text), t.id + ' uses the banned word');

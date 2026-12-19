@@ -57,7 +57,52 @@
   var ARRIVE_GAP_MS = 5000;
 
   // ---- Small helpers ----
-  function show(id, on) { $(id).hidden = !on; }
+  function show(id, on) {
+    var el = $(id);
+    if (el.tagName === 'DIALOG' && el.classList.contains('dialog')) { modal(el, on); return; }
+    el.hidden = !on;
+  }
+  // The confirmation boxes (Stop sharing, You're in?, Change destination, Delete and the hand-over
+  // questions) are real modal dialogs, like Trip tools (Batch 15): the page behind is switched off,
+  // Tab stays inside, Escape picks the "don't do it" button and focus goes back to the button that opened it.
+  var CANCEL = { stopDialog: 'stopNo', arrDialog: 'arrNo', destDialog: 'destCancel', delDialog: 'delNo', tookDialog: 'tookKeep', handAskDialog: 'handAskKeep' };
+  function modal(d, on) {
+    var isOpen = !!d.open || d.hasAttribute('open');
+    if (on) {
+      d.hidden = false;
+      if (isOpen) return;
+      d._back = document.activeElement;
+      try { if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); } catch (e) { d.setAttribute('open', ''); }
+      return;
+    }
+    d.hidden = true;
+    if (!isOpen) return;
+    var back = d._back; d._back = null;
+    if (typeof d.close === 'function') d.close(); else d.removeAttribute('open');
+    var a = document.activeElement;
+    if (back && back.isConnected && back.getClientRects().length && (!a || a === document.body || d.contains(a))) {
+      try { back.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+  // Tab and Shift+Tab go round inside an open box (the browser would otherwise leave it for its own bar).
+  function trapTab(d) {
+    d.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') return;
+      var list = Array.prototype.filter.call(d.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'), function (x) {
+        return !x.disabled && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden';
+      });
+      if (!list.length) return;
+      var first = list[0], last = list[list.length - 1], a = document.activeElement;
+      if (e.shiftKey && (a === first || !d.contains(a))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !d.contains(a))) { e.preventDefault(); first.focus(); }
+    });
+  }
+  Object.keys(CANCEL).forEach(function (id) {
+    var d = $(id);
+    if (!d || d.tagName !== 'DIALOG') return;
+    d.addEventListener('cancel', function (e) { e.preventDefault(); $(CANCEL[id]).click(); });
+    trapTab(d);
+  });
   function text(id, s) { $(id).textContent = s; }
   function setResult(el, s, kind) { el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : '') + (el.classList.contains('odResult') ? ' odResult' : ''); }
   // Times in this device's own time zone (RJ, Nov 25). tz() adds the zone's
@@ -129,9 +174,12 @@
     var hours = TripMath.lineLength(RULES.points) / CRUISE;
     return Math.ceil((Date.now() + hours * HOUR) / MIN) * MIN;
   }
+  // Settings › Overdue time and Keep screen on (Batch 15), read fresh each time (a change in
+  // Settings applies to the next trip started; Keep screen on applies at once).
+  function prefs() { var raw = null; try { raw = localStorage.getItem('cx:beta:prefs'); } catch (e) {} return TripEvents.livePrefs(raw); }
   function overdueFor(planned) {
     if (PRACTICE_URL && OVERDUE_TEST) return planned + MIN;
-    return Math.max(planned, planned + 80 * MIN + odSteps * 30 * MIN);
+    return TripEvents.overdueAfter(planned, prefs().overdueMin, odSteps);
   }
   function renderReady() {
     var tr = TYPE === 'track';
@@ -532,7 +580,7 @@
       lastRecordT: 0,
       endRule: body.endRule || { kind: 'route' }, passedLast: false,
       type: body.type === 'track' ? 'track' : 'crossing', hideTrail: !!body.hideTrail,
-      boat: body.boat, captain: body.captain, leftAt: body.leftAt || null, linkSent: false
+      boat: body.boat, captain: body.captain, leftAt: body.leftAt || null, linkSent: false, overdueMin: prefs().overdueMin
     };
     if (TripMath.isGood(reading)) trip.startPoint = { lat: reading.lat, lon: reading.lon };
     saveTrip();
@@ -698,7 +746,7 @@
     tripScreen(true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
-      (trip.practice ? ' · practice run, the boat is made up' : ''));
+      (trip.practice ? ' · practice, made-up boat' : ''));
     text('every', trip.practice ? 'every 5 seconds (practice)' : 'every minute while moving');
     text('doorLive', DOOR === 'home' ? 'Tracking from your Home Screen icon: come back to the trip through the same icon.'
       : 'Tracking in Safari: come back to the trip through this Safari tab, not the Home Screen icon.');
@@ -743,6 +791,7 @@
     if (typeof tools.showModal === 'function') tools.showModal(); else tools.setAttribute('open', '');
   };
   $('toolsClose').onclick = function () { closeTools(); $('toolsBtn').focus(); };
+  trapTab(tools);
   tools.addEventListener('cancel', function () { setTimeout(function () { $('toolsBtn').focus(); }, 0); });
   tools.addEventListener('click', function (e) {
     if (e.target === tools) {          // the sheet's own padding, or the dimmed page around it
@@ -783,11 +832,9 @@
     m.style.height = '';
     mapMax = m.offsetHeight;                            // the CSS height is the most it gets
     var sc = document.getElementById('scroller');      // the page scrolls in here (frame.js, F9)
-    // The view tabs and dots sit under Trip tools (Batch 9): room for them too when there is any.
-    // Measured from the Live view's own place (Trip tools is its last line), whichever view
-    // shows: a long Route weather list must not squeeze the map.
-    var vt = document.querySelector('#views .viewTabs');
-    var low = tb.getBoundingClientRect().bottom + (vt && vt.offsetHeight ? vt.offsetHeight + (parseFloat(getComputedStyle(vt.parentNode).rowGap) || 0) : 0);
+    // The view tabs sit above the views (Batch 15), so Trip tools, the Live view's last line, is
+    // the lowest thing to fit, whichever view shows: a long Route weather list must not squeeze the map.
+    var low = tb.getBoundingClientRect().bottom;
     var room = window.innerHeight - barsH - 8 - (low + (sc ? sc.scrollTop : window.pageYOffset));
     // Never shorter than its buttons plus 60 px of map (they wrap at 200 % text).
     var btns = m.querySelector('.tm-btns');
@@ -840,7 +887,7 @@
       if (trip.type === 'track') {
         var fromHome = TripMath.distNm(cur, trip.endRule);
         text('sLeft', (fromHome < 10 ? Math.round(fromHome * 10) / 10 : Math.round(fromHome)) + ' nm');
-        text('sEta', t(trip.plannedArrival));
+        text('sEta', t(trip.plannedArrival)); $('sEta').dataset.v = '';
       } else {
         // The estimate follows the boat once it moves; before that, and while it
         // is stopped, it is at the cruise speed and says so. Never the overdue time.
@@ -849,7 +896,13 @@
         var est = BoatSpeed.estimate({ nowMs: now, leftNm: left, speedKt: sp, cruiseKt: CRUISE, everMoved: !!trip.movedAt, moving: movingNow });
         var noEta = !trip.newDest && trip.passedLast;
         text('lEta', noEta || est.basis === 'boat' ? 'Live arrival estimate' : 'Arrival at your ' + Math.round(CRUISE) + ' kt cruise');
-        text('sEta', noEta || !est.etaMs ? '–' : 'about ' + t(est.etaMs));
+        // "about" smaller than the time, so the big time keeps to one line (Batch 15).
+        var eta = $('sEta'), etaText = noEta || !est.etaMs ? '–' : t(est.etaMs);
+        if (eta.dataset.v !== etaText) {
+          eta.dataset.v = etaText; eta.textContent = '';
+          if (etaText !== '–') { var ab = document.createElement('small'); ab.textContent = 'about '; eta.appendChild(ab); }
+          eta.appendChild(document.createTextNode(etaText));
+        }
         keepLiveEta(noEta ? null : est, now);
       }
       text('sAcc', 'GPS accuracy ± ' + Math.round(cur.accM) + ' m' + (TripMath.isGood(cur) ? '' : ' · too rough to use'));
@@ -1105,7 +1158,7 @@
   function destOverdue() {
     var e = destPick ? destEstimate(destPick) : null;
     var base = e || Math.max(svcNow(), trip.plannedArrival);
-    return Math.max(svcNow() + 30 * MIN, Math.ceil((base + 80 * MIN + dOdSteps * 30 * MIN) / MIN) * MIN);
+    return Math.max(svcNow() + 30 * MIN, Math.ceil((base + (trip.overdueMin || 80) * MIN + dOdSteps * 30 * MIN) / MIN) * MIN);
   }
   function renderDest() {
     text('dOd', tz(destOverdue()));
@@ -1487,22 +1540,37 @@
   // =====================================================================
   var wakeLock = null, lastTick = Date.now(), pauseNote = '';
   var underway = function () { return !!trip && trip.status === 'underway'; };
+  var awakeShown = '';
   function showAwake() {
     var el = $('awake');
     if (!underway()) return;
     var awake = !!(wakeLock && !wakeLock.released);
-    var mode = TripEvents.lockNoteMode(store.get('lockNoteSeen'), awake, trip.tripKey);
+    var seen = store.get('lockNoteSeen');
+    // The full note shows for the first minute of the trip, then one line (Batch 15).
+    var mode = TripEvents.lockNoteMode(seen, awake, trip.tripKey, Date.now());
     var line = '<b>Keep this page open in front while sharing.</b>';
-    el.className = 'note' + (mode === 'line' ? ' quiet' : awake ? ' ok' : '');
-    if (mode === 'line') el.innerHTML = line;
+    var cls = 'note' + (mode === 'line' ? ' quiet' : awake ? ' ok' : ''), html;
+    if (!prefs().keepAwake) {
+      // Settings › Keep screen on is off (Batch 15): the captain chose it; say what it means.
+      cls = 'note';
+      html = '<b>Keep screen on is off</b> (Menu › Settings), so the screen may lock and pause sharing. ' + line;
+    } else if (mode === 'line') html = line;
     else {
-      el.innerHTML = (awake ? '<b>✓ Screen will stay awake</b> while sharing.' : '<b>' + WARN_ICON + ' The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never.')
-        + ' ' + line + ' Switching apps or tabs pauses it, even with the screen awake.';
-      if (mode === 'full' && !store.get('lockNoteSeen')) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
+      html = awake ? '<b>✓ Screen will stay awake.</b> ' + line + ' Other apps or tabs pause it.'
+        : '<b>' + WARN_ICON + ' The screen may lock.</b> Tap anywhere on this page, or set Settings › Display &amp; Brightness › Auto-Lock to Never. ' +
+          line + ' Switching apps or tabs pauses it, even with the screen awake.';
+      if (mode === 'full' && !(seen && typeof seen === 'object' && seen.trip === trip.tripKey)) store.set('lockNoteSeen', { at: Date.now(), trip: trip.tripKey });
     }
+    // Only a change is written (the note is a status: screen readers read each change).
+    var key = cls + '|' + html + '|' + pauseNote;
+    if (key === awakeShown) return;
+    awakeShown = key;
+    el.className = cls;
+    el.innerHTML = html;
     if (pauseNote) { var s = document.createElement('div'); s.textContent = pauseNote; el.appendChild(s); }
   }
   function keepAwake() {
+    if (!prefs().keepAwake) { releaseAwake(); showAwake(); return; }
     try {
       if ('wakeLock' in navigator && (!wakeLock || wakeLock.released) && document.visibilityState === 'visible') {
         navigator.wakeLock.request('screen').then(function (w) { wakeLock = w; w.addEventListener('release', showAwake); showAwake(); }, function () { wakeLock = null; showAwake(); });
@@ -1518,6 +1586,8 @@
     askOnce();
   }
   document.addEventListener('click', function () { if (underway() && (!wakeLock || wakeLock.released)) keepAwake(); });
+  // Keep screen on changed in Settings (a panel over Live, or another tab): hold or let go at once.
+  window.addEventListener('storage', function (e) { if (e.key === 'cx:beta:prefs' && underway()) keepAwake(); });
   // Pause notes (piece 1): going to the background tells followers at once
   // ("#paused", best effort, skips the queue: a late copy would land after
   // "back"); coming back sends "#back" through the queue so it always lands.
@@ -1542,6 +1612,7 @@
     if (!underway()) return;
     if (g > 2 * MIN) { resumed(g); return; }
     if (document.visibilityState === 'visible' && (!wakeLock || wakeLock.released)) keepAwake();
+    else showAwake();                  // the full note folds to one line after the first minute
     if (now - lastAny > ASK_GPS_MS && now - lastAsk > ASK_GPS_MS) askOnce();
     render();
   }, 30e3);
