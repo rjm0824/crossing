@@ -327,6 +327,13 @@ header{flex-wrap:wrap}
 .tp #live .stats b{font-size:24px;line-height:1.15;font-variant-numeric:tabular-nums}
 .tp #live .stats b small{font-size:15px;font-weight:600}
 @media (min-width:760px){.tp #live .stats b{font-size:30px}}
+/* A short phone (390 x 664 with Safari's bars): tighter spacing and 22 px numbers, so the bigger numbers,
+   the view switch above them and Trip tools still sit above the thumb bar with the map at its minimum (Batch 15). */
+@media (max-height:720px) and (max-width:759px){
+  .tp #live{gap:2px}.tp #live .views{gap:0}.tp #live .pane{gap:3px}
+  .tp #live .note{padding:3px 10px}.tp #live .tripStatus{padding:3px 12px}.tp #live .statsCard{padding:3px 12px}
+  .tp #live .stats b{font-size:22px;line-height:1.1}
+}
 .tp #live .stats span{line-height:1.25}
 .tp #live .toolsBtn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;padding:6px 14px;border-radius:14px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .tp #live .chev{flex:none;width:10px;height:10px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);margin-top:-5px}
