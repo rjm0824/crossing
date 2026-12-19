@@ -36,9 +36,10 @@ device sent and cannot call for help.
     The 100-position line is the processing-time check: afterwards, Worker →
     Metrics → **Median CPU time** should be under 10 ms (the free-plan limit).
 
-**Optional: rebuild only when this folder changes.** Today Cloudflare
-republishes after every merge to `main`, which is harmless and free. To narrow
-it: Settings → Builds → Build watch paths → Include: `tracker-service/*`.
+**Rebuild only when this folder changes (set Dec 18, 2026).** Settings →
+Builds → Build watch paths → Include: `tracker-service/*` (nothing else). So
+beta-only merges no longer republish the tracker during a trip. Checked: no
+deploy for PR #92. Undo: set Include back to `*`.
 
 **If a publish ever fails on a database change:** open the `crossing-preview`
 database → Console, paste the contents of the new file in `migrations/`, run
