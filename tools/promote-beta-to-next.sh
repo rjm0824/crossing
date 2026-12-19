@@ -44,6 +44,7 @@ RULES=(
   's{cx-beta-app-}{cx-next-app-}g|saved copy for no signal (cache) cx-beta-app- -> cx-next-app-'
   's{cx-beta}{cx-next}g|photo store (IndexedDB) cx-beta -> cx-next'
   's{BETA · trying new features, not the crossing copy}{PREVIEW · test copy, not the live page}g|banner text'
+  's{BETA · Test version of the tracking page}{PREVIEW · Test version of the tracking page}g|family page banner text (Batch 13)'
   's{BETA · }{PREVIEW · }g|page titles BETA · -> PREVIEW ·'
   's{background:#6d28d9;color:#fff}{background:#f2b33d;color:#231700}g|banner colour violet -> amber'
   's{\\/beta\\/}{\\/next\\/}g|path tests \/beta\/ -> \/next\/'
@@ -105,7 +106,8 @@ done
 for f in next/*.html; do
   # setup.html's banner is drawn by js/onboard.js.
   [ "$(basename "$f")" = setup.html ] && f=next/js/onboard.js
-  grep -q 'PREVIEW · test copy, not the live page' "$f" || { echo "FAIL  $f has no PREVIEW banner"; fail=1; }
+  want='PREVIEW · test copy, not the live page'; [ "$(basename "$f")" = family.html ] && want='PREVIEW · Test version of the tracking page'
+  grep -q "$want" "$f" || { echo "FAIL  $f has no PREVIEW banner"; fail=1; }
 done
 for f in next/js/*.js next/sw.js; do node --check "$f" || { echo "FAIL  $f does not load"; fail=1; }; done
 for s in tracker/ tracker-service/ original/ index.html; do

@@ -21,12 +21,13 @@ var Tour = (function () {
       'More detail, at the bottom of Plan, holds Get ready, Inside water, Fuel and arrival, and Check the sources.'] },
     { title: 'Live: start a trip', icon: 'start', text: [
       'When you leave, open the Live tab, check Where to and tap Start trip.',
+      'Your first trip asks for an invite code: ask the person who invited you for yours. Try a practice trip first from Live or Menu: no code, nothing sent.',
       'Adjust this trip, under the button, changes the overdue time, when you left and your home port.'] },
     { title: 'During a trip', icon: 'bar', text: [
       'Two buttons stay at the bottom: Stop sharing, and Copy tracking link.',
       'Everything else, like "All good" to family or adding an hour, is in Trip tools.'] },
     { title: 'Family follow along', icon: 'family', text: [
-      'Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again).',
+      'Nobody gets the link by itself: you send it after you start. Once your trip has started, send your tracking link with Trip tools \u203a Send tracking link, or from the Family tab (Share again).',
       'The people who follow you need no app.'],
       aid: 'Planning aid, not for navigation. The captain decides.' }
   ];

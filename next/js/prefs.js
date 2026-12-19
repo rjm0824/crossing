@@ -2,18 +2,20 @@
 // Saved on this device only, as cx:next:prefs = { intervalMin, overdueMin, keepAwake, wavePeriod }.
 // wavePeriod (Batch 8): "Count wave period in the GO call", off unless turned on;
 // the Plan page reads it at once (period.js).
-// Reached from Menu → Settings (Batch 8 review). The tracking settings are
-// NOT CONNECTED YET (RJ, Nov 26): the Live screen still uses 5 min, 80 min and
-// keep-awake on until live.js reads these values after the crossing.
+// Reached from Menu → Settings (Batch 8 review). Live reads Overdue time (for the next
+// trip started) and Keep screen on (at once) through TripEvents.livePrefs (Batch 15).
+// Tracking interval is kept but not shown: Live sends every minute while moving and every
+// 5 minutes when stopped, and the family page calls 20 minutes without news "quiet", so a
+// 10 or 30 minute interval needs the tracker and family page to know it first.
 (function () {
   var KEY = 'cx:next:prefs';
   function $(id) { return document.getElementById(id); }
   var GROUPS = [
     { id: 'intervalMin', title: 'Tracking interval', help: 'How often the boat\'s position is sent. Shorter uses more battery and data.',
-      opts: [[1, '1 min'], [5, '5 min'], [10, '10 min'], [30, '30 min']], def: 5 },
-    { id: 'overdueMin', title: 'Overdue time', help: 'How long after your planned arrival your followers see an overdue notice.',
+      opts: [[1, '1 min'], [5, '5 min'], [10, '10 min'], [30, '30 min']], def: 5, hidden: true },
+    { id: 'overdueMin', title: 'Overdue time', help: 'How long after your planned arrival your followers see an overdue notice. Used for the next trip you start; you can still change it under Adjust this trip.',
       opts: [[30, '30 min'], [60, '60 min'], [80, '80 min'], [120, '2 hours']], def: 80 },
-    { id: 'keepAwake', title: 'Keep screen on while sharing', help: 'Stops the phone or iPad from pausing tracking when it would go dark.',
+    { id: 'keepAwake', title: 'Keep screen on while sharing', help: 'Stops the phone or iPad from pausing tracking when it would go dark. Off: the screen may lock and sharing pauses until you open the page again.',
       opts: [[true, 'On'], [false, 'Off']], def: true }
   ];
   var prefs = {};
@@ -31,6 +33,7 @@
   function draw() {
     box.innerHTML = '';
     GROUPS.forEach(function (g) {
+      if (g.hidden) return;
       var sec = document.createElement('div'); sec.className = 'pgroup';
       var h = document.createElement('div'); h.className = 'ptitle'; h.id = 'pt_' + g.id; h.textContent = g.title;
       var row = document.createElement('div'); row.className = 'seg'; row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-labelledby', h.id);
