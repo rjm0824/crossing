@@ -88,6 +88,11 @@ var SetupForm = (function () {
       else boat[f.key] = Math.round(r.n * 10) / 10;
     });
     boat.burnEstimate = !!(v.burnEstimate && boat.burnGph != null);
+    // Boat type and engines have no box here; they are saved only when
+    // "Describe your boat" filled them (Batch 14), else what is saved is kept.
+    var filled = Array.isArray(v.filled) ? v.filled : [];
+    if (filled.indexOf('type') >= 0 && clip(v.type, 40)) boat.type = clip(v.type, 40);
+    if (filled.indexOf('engines') >= 0 && clip(v.engines, 60)) boat.engines = clip(v.engines, 60);
     var L = v.limits || {};
     var limits = {
       preset: ['cautious', 'standard', 'experienced', 'custom'].indexOf(L.preset) >= 0 ? L.preset : 'custom',
