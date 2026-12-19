@@ -115,7 +115,7 @@
     if (v && v.error === 'practice') {
       $('line1').textContent = 'Practice trip: the link only works for a real trip.';
       set('line2', 'Nothing from a practice trip is sent, so there is no boat to show here.');
-      $('map').hidden = true; $('arrived').hidden = true; $('remindBtn').hidden = true; $('listCard').hidden = true; $('explain').hidden = true; $('odAlert').hidden = true;
+      $('map').hidden = true; $('arrived').hidden = true; $('remindBtn').hidden = true; $('listCard').hidden = true; $('explain').hidden = true; $('odAlert').hidden = true; $('worry').hidden = true;
       return;
     }
     var s = TripMath.familyState(v, svcNow());
@@ -175,7 +175,7 @@
     }
 
     var l1 = '', l2 = '', l3 = '', l4 = '', amber = '', calm = '';
-    var showMap = false, greyed = false;
+    var showMap = false, greyed = false, worry = false;
     switch (s.state) {
       case 'badlink':
         l1 = 'This link doesn\'t work. Ask the captain for a new one.';
@@ -190,11 +190,13 @@
       case 'arrived':
         break;                                     // shown in the arrived card below
       case 'stopped':
-        // RJ, Dec 18: say what it may mean, with the captain's own name.
-        l1 = Cap + ' stopped sharing at ' + tz(ended.endedAt) + '. ' + Cap + ' may be outside service coverage.';
+        // The captain tapped Stop (Batch 15): one plain cause, not an alarm. "May be outside
+        // service coverage" belongs to the quiet state only (no update for a while).
+        l1 = Cap + ' turned sharing off at ' + tz(ended.endedAt) + '. This is not an alarm.';
         // The last place this page itself was sent (memory only; the tracker sends none after the end).
         if (lastSeen) l3 = 'Last known position ' + TripMath.fmtLatLon(lastSeen.lat, lastSeen.lon) + ' at ' + tz(lastSeen.t) + '.';
         l2 = 'This page no longer shows the boat. If ' + cap + ' is still out, ask for the new link.';
+        worry = true;
         break;
       case 'started':
         showMap = true;
@@ -280,7 +282,15 @@
     }
     $('line1').textContent = l1;
     set('line2', l2); set('line3', l3); set('line4', l4); set('amber', amber); set('calm', calm);
-    $('line2').style.opacity = greyed ? '.55' : '';
+    // An old estimate reads as old in the soft text colour, never faded below 4.5:1 (Batch 15).
+    $('line2').classList.toggle('stale', greyed);
+    // "If you are worried" after the captain turned sharing off (Batch 15): the same two steps as overdue.
+    $('worry').hidden = !worry || !!newer;
+    if (worry) {
+      $('worryStep1').textContent = 'Try calling ' + cap + ' first.';
+      $('worryStep2').textContent = 'No answer: call the US Coast Guard (24 hours) or 911' +
+        (lastSeen ? ', and read them the last known position above.' : ', and tell them where ' + cap + ' was heading.');
+    }
 
     // Map: boat, trail, route. Removed once the trip has ended.
     $('map').hidden = !showMap;

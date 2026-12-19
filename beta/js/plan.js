@@ -4,7 +4,7 @@ function dayList(){const out=[];const now=new Date();for(let i=0;i<4;i++){out.pu
 function renderDays(){
   const box=$('days');box.innerHTML='';
   // "Today" and "Tomorrow" in place of the weekday (Batch 13).
-  dayList().forEach((d,i)=>{const b=document.createElement('button');b.textContent=dayChip(d,i);if(d===DAY)b.className='on';b.onclick=()=>{DAY=d;try{localStorage.setItem('cx:beta:crossDay',d)}catch(e){};render();};box.appendChild(b);});
+  dayList().forEach((d,i)=>{const b=document.createElement('button');b.type='button';b.textContent=dayChip(d,i);if(d===DAY)b.className='on';b.setAttribute('aria-pressed',d===DAY?'true':'false');b.onclick=()=>{DAY=d;try{localStorage.setItem('cx:beta:crossDay',d)}catch(e){};render();};box.appendChild(b);});
 }
 function dayChip(d,i){const f=fmtDay(etTime(d,12));return i===0?f.replace(/^\w+/,'Today'):i===1?f.replace(/^\w+/,'Tomorrow'):f;}
 // Batch 13: in the evening, when today has no departure times left, Plan opens
@@ -181,7 +181,7 @@ function renderBest(){
   box.innerHTML='';
   days.forEach(x=>{
     const b=document.createElement('button');b.type='button';
-    b.className='bestday'+(x.d===DAY?' on':'');
+    b.className='bestday'+(x.d===DAY?' on':'');b.setAttribute('aria-pressed',x.d===DAY?'true':'false');
     b.innerHTML=`<b>${fmtDay(etTime(x.d,12))}</b>`+(x.o
       ?`<span class="lv ${LV[x.o.level]}">${WORD[x.o.level]}</span><small>${fmtT(x.o.dep)} · ${x.o.worstWave.toFixed(1)} ft max${top===x?'<em>★ Best day</em>':''}</small>`
       :`<small>${dayNote(x.d)}</small>`);
@@ -205,7 +205,7 @@ function renderLegs(o){
   // F5: the first 3 points, with "Show all N points".
   const rows=LEGS_ALL?o.rows:o.rows.slice(0,3);
   showAllBtn('legsAll',LEGS_ALL,o.rows.length>3?o.rows.length:null,'points',()=>{LEGS_ALL=!LEGS_ALL;renderLegs(o);});
-  t.innerHTML='<tr><th>Point</th><th>Pass</th><th>Seas</th><th>Wind</th><th>Rain</th></tr>'+rows.map(r=>{const v=r.v;
+  t.innerHTML='<caption class="sronly">Hour by hour along the route: seas, wind and rain at each point when you pass it</caption><tr><th scope="col">Point</th><th scope="col">Pass</th><th scope="col">Seas</th><th scope="col">Wind</th><th scope="col">Rain</th></tr>'+rows.map(r=>{const v=r.v;
     const windCls=(MY.noNorth&&isNorthish(v.dir)&&(r.wp.ocean||r.wp.id==='inlet'))?cls(v.wind,MY.windKt-5,MY.windKt-0.1):cls(v.wind,MY.windKt,MY.windKt+5);
     return `<tr><td>${esc(r.wp.name)}<br><small style="color:var(--soft)">${Math.round(RT.cum[RT.wp.indexOf(r.wp)])} nm${v.sst!=null||v.air!=null?'<br>Water '+(v.sst==null?'–':Math.round(v.sst)+'°')+' · Air '+(v.air==null?'–':Math.round(v.air)+'°'):''}</small></td><td>${fmtT(r.t)}</td><td class="${seasCls(v,r.wp,pOn)}">${v.wave==null?'–':v.wave.toFixed(1)+' ft'}<br><small>${v.per==null?'':perTxt(v.per)+'s '+dirName(v.wdir)}</small></td><td class="${windCls}">${v.wind==null?'–':Math.round(v.wind)+' kt '+dirName(v.dir)}<br><small>${v.gust==null?'':'gusts '+Math.round(v.gust)}</small></td><td>${v.rain==null?'–':v.rain+'%'}</td></tr>`;}).join('');
   legsCue();

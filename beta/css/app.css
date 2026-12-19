@@ -107,7 +107,7 @@ td.g{color:var(--go)}td.m{color:var(--maybe)}td.n{color:var(--no);font-weight:70
 .capstatus{margin-top:10px;border-radius:10px;padding:9px 11px;font-size:14px;border:1px solid var(--line);background:var(--field)}
 .capstatus.ok{border-color:var(--go)}.capstatus.warn{border-color:var(--maybe)}
 .capstatus.ok b:first-child{color:var(--go)}.capstatus.warn b:first-child{color:var(--maybe)}
-input[type=password]{background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:8px;font-size:15px;width:160px}
+input[type=password]{background:var(--field);color:var(--ink);border:1px solid var(--inedge);border-radius:10px;padding:8px;font-size:15px;width:160px}
 /* ---------- Trip map (Live and family pages) ---------- */
 /* Map buttons (F8, F13): words in one row, top right; they wrap on a narrow map. */
 .tm-hasbtns .leaflet-top.leaflet-right{left:0}
@@ -152,6 +152,15 @@ body.tp{
 .tp .alert b{font-size:17px}
 .tp .alert .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
 .tp .alert .odSteps a{color:inherit;text-decoration:underline;font-weight:700;white-space:nowrap}
+/* Batch 15: the calls for help as two full-width buttons (48 px and up), the position line right above them. */
+.tp .odPos{font-weight:600}
+.tp .callBtns{display:flex;flex-direction:column;gap:8px}
+.tp .callbtn{display:flex;flex-wrap:wrap;column-gap:.3em;align-items:center;align-content:center;justify-content:center;min-height:52px;padding:8px 14px;border-radius:14px;background:var(--nofill);color:var(--onno);font-size:17px;font-weight:700;text-align:center;text-decoration:none;line-height:1.25}
+.tp .callbtn .nw{white-space:nowrap}
+.tp .callbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tp .worry{border-color:var(--edge)}
+.tp .worry .odSteps{margin:0;padding-left:24px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+.tp #line2.stale{color:var(--soft)}
 #radioCard a{color:var(--accent);font-weight:700;text-decoration:underline}
 .tp .bigbtn{min-height:52px;border:none;border-radius:14px;background:var(--accent);color:var(--onaccent);font-size:17px;font-weight:700;cursor:pointer;padding:10px 14px;width:100%}
 .tp .bigbtn.go{background:var(--gofill);color:var(--ongo)}
@@ -167,7 +176,15 @@ body.tp{
 .tp .stepper b{min-width:84px;text-align:center;font-size:18px}
 .tp label.switch{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:600}
 .tp label.switch input{width:26px;height:26px;accent-color:var(--go);flex:none}
-.tp input[type=password],.tp input[type=text]{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--edge);background:var(--field);color:var(--ink)}
+/* Batch 15: the same green switch as Setup and Settings (a pill; on = the GO colour), still a real checkbox. */
+.tp label.switch{justify-content:space-between}
+.tp label.switch input[role=switch]{-webkit-appearance:none;appearance:none;order:2;position:relative;width:52px;height:32px;margin:0;border-radius:999px;background:var(--field);border:2px solid var(--inedge);box-sizing:border-box;cursor:pointer;transition:background .15s}
+.tp label.switch input[role=switch]::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--soft);transition:left .15s}
+.tp label.switch input[role=switch]:checked{background:var(--go);border-color:var(--go)}
+.tp label.switch input[role=switch]:checked::before{left:23px;background:var(--ongo)}
+.tp label.switch input[role=switch]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.tp label.switch input[role=switch],.tp label.switch input[role=switch]::before{transition:none}}
+.tp input[type=password],.tp input[type=text]{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--inedge);background:var(--field);color:var(--ink)}
 .tp .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tp .stats span{display:block;font-size:14px;color:var(--soft)}
 .tp .stats b{font-size:20px;font-weight:650}
@@ -183,6 +200,9 @@ body.tp{
 .tp .nfn{color:var(--soft);font-size:14px;text-align:center;padding:4px 16px}
 .tp .nfn b{color:var(--ink)}
 .tp .dialog{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;z-index:3000;padding:16px}
+.tp dialog.dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;color:inherit}
+.tp dialog.dialog:not([open]),.tp .dialog[hidden]{display:none}
+.tp dialog.dialog::backdrop{background:transparent}
 .tp .dialog>div{background:var(--panel);color:var(--ink);border-radius:18px;padding:18px;max-width:480px;width:100%;display:flex;flex-direction:column;gap:10px;margin-bottom:env(safe-area-inset-bottom)}
 .tp .linkbox{font-size:14px;word-break:break-all}
 .tp a{color:var(--accent)}
@@ -198,7 +218,7 @@ html.tp-html{background:var(--bg)}
 .tp .arrived #arrWhere{font-size:18px;font-weight:600}
 .tp .arr-tip{background:var(--gofill);color:var(--ongo);border:0;font-weight:700;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .tp .arr-tip:before{border-top-color:var(--gofill)}
-.tp textarea{width:100%;font:inherit;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--edge);background:var(--field);color:var(--ink)}
+.tp textarea{width:100%;font:inherit;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--inedge);background:var(--field);color:var(--ink)}
 .tp #hpMap{height:300px;border-radius:12px;border:1px solid var(--mapline);background:var(--mapbg);margin:8px 0}
 .tp .hpWrap{position:relative;margin:8px 0}
 .tp .hpWrap #hpMap{margin:0}
@@ -298,7 +318,7 @@ header{flex-wrap:wrap}
 /* 14 px text takes more room (F16): the notes above the map sit a little tighter. */
 .tp #live .note{line-height:1.35;padding:5px 10px}
 .tp.tripOn header{padding-top:8px;padding-bottom:4px}
-.tp #live #started{font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp #live #started{font-size:14px;line-height:1.35}
 .tp #live .tripStatus{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--go);border-radius:4px 12px 12px 4px;padding:5px 12px;font-size:14px;line-height:1.3;display:flex;flex-direction:column;gap:0}
 .tp #live .tripStatus:has(.status.wait){border-left-color:var(--warn)}
 .tp #live .tripStatus:has(.status.bad){border-left-color:var(--bad)}
@@ -313,8 +333,17 @@ header{flex-wrap:wrap}
 .tp #live .tripStatus .status:empty{display:none}
 .tp #live .tripStatus .status div+div{margin-top:2px}
 .tp #live .statsCard{padding:6px 14px}
-.tp #live .stats{gap:4px 12px}
-.tp #live .stats b{font-size:19px;line-height:1.2}
+.tp #live .stats{gap:4px 12px;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}   /* the arrival time (first column) keeps to one line */
+.tp #live .stats b{font-size:24px;line-height:1.15;font-variant-numeric:tabular-nums}
+.tp #live .stats b small{font-size:15px;font-weight:600}
+@media (min-width:760px){.tp #live .stats b{font-size:30px}}
+/* A short phone (390 x 664 with Safari's bars): tighter spacing and 22 px numbers, so the bigger numbers,
+   the view switch above them and Trip tools still sit above the thumb bar with the map at its minimum (Batch 15). */
+@media (max-height:720px) and (max-width:759px){
+  .tp #live{gap:2px}.tp #live .views{gap:0}.tp #live .pane{gap:3px}
+  .tp #live .note{padding:3px 10px}.tp #live .tripStatus{padding:3px 12px}.tp #live .statsCard{padding:3px 12px}
+  .tp #live .stats b{font-size:22px;line-height:1.1}
+}
 .tp #live .stats span{line-height:1.25}
 .tp #live .toolsBtn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;padding:6px 14px;border-radius:14px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .tp #live .chev{flex:none;width:10px;height:10px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);margin-top:-5px}
@@ -400,7 +429,7 @@ body.mapfull #scroller{overflow:hidden}
    The credit line stays 12 px (the one exception to 14 px besides the BETA line): at 14 px it
    takes two lines and covers a fifth of the Live map. It is a licence credit, not something to read. */
 .leaflet-container{font-family:inherit;background:var(--mapbg)}
-.leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;opacity:.92;border-radius:8px 0 0 0;padding:1px 6px}
+.leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--soft);font-size:12px;line-height:1.35;border-radius:8px 0 0 0;padding:1px 6px}
 .leaflet-container .leaflet-control-attribution a{color:var(--accent)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip{background:var(--panel);color:var(--ink)}
 .leaflet-popup-content{font-size:15px}
@@ -491,6 +520,8 @@ body.mapfull .rbar{margin:0 12px 8px}
 .rbar-compact .rbar-track{flex:1 1 150px;margin-top:0;min-width:150px}
 .rbar-compact .rbar-scale{display:none}
 body.mapfull .rbar-compact{margin:0 12px 8px}
+/* Visually hidden, read by screen readers (Batch 15: the hour-by-hour table's caption). */
+.sronly{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 /* Rain ahead on the compact bar (#89 merged with Batch 11): no extra row, so the 390x844 Live map keeps
    180 px on a forecast hour too. The label reads "5-6 PM EST" with the shading's colour swatch (or
    "no rain" on a dry hour) over "Forecast, not radar". The legend's words stay for screen

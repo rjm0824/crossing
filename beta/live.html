@@ -10,13 +10,13 @@
 <meta name="theme-color" content="#F4F7F8"><meta name="color-scheme" content="light dark">
 <link rel="apple-touch-icon" href="/crossing/apple-touch-icon.png?v=1"><link rel="icon" type="image/png" href="/crossing/favicon.png?v=1">
 <title>BETA · Crossing · Live</title>
-<link rel="stylesheet" href="css/look.css?v=i12a">
+<link rel="stylesheet" href="css/look.css?v=i12b">
 <script src="js/sun.js?v=n6b"></script>
 <script src="js/look.js?v=r11e"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=i12a">
+<link rel="stylesheet" href="css/app.css?v=i12b">
 <link rel="stylesheet" href="css/tips.css?v=w6d">
-<link rel="stylesheet" href="css/views.css?v=r11e">
+<link rel="stylesheet" href="css/views.css?v=i12b">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -150,10 +150,10 @@
           </span>
         </div>
         <span class="small">If you are not in by the overdue time, the family page shows an overdue notice.</span>
-        <label class="switch"><input type="checkbox" id="hideStart"> Hide my home</label>
+        <label class="switch"><input type="checkbox" role="switch" id="hideStart"> Hide my home</label>
         <span class="small" id="hideHelp"></span>
         <div id="hideTrailBox" hidden>
-          <label class="switch"><input type="checkbox" id="hideTrail"> Hide my trail</label>
+          <label class="switch"><input type="checkbox" role="switch" id="hideTrail"> Hide my trail</label>
           <span class="small">On: family see only where the boat is now, not where it has been (keeps your spots private).</span>
         </div>
         <div id="hpSlot"></div>
@@ -313,16 +313,16 @@
   </div>
 </section>
 
-<div class="dialog" id="delDialog" hidden role="dialog" aria-modal="true" aria-labelledby="delQ">
+<dialog class="dialog" id="delDialog" hidden aria-labelledby="delQ">
   <div>
     <b id="delQ">Delete?</b>
     <span>Your followers' link will stop working straight away.</span>
     <button type="button" class="bigbtn danger" id="delYes">Delete</button>
     <button type="button" class="bigbtn plain" id="delNo">Keep it</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="destDialog" hidden role="dialog" aria-modal="true" aria-labelledby="destQ">
+<dialog class="dialog" id="destDialog" hidden aria-labelledby="destQ">
   <div class="destSheet">
     <b id="destQ">Where to now?</b>
     <div id="destPlaces" class="destPlaces"></div>
@@ -341,36 +341,36 @@
     <div class="result" id="destSaveResult" aria-live="polite"></div>
     <button type="button" class="bigbtn plain" id="destCancel">Cancel</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="arrDialog" hidden role="dialog" aria-modal="true" aria-labelledby="arrQ">
+<dialog class="dialog" id="arrDialog" hidden aria-labelledby="arrQ">
   <div>
     <b id="arrQ">You're in?</b>
     <span id="arrText">Your followers will see that you arrived, and sharing stops.</span>
     <button type="button" class="bigbtn go" id="arrYes">Yes, I'm in</button>
     <button type="button" class="bigbtn plain" id="arrNo">Not yet</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="tookDialog" hidden role="dialog" aria-modal="true" aria-labelledby="tookQ">
+<dialog class="dialog" id="tookDialog" hidden aria-labelledby="tookQ">
   <div>
     <b id="tookQ">Your other device took over this trip.</b>
     <span>Stop tracking on this device? Your followers won't notice: the trip and tracking link carry on from the other device.</span>
     <button type="button" class="bigbtn" id="tookStop">Stop tracking here</button>
     <button type="button" class="bigbtn plain" id="tookKeep">Keep both running</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="handAskDialog" hidden role="dialog" aria-modal="true" aria-labelledby="handAskQ">
+<dialog class="dialog" id="handAskDialog" hidden aria-labelledby="handAskQ">
   <div>
     <b id="handAskQ">Your other device hasn't picked up the trip yet.</b>
     <span>Stop this one anyway? Your followers would stop seeing the boat.</span>
     <button type="button" class="bigbtn" id="handAskKeep">Keep tracking here</button>
     <button type="button" class="bigbtn plain" id="handAskStop">Stop this device</button>
   </div>
-</div>
+</dialog>
 
-<div class="dialog" id="stopDialog" hidden role="dialog" aria-modal="true" aria-labelledby="stopQ">
+<dialog class="dialog" id="stopDialog" hidden aria-labelledby="stopQ">
   <div>
     <b id="stopQ">Stop sharing?</b>
     <span id="stopText">Your followers will no longer see the boat. To share again you would start a new trip.</span>
@@ -379,7 +379,7 @@
     <button type="button" class="bigbtn danger" id="stopYes">Stop sharing</button>
     <button type="button" class="bigbtn plain" id="stopNo">Keep sharing</button>
   </div>
-</div>
+</dialog>
 
 </main>
 <p class="nfn"><b>Planning aid, not for navigation.</b> The captain decides.</p>
@@ -391,21 +391,21 @@
 <script src="js/tracker-api.js?v=20261216"></script>
 <script src="js/practice-tracker.js?v=r11e"></script>
 <script src="js/queue.js?v=qfix1"></script>
-<script src="js/rainahead.js?v=d14b"></script>
-<script src="js/radar.js?v=d14b"></script>
-<script src="js/tripmap.js?v=i12a"></script>
+<script src="js/rainahead.js?v=p15b"></script>
+<script src="js/radar.js?v=p15b"></script>
+<script src="js/tripmap.js?v=i12b"></script>
 <script src="js/qrcode.js?v=qr1"></script>
-<script src="js/trip-events.js?v=ux2"></script>
-<script src="js/forecast.js?v=d14b"></script>
+<script src="js/trip-events.js?v=i12b"></script>
+<script src="js/forecast.js?v=p15b"></script>
 <script src="js/period.js?v=m10e"></script>
 <script src="js/route-weather.js?v=r11e"></script>
 <script src="js/views.js?v=r11e"></script>
 <script src="js/boat-speed.js?v=r11e"></script>
-<script src="js/live.js?v=i12a"></script>
+<script src="js/live.js?v=i12b"></script>
 <script src="js/livemenu.js?v=ux5"></script>
 <script src="js/mytrips.js?v=20261128c"></script>
 <script src="js/frame.js?v=r11e"></script>
-<script src="js/tips.js?v=w6d"></script>
+<script src="js/tips.js?v=i12b"></script>
 <script src="js/offline.js?v=20261126a"></script>
 <script src="js/self-update.js?v=w6b"></script>
 </body>
