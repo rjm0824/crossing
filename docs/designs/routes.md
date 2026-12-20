@@ -554,6 +554,9 @@ picker and storage limits, and the App Store Share button.
 
 ## Room to grow (storage)
 
+*   **Measured (Dec 20, 2026, RJ's iPhone, beta storage check):** 5,241,856
+    characters free for the app (about 5 million). The routes budget of
+    about 1.2 MB fits with room to spare.
 *   **The App Store app** stores routes as files with room for thousands.
     The main answer, already planned before Nick.
 *   **On the web**, routes could move to IndexedDB (hundreds of MB), with the
