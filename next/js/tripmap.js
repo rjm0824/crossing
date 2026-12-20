@@ -2,15 +2,67 @@
 // map.js stays with the Plan page; this one needs nothing from it.
 // makeTripMap(element, { line, points }) draws the chart layers, the route
 // (line, or straight lines between points) and the named points, and returns
-// { setBoat(pos, headingDeg, greyed), setTrail(list), clearBoat(), recenter(), fitRoute(), map }.
+// { setBoat(pos, headingDeg, status), setTrail(list), clearBoat(), recenter(), fitRoute(), map }.
 // Its buttons: the Chart | Satellite switch, Find boat (only once there is a
 // boat; its place is kept so the row doesn't shift) and Whole route. opts.pick
 // (a map for picking a spot: home port, new destination): the switch only.
 // opts.saveRain (Live only): the radar's rain-ahead forecast may be kept on this phone for an hour;
 // without it nothing is saved (the tracking page).
+// opts.boatIcon (Batch 12b): which boat picture (a key of BOAT_ICONS in boaticons.js, which loads
+// first; setup.js iconFor() turns the saved boat type into one). None: the generic walkaround.
 // addChartLayers(map) alone gives any other map the Chart | Satellite switch and
 // addButton() for more (My Trips past-trip map, onboarding route map).
 // Uses TripMath for distances.
+
+// ---------- The boat marker (Batch 12a; RJ, Dec 19; one per boat type from Batch 12b) ----------
+// The pictures and their scales are in boaticons.js (BOAT_ICONS, one line per type, GENERIC_ICON
+// for no type or one setup.js can't place). All drawn the same way: nose pointing right (heading
+// 90°, due east), the boat's centre line straight through the middle, hull side at the bottom
+// (img/boats/README.md). BOAT_ICON_PX is the one base size: a type's box is BOAT_ICON_PX x scale,
+// rounded, so every boat is the same length on the map; the box is anchored at its centre.
+var BOAT_ICON_PX = 44;
+var BoatIcons = typeof BOAT_ICONS !== 'undefined' ? { BOAT_ICONS: BOAT_ICONS, GENERIC_ICON: GENERIC_ICON }
+  : typeof require === 'function' ? require('./boaticons.js') : { BOAT_ICONS: {}, GENERIC_ICON: '' };
+// The turn and flip rules (checked in test/trip.test.js):
+// - turned heading − 90 (the picture starts at 90°), to the degree;
+// - flipped top to bottom (scaleY(-1)) heading west, due north included, so the hull side
+//   never shows upside down; with no earlier state: flipped when h is 0 or above 180;
+// - a 5° grace round north and south: the last state stays until the heading is clear of it.
+// status: 'live' (fresh), 'overdue' (past the overdue time) or 'stale' (old position); true and
+// false still mean stale and live. Only the stripe on the foredeck changes colour.
+var BoatMarker = (function () {
+  function norm(h) { h = Math.round(+h || 0) % 360; return h < 0 ? h + 360 : h; }
+  function icon(key) {
+    var I = BoatIcons.BOAT_ICONS;
+    return (Object.prototype.hasOwnProperty.call(I, key) && I[key]) || I[BoatIcons.GENERIC_ICON] || { src: '', scale: 1 };
+  }
+  return {
+    PX: BOAT_ICON_PX, ICONS: BoatIcons.BOAT_ICONS, DEFAULT: BoatIcons.GENERIC_ICON,
+    // icon: a key of BOAT_ICONS ('sportfish'); anything else gets the generic.
+    icon: icon,
+    src: function (key) { return icon(key).src; },
+    px: function (key) { return Math.round(BOAT_ICON_PX * icon(key).scale); },
+    // The status stripe on the foredeck, in the picture's 0-100 box: the same place and size on the
+    // boat whatever the scale (scale 1: 70 to 86, 2.8 wide).
+    stripe: function (key) {
+      var k = icon(key).scale, r = function (x) { return Math.round(x * 100) / 100; };
+      return { x1: r(50 + 20 / k), x2: r(50 + 36 / k), w: r(2.8 / k) };
+    },
+    norm: norm,
+    rotateDeg: function (h) { return norm(h) - 90; },
+    flipped: function (prev, h) {
+      h = norm(h);
+      if (prev !== true && prev !== false) return h === 0 || h > 180;
+      if (!prev && h > 185 && h < 355) return true;
+      if (prev && h > 5 && h < 175) return false;
+      return prev;
+    },
+    status: function (s) {
+      if (s === true) return 'stale';
+      return s === 'overdue' || s === 'stale' ? s : 'live';
+    }
+  };
+})();
 function tripHeading(a, b) {
   var r = function (d) { return d * Math.PI / 180; };
   var y = Math.sin(r(b.lon - a.lon)) * Math.cos(r(b.lat));
@@ -234,18 +286,43 @@ function makeTripMap(element, opts) {
     showFollow();
   }
 
-  function setBoat(pos, headingDeg, greyed) {
+  // The boat (Batch 12a): the picture in two layers, so the turn and the flip never fight: the outer
+  // .boat-rot turns to the heading, the inner .boat-flip flips (animated over .3 s) and carries the
+  // status stripe the app draws on the foredeck. The marker is made once and then changed in place,
+  // so the flip can animate. The status is a class on the marker (boat-live, boat-overdue,
+  // boat-stale): only the stripe's colour changes; the picture keeps its colours in every status.
+  var flipState = null;
+  function boatHtml() {
+    var sp = BoatMarker.stripe(opts.boatIcon);
+    return '<div class="boat-rot boat-ico"><div class="boat-flip">' +
+      '<img class="boat-img" src="' + BoatMarker.src(opts.boatIcon) + '" alt="" draggable="false">' +
+      '<svg class="boat-stripe" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><line x1="' + sp.x1 + '" y1="50" x2="' + sp.x2 + '" y2="50" stroke-linecap="round" stroke-width="' + sp.w + '"/></svg>' +
+      '</div></div>';
+  }
+  function drawBoat(headingDeg, status) {
+    var el = boat && boat.getElement();
+    if (!el) return;
+    flipState = BoatMarker.flipped(flipState, headingDeg);
+    var st = BoatMarker.status(status);
+    ['live', 'overdue', 'stale'].forEach(function (k) { el.classList.toggle('boat-' + k, k === st); });
+    el.setAttribute('data-heading', String(BoatMarker.norm(headingDeg)));
+    el.querySelector('.boat-rot').style.transform = 'rotate(' + BoatMarker.rotateDeg(headingDeg) + 'deg)';
+    el.querySelector('.boat-flip').style.transform = 'scaleY(' + (flipState ? -1 : 1) + ')';
+  }
+  function setBoat(pos, headingDeg, status) {
     var first = !boatPos;
     boatPos = { lat: pos.lat, lon: pos.lon };
-    var svg = '<svg class="boat-ico' + (greyed ? ' grey' : '') + '" viewBox="0 0 34 34" style="transform:rotate(' + Math.round(headingDeg || 0) + 'deg)"><path d="M17 2 C22 8 24 14 24 22 L24 30 Q17 33 10 30 L10 22 C10 14 12 8 17 2 Z" fill="#ffffff" stroke="#0b1d2c" stroke-width="1.5"/><rect x="13" y="15" width="8" height="7" rx="1.5" fill="#5cc8ff" stroke="#0b1d2c" stroke-width="1"/><path d="M17 4 L17 11" stroke="#2fbf71" stroke-width="2" stroke-linecap="round"/></svg>';
-    var icon = L.divIcon({ className: '', html: svg, iconSize: [34, 34], iconAnchor: [17, 17] });
-    if (!boat) boat = L.marker([pos.lat, pos.lon], { icon: icon, zIndexOffset: 1000, keyboard: false }).addTo(map);
-    else { boat.setIcon(icon); boat.setLatLng([pos.lat, pos.lon]); }
+    if (!boat) {
+      var px = BoatMarker.px(opts.boatIcon);   // 44 x the type's scale, anchored at its centre
+      var icon = L.divIcon({ className: 'boat-mk', html: boatHtml(), iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
+      boat = L.marker([pos.lat, pos.lon], { icon: icon, zIndexOffset: 1000, keyboard: false }).addTo(map);
+    } else boat.setLatLng([pos.lat, pos.lon]);
+    drawBoat(headingDeg, status);
     if (follow) centreOnBoat(first);
     showFollow();
   }
   function clearBoat() {
-    if (boat) { map.removeLayer(boat); boat = null; }
+    if (boat) { map.removeLayer(boat); boat = null; flipState = null; }
     if (trail) { map.removeLayer(trail); trail = null; }
     boatPos = null; showFollow();
   }
@@ -269,3 +346,5 @@ function makeTripMap(element, opts) {
     invalidate: function () { map.invalidateSize(); }
   };
 }
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { BoatMarker: BoatMarker, tripHeading: tripHeading };
