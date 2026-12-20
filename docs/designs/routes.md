@@ -1,11 +1,11 @@
 # Routes and destinations, made painless
 
 *   **Author:** RJ (rjm0824)
-*   **Status:** Draft (revision 3, RJ's answers to the open questions, Dec 20)
+*   **Status:** Draft (revision 4, after review round 1 and RJ's D1 to D6)
 *   **Date:** 2026-12-20
-*   **Inputs:** `docs/designs/routes-research.md` (research), the
-    `docs/designs/mockups/where-to.html` mockup, and RJ's decisions from the
-    Dec 20 brainstorm (filed in the Crossing App project doc).
+*   **Inputs:** `docs/designs/routes-research.md` (research),
+    `docs/designs/mockups/where-to.html` (mockup), RJ's Dec 20 brainstorm,
+    and `docs/designs/routes_review_report.md` (review round 1).
 
 Planning aid, not for navigation. The captain decides.
 
@@ -13,407 +13,503 @@ Planning aid, not for navigation. The captain decides.
 
 ## Overview
 
-Today a captain sets a route in three different places, and each does
-something different:
+Today a captain sets a route in three places, and each does something
+different:
 
-*   **Setup:** pick the one ready-made route (West Palm to Abaco) or "draw
-    your own" by tapping up to 12 points.
-*   **Live, "Where to":** only flips the direction (out or home).
-*   **Trip tools, Change destination** (during a trip): pick a point already on
-    the route, or drag a pin anywhere; a new pin gets a straight-line distance
-    only.
+*   **Setup:** pick the one ready-made route (West Palm to Abaco) or draw
+    one by tapping up to 12 points.
+*   **Live, "Where to":** only flips the direction (over or home).
+*   **Trip tools, Change destination** (during a trip): pick a point already
+    on the route, or drag a pin anywhere; a new pin gets a straight-line
+    distance only.
 
-There is no way to bring in a route the captain already has on their plotter.
+There is no way to bring in a route the captain already has on their plotter,
+and underneath, the Live screen only knows the Abaco route.
 
-This design gives the app **one "Where to" place** that works the same
+This design gives the app **one "Where to" sheet** that works the same
 everywhere, adds **"Load a route file"** (GPX from a plotter or another app),
-and starts a **library of ready-made routes** stitched from legs RJ has checked
-against a chart. It is built in `beta/` first, on the web, for RJ's own
-testing. The App Store app comes before Nick or other captains get it; that
-app has its own design (see "Later, in their own designs").
+teaches **Live to run any route**, and sends the family **the same curvy line**
+the captain sees. It is built in `beta/` first, on the web, for RJ's own
+testing. The App Store app comes before Nick (RJ's first outside tester) or
+other captains get it; that app has its own design.
 
-**Words used here:**
+### Words used here
 
-*   **Route line:** the line drawn on the map. It can have hundreds of points
-    (a plotter track does). It is drawn and measured; the weather is checked
-    only at the check points.
-*   **Check point:** one of the few named points (usually 4 to 10) where the
-    app checks the weather, tide and timing. In the code today these are the
-    route's `points`; the line is its `track`. Each check point can be marked
-    "in the Gulf Stream" (the existing no-north-wind rule).
-*   **Leg:** one checked stretch between two places, like "Palm Beach Inlet to
-    the sea buoy" or "Memory Rock to Great Sale Cay".
-*   **Place:** a named spot a leg starts or ends at: an inlet, a sea buoy, a
-    harbour, an anchorage.
-*   **Checked:** RJ has compared the leg with a chart and signed it off with
-    his name, the date and the chart he used. Only checked legs are offered.
-*   **GPX:** the common route file every plotter maker and boating app can
-    export. It holds routes (`rte`), tracks (`trk`) and loose waypoints
-    (`wpt`).
+*   **Route:** what a captain picks: a line plus its check points.
+*   **Route line:** the line drawn on the map; up to 1,000 points. Drawn and
+    measured; the weather is checked only at the check points. In code, the
+    route's `track`.
+*   **Check point:** one of the named points (2 to 30) where the app checks
+    weather, tide and timing, and the dots on the map. In code, the route's
+    `points`. Each can be ticked "in the Gulf Stream" (the existing warning
+    about wind with north in it).
+*   **Stretch:** the part of the line between two check points. The Plan map
+    colours each stretch by its forecast.
+*   **Ready-made route:** a route RJ has checked against a chart, shipped with
+    the app (Abaco today; Bimini once checked).
+*   **My routes:** routes the captain loaded from a file or drew.
+*   **Checked:** RJ compared the route with a chart and stamped it with his
+    name, the date and the chart used.
+*   **Home port:** the captain's dock, saved on their phone only.
+*   **Hide my home:** the existing Start option that waits until the boat is
+    away from home before sharing positions.
+*   **Tracker:** the trip service in `tracker-service/` (Cloudflare) that
+    holds a trip's positions for the family link. Beta uses this service,
+    not the older Apps Script tracker in `tracker/`.
+*   **Family page / family link:** what followers open; no login.
+*   **Share my setup / Back up my setup:** buttons that make a link holding
+    the captain's settings (boat, limits, route) for a friend or for the
+    captain's own new phone. The data rides inside the link; nothing is
+    stored on a server, so links can't hold much.
+*   **GPX:** the route file every plotter maker and boating app can export.
+    It holds routes (`rte`), tracks (`trk`) and loose waypoints (`wpt`).
+*   **People:** RJ (owner, merges every pull request), Joey (the lawyer who
+    reviews wording before outside testers), Nick (first outside tester),
+    Alfi (RJ's home-built assistant, which will compute candidate routes).
+    "Open Loops" is RJ's to-do sheet.
 
-## What RJ decided (Dec 20 brainstorm)
+## Decisions
 
-*   A route is a **planning picture**: weather along the way, fuel, timing, and
-    the line the family sees. Captains navigate with their own plotter, and
-    that will not change. We still build routes carefully enough that, far in
-    the future, someone almost could follow one, so the app never makes a
-    route up.
-*   **Getting a route off a plotter, in order:** A) the iPhone Share button
-    ("Open in Crossing", needs the App Store app); B) the boat's NMEA network
-    through a Wi-Fi gateway; C) direct partnerships with Garmin
-    (ActiveCaptain), Navico, Raymarine and Furuno, as soon as licences allow.
-    On the web today, the first step is a "Load a route file" button.
-*   **Main route sources:** routes Alfi computes from free NOAA charts, our
-    captains' real trips (opt-in), and GPX files captains load. **Backups to
-    explore:** guidebook licences (Explorer Charts, Waterway Guide) and Garmin.
-*   **RJ alone checks the legs** at first.
-*   **The map shows the line coloured by leg, a start and finish mark, and a
-    dot only where the app checks the weather.** No other waypoint dots.
-*   **Imported routes keep every point** of the line; the app picks the check
+From the Dec 20 brainstorm and RJ's answers to review round 1. This is the
+only decisions list; the rest of the doc follows it.
+
+1.  **A route is a planning picture:** weather along the way, fuel, timing,
+    and the line the family sees. Captains navigate with their own plotter.
+    The app never makes a route up.
+2.  **Plotter routes in, in order:** A) the iPhone Share button ("Open in
+    Crossing", App Store app); B) the boat's NMEA network through a Wi-Fi
+    gateway; C) partnerships with Garmin (ActiveCaptain), Navico, Raymarine
+    and Furuno when licences allow. On the web today: "Load a route file".
+3.  **Route sources:** main: Alfi's NOAA-chart routes, captains' real trips
+    (opt-in), files captains load. Backups: guidebook licences, Garmin.
+4.  **RJ alone checks routes** at first.
+5.  **Map look:** the line, a start and finish mark, and a dot only at check
     points.
-*   **No bulk Garmin auto-routes** (Garmin's terms and the Navionics licence).
-*   **Web first** for RJ's testing; **the App Store app before Nick.**
+6.  **Loaded routes keep their line** (up to 1,000 points); the app picks or
+    keeps the check points.
+7.  **No bulk Garmin auto-routes** (Garmin's terms, the Navionics licence).
+8.  **Web first** for RJ's testing; **the App Store app before Nick.**
+9.  **Unchecked routes never ship in the app** (D2). They wait in a review
+    file in the repo; RJ checks them on a pull request's preview. A test
+    fails if an unchecked route reaches the app's route data. The repo is
+    public, so licensed guide routes are not committed until a licence
+    allows it.
+10. **50 saved routes of up to 1,000 points;** 30 points for a drawn route.
+11. **The family map shows the same curvy line**, thinned to about 300
+    points.
+12. **The whole route can change mid-trip** (D1), and the family sees the
+    new line on the same family link.
+13. **Whole ready-made routes now; the leg-chaining library in the next
+    phase** (D3). The two Bimini routes stay whole routes in `routes.js`.
+14. **Share my setup and Back up my setup carry only the route in use, as
+    its check points** (D4).
+15. **The full Where to sheet now**, search included (D5).
+16. **Hide my home** (D6): when it is ticked, the part of the line and any
+    check points inside the home circle are cut before anything is sent.
+    When it is not ticked, the family sees the whole line, including where
+    it starts or ends at the dock; `privacy.html` says so.
+17. **The Gulf Stream box** (below) is approved for now; the automatic
+    version is in "Later".
 
 ## Goals
 
-1.  One "Where to" sheet, opened from Setup, from the Live start card and from
-    Trip tools during a trip. Same look, same choices, same words.
-2.  A captain with a GPX file on their phone (emailed, AirDropped, saved from
-    a plotter maker's app) loads it in under a minute, sees it on the map, and
-    can use it for a plan and a trip.
-3.  A ready-made route between two library places in two taps: type part of a
-    name, tap the result.
-4.  Recent destinations and saved routes ("My routes") at the top of the sheet,
-    so a repeat trip is one tap.
-5.  Every route on every map follows the same look: line coloured by leg,
-    start and finish marks, check-point dots only.
-6.  A loaded file stays on the device. The only new thing sent is the planned
-    route line, thinned, for the family map (RJ, Dec 20).
-7.  Every saved setup and trip from before keeps working, including a captain's
-    existing "draw your own" route.
+1.  One "Where to" sheet, opened from Live (before and during a trip), Setup
+    and the Plan page. Same look, same choices, same words.
+2.  A captain with a GPX file on their phone loads it in under a minute, sees
+    it on the map, and can plan and run a trip with it.
+3.  A ready-made or saved route is three taps away: open the sheet, tap the
+    route, tap "Use this route". Recent routes are at the top.
+4.  Every map draws routes the same way.
+5.  Live runs any route, not just Abaco, and Abaco behaves exactly as today.
+6.  Every saved setup and trip from before keeps working, including a
+    captain's existing drawn route.
+7.  Everything that leaves the phone is listed in one place ("What leaves the
+    phone") and in `privacy.html`.
 
-## Non-goals (this design)
+## Non-goals
 
-*   **No automatic routing** of any kind. The app never draws a route between
-    two places by itself, except by joining legs RJ has checked.
-*   No course to steer, bearings, turn-by-turn, "safe" wording, or depth
+*   **No automatic routing.** The app never draws a route between two places
+    by itself.
+*   No course to steer, bearings, turn-by-turn, "safe" wording or depth
     claims.
-*   No reading a route straight off the plotter's Wi-Fi or the NMEA network
-    (needs a gateway and the App Store app; later).
-*   The family map's line is the only new thing sent (below). No sharing
-    captains' trips to build routes (needs consent, `privacy.html`
-    and Joey; its own design).
-*   No Alfi NOAA route builder or GPX web catalogue (Alfi's side jobs; their
-    output arrives here only as legs for RJ to check).
-*   No ActiveCaptain or other maker integration yet (licences).
+*   No reading routes off the plotter's Wi-Fi or the NMEA network (needs a
+    gateway and the App Store app).
+*   No leg-chaining library (next phase), no Alfi route builder, no captains'
+    trips as a route source, no maker integrations (each its own design).
 *   No changes to `next/`, the live `index.html` or `original/`.
 
 ## The "Where to" sheet
 
-One bottom sheet (`beta/js/where-to.js`, new), the same wherever it opens. The
-mockup is `docs/designs/mockups/where-to.html`.
+One bottom sheet (`beta/js/where-to.js`, new), the same wherever it opens.
+It follows the mockup, except that the mockup's "Being checked" routes are
+gone (decision 9) and the Plan page is a fourth place it opens from.
 
-**Where it opens:**
+### Where it opens
 
-| From | Button | What "Use this route" does |
+| From | Control | What "Use this route" does |
 |---|---|---|
-| Live, before a trip | The whole "Where to" row on the start card | Sets the route for the next trip |
-| Setup | Replaces today's route step (one ready route or "draw your own") | Saves the route in the setup |
-| Trip tools, during a trip | "Change destination" | Changes the destination for the trip under way (below) |
-| Plan page | Wherever it names the route today | Plans with that route |
+| Live, before a trip | The whole "Where to" row on the start card (`live.html`) | Sets the route for the next trip |
+| Live, during a trip | Trip tools → "Change destination" | Changes the trip under way (below) |
+| Setup | The route step (replaces "one ready route or draw your own", `onboard.js`) | Saves it as the setup's route |
+| Plan page | The route name in the Plan page's heading (`index.html` in `beta/`, set by `plan.js`) | Plans with that route |
 
-**What's in it, top to bottom:**
+### What's in it, top to bottom
 
-1.  **Search box:** "Search a place or route". Matches library place names and
-    their other names (for example "GTC", "Green Turtle"), and the captain's
-    own route names. It searches only what is in the app; nothing is sent
-    anywhere.
-2.  **From:** the home port, with "Change". Going home flips it: the
-    direction choice on Live today becomes this row.
-3.  **Recent:** the last 5 destinations used, newest first.
-4.  **My routes:** routes the captain loaded or drew, with where each came
-    from ("Loaded Dec 20, from a GPX file", "Drawn on the map").
-5.  **Ready-made routes:** library routes that start near the From place.
+1.  **Search:** "Search a place or route". Matches route names, check-point
+    names and other names RJ adds to ready-made routes (for example "GTC").
+    Only searches what is on the phone.
+2.  **From:** the home port, with "Change". A route counts as starting "near"
+    From when its first check point is within 15 nm (the app's existing
+    home-port distance, `trip-events.js` `HOME_PORT_NM`). "Going home" flips
+    the route (see "Running any route").
+3.  **Recent:** the last 5 routes used, newest first, each with its
+    direction.
+4.  **My routes:** loaded and drawn routes, each with where it came from
+    ("Loaded Dec 20 from a GPX file", "Drawn on the map").
+5.  **Ready-made routes:** checked routes starting near From, each stamped
+    "Checked by RJ against [chart], [date]".
 6.  Two buttons: **Load a route file** and **Draw a new route** (today's
-    tap-the-map tool in `onboard.js`, unchanged except its point limit; see
-    below).
+    drawing tool in `onboard.js`, with a 30-point limit).
 
-**Preview** (tapping any route): the map with the line coloured by leg, the
-start and finish marks and the check-point dots; distance, time and fuel at the
-captain's own cruising speed and burn; where it came from; then **Use this
-route** and, for ready-made routes, **Make a copy to change**. Ready-made
-routes are never changed in place. The "Planning aid, not for navigation" line
-stays on the preview.
+If nothing matches a search: "No ready-made route to there yet. Load a route
+file or draw one."
 
-**During a trip** (Change destination), the sheet shows the same list, plus
-today's two choices kept as they are: a stop already on the route, and "a spot
-on the map". A spot on the map still gets a straight-line distance, and the
-preview says so in plain words: "Straight-line distance, not a route." Changing
-the destination changes the arrival and overdue times exactly as today
-(`live.js` 1154-1168).
+### Preview
+
+Tapping a route opens the map with its line, start and finish marks and
+check-point dots; distance, time and fuel at the captain's cruise speed and
+burn from Setup; where it came from; then **Use this route**, and for
+ready-made routes **Make a copy to change** (ready-made routes are never
+changed in place). For My routes: **Rename**, **Delete** and **Save a copy**
+(writes a GPX file with the existing exporter, `map.js` 159-164, so a route
+can be kept safe outside the app). The planning-aid line stays on the preview.
+
+### During a trip
+
+Change destination opens the same sheet with two extra choices kept from
+today: **a stop on this route** and **a spot on the map** (straight-line
+distance, said in plain words). Picking a whole route (D1):
+
+*   The route is checked the same way as at Start, cut near home if Hide my
+    home is on, and sent to the tracker as a "route changed" message (see
+    "Tracker changes").
+*   Arrival and overdue times are worked out again from the boat's position:
+    the distance left along the new line from the point nearest the boat, at
+    cruise speed (today's method, `live.js` 1154-1168).
+*   The family page draws the new line within one check (about 10 seconds)
+    and shows "Route changed at 2:40 PM". The family link stays the same.
+*   How the trip ends follows today's rule for the new end
+    (`trip-events.js` `destRule`): the home port if it's within 15 nm,
+    otherwise the arrival circle round the new end.
 
 ## Load a route file
 
-**On the web (this design):** the button opens the iPhone file picker, which
-reaches the Files app, iCloud Drive, Downloads and anything saved from Mail,
-Messages or AirDrop. iPhone ignores a "GPX only" filter for unusual file
-types, so the app accepts any file and checks the contents itself.
+The button opens the iPhone file picker (Files, iCloud Drive, Downloads, and
+anything saved from Mail, Messages or AirDrop). iPhone ignores a "GPX only"
+filter, so the app accepts any file and checks the contents.
 
-**Reading the file** (`beta/js/gpx-import.js`, new; runs in the browser, no
-network):
+### Reading the file
 
-1.  Read the file as text. Refuse anything over 5 MB with a plain message.
-2.  Parse it as XML with the browser's own parser. Refuse anything that is not
-    GPX ("This doesn't look like a route file. Plotters save routes as GPX.").
-3.  Find what is in it:
-    *   **One route (`rte`):** use it. Its named points become check-point
-        candidates.
-    *   **Several routes or tracks:** show a short list (name, length, number
-        of points) to pick one.
-    *   **Only a track (`trk`):** use its points as the line; no names, so the
-        app picks check points (below).
-    *   **Only loose waypoints (`wpt`):** join them in file order, and say
-        so: "These were separate waypoints; we joined them in the order they
-        were saved. Check the line."
-4.  Keep only numbers that are real positions (latitude -90 to 90, longitude
-    -180 to 180). Drop repeated points.
-5.  Show the preview. The captain names it (default: the file's route name)
-    and taps **Save to My routes**.
+`beta/js/gpx-import.js` (new) runs on the phone, with no network. It reads
+the text with its own small GPX reader (not the browser's XML parser), so
+the same code runs in the Node tests (`beta/test/`).
 
-**How many points:** the line keeps every point up to 1,000. A longer line is
-thinned with the standard Douglas-Peucker method, which drops points but keeps
-the shape within about 20 yards; averaging is not used because it cuts
-corners. On a 170-mile crossing that still means a point every 300 yards or
-so, finer than the map can show. The limit is about storage: a web page
-gets roughly 5 MB on the phone, shared with saved trips (up to 50) and past
-trips. 1,000 points is about 30 KB, so 50 saved routes stay near 1.5 MB.
-When the App Store app arrives, routes move to the app's own storage and both
-limits can rise (see "Room to grow").
+1.  Refuse anything over 5 MB: "That file is too big to be a route."
+2.  Refuse anything that isn't GPX: "This doesn't look like a route file.
+    Plotters save routes as GPX."
+3.  Pick what to use:
 
-**Picking the check points** (what the weather, tide and timing use):
+| The file holds | The app uses |
+|---|---|
+| One route (`rte`) | Its points as the line; their names as named points |
+| One route plus waypoints (`wpt`) | The route as the line; waypoints within 0.25 nm of the line become named points (this is what our own GPX export writes) |
+| Several routes or tracks | A short list to pick one (name, length, points) |
+| Only a track (`trk`) | Its points as the line; no named points |
+| Only waypoints | Joined in file order, with "We joined these waypoints in the order they were saved. Check the line." |
 
-*   Always the start and the finish.
-*   A route's own named points, if it has 10 or fewer.
-*   Otherwise points along the line about every 15 nautical miles, plus any
-    sharp turn, capped at 10, so the weather checks stay quick and the free
-    weather service is not overloaded.
-*   The captain can rename a check point and tick "in the Gulf Stream" on it,
-    as in today's draw-your-own tool. Points between longitude 80.1 W and
-    79.3 W, south of 28 N, start ticked, because that is where the Stream runs
-    off South Florida; the captain can untick them.
+4.  Automatic names (like `GNO001`, `WPT012`, `RTE 3`, plain numbers) don't
+    count as names.
+5.  Keep only real positions; drop repeated points.
+6.  Thin the line to 1,000 points if longer (below).
+7.  Pick the check points (below), show the preview, let the captain name it
+    (default: the file's route name), and **Save to My routes**.
 
-**What the family sees (RJ, Dec 20):** the same curvy line the captain sees,
-not straight lines between stops. When a trip starts, the app sends the
-tracker the route line thinned to about 300 points (about 10 KB), along with
-the check points it already sends. The family page draws that line. The
-loaded file itself never leaves the phone. This is new data sent to the
-tracker, so:
+### Thinning a line
 
-*   The tracker service accepts an optional `line` of up to 300 positions in
-    the route it already stores (`tracker-service/src/rules.js` 57-101 today
-    allows only up to 30 named points). Trips without a line keep working and
-    are drawn as today.
-*   `privacy.html` says the planned route line is shared with the trip's
-    followers and deleted with the trip, in the same pull request.
-*   The tracker change goes through its own pull request RJ approves, tested
-    on the preview tracker first.
+One shared function, `thinLine(points, maxCount)`, used everywhere a line is
+cut down (1,000 to store, 300 to send and to keep with a trip). It uses the
+standard Douglas-Peucker method, which keeps the shape: it starts with a
+10-yard tolerance and raises it until the line fits `maxCount`. Averaging is
+not used because it cuts corners. On a 170-mile route, 1,000 points is a
+point every 300 yards on average.
 
-**The other ways in, later (not built here):**
+### Picking the check points
 
-*   **App Store app:** "Open in Crossing" in the iPhone Share sheet, from Mail,
-    Files, Garmin ActiveCaptain, Navionics and others. It feeds the same
-    `gpx-import.js`, so the work here carries over.
-*   **NMEA gateway:** a test on RJ's GPSMAP 1242xsv comes first (Open Loops
-    row 649), before buying anything.
+In order, stopping at 30 (the tracker's limit, `rules.js` 69):
 
-## The library of checked legs
+1.  The start and the finish, always.
+2.  The captain's own named points (from a drawn route, or named points in
+    the file), always kept, in order along the line. If there are more than
+    28, evenly spaced ones are kept.
+3.  If there are no named points between start and finish, the app adds
+    evenly spaced ones: the count is the route length divided by 15 nm,
+    rounded up, between 1 and 8 (so 2 to 10 check points in all). They are
+    named by distance from the start: "Mile 45".
 
-**The idea:** like a train map. RJ checks each leg once against a chart. A
-route from A to B is the shortest chain of checked legs that joins them. That
-is the only kind of "automatic" route the app ever offers, and every piece of
-it was checked by a person.
+The captain can rename any check point (up to 40 characters) and tick or
+untick "in the Gulf Stream". **The Gulf Stream box:** points between 80.1 W
+and 79.3 W, south of 28 N, start ticked, because that is where the Stream
+runs off South Florida.
 
-**The data** (`beta/data/legs.js`, new; plain data, shipped with the page):
+The weather for all check points is fetched in one request, as the rain
+check already does (`rainahead.js` 65), instead of one request per point
+(`forecast.js` 7-8 today).
 
-*   **Places:** id, name, other names, position, kind (inlet, sea buoy,
-    harbour, anchorage, landmark), and whether a trip can start or end there.
-*   **Legs:** from place, to place, the line (as many points as needed), which
-    parts are in the Gulf Stream, the source (RJ's own track, a NOAA-chart
-    route from Alfi, a licensed guide), and the check: who, when, which chart
-    and chart date.
-*   A leg goes both ways unless it is marked one-way.
-*   **Status:** `checked` (offered to captains) or `being-checked` (stored,
-    never offered). Only RJ can change a status, through a pull request.
+## Running any route (Live and the Plan page)
 
-**Finding a route:** the app searches checked legs only, for the shortest
-chain by distance from the From place to the destination. The route's check
-points are the places along the chain, topped up as for a loaded file. If no
-chain exists, the sheet says "No ready-made route to there yet. Load a route
-file or draw one." It never draws a line by itself.
+Live today is built for Abaco: hand-set longitude lines per direction
+(`live.js` 19-30), Abaco's points and line (`live.js` 35-39, 158, 1197), the
+Route weather view (`views.js` 148, 208) and the family tab
+(`familytab.js` 37, 55). Abaco keeps all of this. Every other route uses
+these rules:
 
-**What goes in first:** the two Bimini routes, once RJ checks their points (Open Loops row 228; the points are listed in
-`routes-research.md`). More legs come from Alfi's NOAA work and from guide
-licences, each as `being-checked` until RJ signs it off.
+| What | Abaco (unchanged) | Any other route |
+|---|---|---|
+| Trip name | "Crossing over / home ..." | "[Start] to [Finish]", from the first and last check points |
+| Right direction to start | Nearer the start than the finish (`trip-math.js` `nearerStart`) | Same rule |
+| Trip has left (opens sharing) | Past a set longitude | More than 1 nm from the start check point (or the Hide my home circle, if larger) |
+| Arrived | Within 500 yards of the arrival point, or past a set longitude, twice | Within the arrival circle (the captain's 250 / 500 / 1,000 yards) of the finish, twice. No "past a line" |
+| Ends at home port | Today's rule | Same rule (`trip-math.js` `endRule`) |
+| Trip home | Abaco's own home points (Guana Cay, Whale Cay) | The route reversed: line and check points in reverse order, Gulf Stream ticks kept |
+| Tide | NOAA Lake Worth Pier | "Tide: not set for this route" until a station picker is designed |
+| Fuel | Setup's burn and speed | Same, from the route's length |
+| Weather points | Abaco's points plus its extras | The check points |
 
-**Today's `routes.js`** keeps working: Abaco stays as it is, and
-`routeById` keeps answering for old saved ids (`abaco`, `mine`), so saved
-setups and trips still open.
+**The Plan page** uses a route's own line (`active-route.js` 14-16 redraws
+other routes as straight lines today) and keeps Abaco's extras
+(`active-route.js` 10, `forecast.js` 5 and 21, `plan.js` 217-314).
 
-## What has to change underneath
+**Finding a route by id** (`routeById`, `routes.js` 70) looks, in order, at
+ready-made routes, My routes, then the trip's own copy. If none has it, the
+page says "This trip's route is no longer saved" instead of silently using
+Abaco as today.
 
-A check of the code (Dec 20) found the app is more tied to the Abaco route than
-the screens suggest. These are part of this design, not extras:
+**A trip keeps its route.** At Start, the running trip (`cx:beta:trip`)
+stores the route's id and a copy (check points plus the line thinned to 300
+points). Saved and past trips keep the same (`mytrips.js` `clean()` 21-29
+and `capture()` 135-138 learn the new fields), so a deleted route never
+breaks an old trip, and a past trip is never mis-filed as Abaco.
 
-*   **Live only knows Abaco.** `live.html` doesn't load `routes.js`. Live
-    builds its route, gates, arrival points and line from Abaco's fixed data
-    (`live.js` lines 19-39, 158, 1197), and so do the Route weather view
-    (`views.js` 148, 208) and Change destination's stops (`live.js` 1185).
-    Live has to learn to run any route: how a trip starts and ends, what it
-    sends the tracker (`live.js` 495-516, `trip-math.js` 137-152). This is the
-    biggest piece of work here and comes first (build step 2).
-*   **The Plan page redraws other routes as straight lines.**
-    `active-route.js` lines 14-16 ignore a route's own line. It must use
-    `track` when there is one.
-*   **Abaco stays its own ready-made route.** Plan, forecast, tides and the
-    float plan check for the `abaco` id (`active-route.js` 10, `forecast.js`
-    5 and 21, `plan.js` 217-314) to add its extra weather points, tides and
-    fuel numbers. Abaco keeps its id and those extras. The legs library is for
-    new routes; Abaco is not rebuilt from legs in this design.
-*   **The 12-point limit lives in three places:** `routes.js` 53,
-    the draw tool (`onboard.js` 660-664) and Share my setup (`share.js` 63).
-    All three change together.
-*   **Code that reads the single `myRoute`:** `look.js` 42-46, `share.js`
-    (62-205), `onboard.js` (40-683, where a drawn route saves as `'mine'`),
-    `setup.js` 24. Each moves to My routes; `'mine'` keeps opening the first
-    of My routes.
-*   **Saved trips:** `mytrips.js` cleans saved trips field by field (21-29)
-    and past trips store only a route id (138). Adding a route copy means
-    changing that cleaner, and keeping copies small (below).
-*   **Handing a trip to another device** (`trip-events.js` 160-183) carries
-    only the direction, so the other device would open on Abaco. The link
-    gains the route's id. For a library route that's enough. For the
-    captain's own route, the other device uses the check points the tracker
-    already holds (the family page reads the same ones), drawn as straight
-    lines between them, and says so.
+**Handing a trip to another device** (`trip-events.js` 160-183): the link
+gains the route id (the link stays under the tracker's 2,000-character
+limit, `rules.js` 378). The other device uses that id if it has the route;
+otherwise it reads the route, its line and Gulf Stream ticks from the
+tracker.
 
-**Reuse:** `map.js` 130 (`legTrackIdx`) already matches check points to their
-place on the line, and `map.js` 160-164 already writes GPX, which makes a good
-round-trip test for the new reader.
+## Tracker changes
+
+One pull request to `tracker-service/`, tested on the preview tracker before
+RJ approves it. `docs/designs/tracker-service.md` is updated in the same
+pull request.
+
+*   **Start** accepts an optional `line`: 2 to 300 `[lat, lon]` pairs, 5
+    decimals, refused if longer. Check points keep their `stream` tick (today
+    it is dropped, `rules.js` 75).
+*   **A "route changed" message** (D1): the same fields as Start's route
+    (name, check points, line, destination), checked the same way, at most 5
+    per trip. The family read answers with the newest route.
+*   **The line is sent once.** Followers check every 10 seconds
+    (`index.js` 183) and each answer carries the route (`rules.js` 334); with
+    a line that would be about 3.6 MB an hour per follower. So the line comes
+    only in the first answer of a visit (when the page asks from the start),
+    after a route change, and in the arrived answer (`rules.js` 303-305,
+    which today drops everything but the points). The family page keeps it.
+*   Trips without a line keep working and are drawn as today.
+
+## What the family sees
+
+*   The planned line, curvy, thinned to about 300 points, with the check-point
+    dots, start and finish.
+*   With Hide my home ticked: the line and check points inside the home
+    circle are cut before sending, on the captain's phone. The trip-home
+    destination is still sent as "Home", never its position (`live.js`
+    514-516).
+*   After a route change: the new line and "Route changed at [time]".
+*   `family.js` (299, 325) and `familytab.js` draw the line when there is
+    one, and straight lines between check points when there isn't.
+
+## What leaves the phone
+
+| What | Where it goes | When | New? |
+|---|---|---|---|
+| A loaded GPX file | Nowhere; stays on the phone | Never | — |
+| Check points (names, positions, Gulf Stream ticks) | Tracker, to followers | Start, route change | Ticks new |
+| Route line, about 300 points, cut near home if Hide my home is on | Tracker, to followers | Start, route change | **New** |
+| Route id | Inside the "continue on another device" link | Hand-over | **New** |
+| The route in use, as check points only | Inside Share / Back up links (never to a server) | When the captain makes a link | Was the drawn route |
+| Recent routes, My routes | Nowhere; on the phone | Never | — |
+
+`privacy.html` (the one at the repo root) gains: the planned route line is
+shared with the trip's followers and deleted with the trip; with Hide my home
+off, the line can show where the route starts or ends.
 
 ## On the map
 
-The same look on Setup, Plan, Live, Trip tools and the preview:
+The same look on Setup, Plan, Live, the preview and the family page:
 
-*   **Where there's a forecast** (Plan, Live's Route weather), the line keeps
-    today's colours: each leg by how its forecast compares with the captain's
-    limits (`map.js` 130-155). That matters more than the kind of water.
-*   **Where there's no forecast yet** (the Where to sheet and its preview),
-    the line is coloured by leg kind: inlet and harbour runs, the Gulf Stream,
-    the Bank (the mockup's colours, added to `look.css`).
-*   A start mark and a finish mark.
-*   A small dot at each check point, and nowhere else. Tapping a dot shows its
-    name and, where there's a forecast, the weather there, as today.
-*   On the preview, a loaded route with no leg kinds is drawn in one colour,
-    with the Gulf Stream part coloured where the check points say so.
+*   **With a forecast** (Plan, Live's Route weather): each stretch keeps
+    today's colour for its forecast against the captain's limits
+    (`map.js` 130-155).
+*   **Without a forecast** (the Where to sheet, the preview, the family
+    page): the line in one colour, with Gulf Stream stretches in the
+    mockup's Stream colour (added to `look.css`).
+*   A start mark and a finish mark; a small dot at each check point, and
+    nowhere else.
 
 ## My routes and saving
 
-*   **My routes** replaces today's single `myRoute`. Up to 50 saved routes of
-    up to 1,000 points each,
-    each `{ id, name, source, createdAt, track, points }`, saved under
-    `cx:beta:` as today. Never read from or written to `next/`'s storage.
-*   An existing `myRoute` becomes the first entry the first time beta opens,
-    and the old setting is left in place (so `next/` and older copies keep
-    working).
-*   **Draw a new route:** today's tool. Its 12-point limit rises to 30, because
-    the line and the check points are now separate (the drawn points become
-    the line; the check points are picked from them as for a file).
-*   **Recent:** the last 5 destinations, kept on the phone only.
-*   Delete and rename from the preview. Today a saved trip remembers only its
-    route's id. From now on each new trip also keeps a small copy of its
-    route (the check points and the line thinned to 300 points, about 10 KB),
-    so deleting a route later doesn't break old trips.
+*   **Where:** one key, `cx:beta:routes`:
+    `{ v: 1, routes: [ { id, name, source, file, createdAt, line, points } ] }`
+    *   `id`: `"r"` plus the save time in base 36, like `"rm4k2x9"`.
+    *   `source`: `"file"`, `"drawn"` or `"copy"` (a copy of a ready-made
+        route); `file`: the file's name, if any.
+    *   `line`: up to 1,000 `[lat, lon]` pairs, 5 decimals (as past trips
+        already store, `mytrips.js` 123).
+    *   `points`: `[ { name, lat, lon, stream } ]`, 2 to 30.
+    *   Everything else the app needs (arrival circle, trip home, tide) comes
+        from the rules in "Running any route", so it isn't stored.
+*   Up to 50 routes. A 51st: "You have 50 saved routes. Delete one to save
+    this."
+*   **Storage full:** if a save fails, "Your phone's storage for this app is
+    full. Delete a saved route or a past trip, then try again." Every save
+    that can fail says so (today some fail silently, `mytrips.js` 37,
+    `setup.js` 53).
+*   **Moving the old drawn route:** the first time beta opens, an existing
+    `myRoute` (up to 12 named points) becomes the first entry in My routes,
+    with every point kept as a check point. The old setting stays in place so
+    an older beta still works if RJ rolls back. The saved id `"mine"` keeps
+    opening that route. Every place that reads `myRoute` moves to My routes:
+    `look.js` 42-46, `share.js` 62-205, `onboard.js` (the drawing tool,
+    660-687), `setup.js` 24.
+*   **The 12-point limit** rises to 30 in all three places at once:
+    `routes.js` 53, `onboard.js` 660-664, `share.js` 63.
+*   **Share my setup and Back up my setup** (D4) carry the route in use as its
+    check points only (up to 30, with Gulf Stream ticks). The other phone
+    draws straight lines between them and says "Shared as check points. Load
+    the route file for the full line." The allowed route ids in `share.js`
+    (34, 60, 83) include ready-made ids and `"mine"`.
+
+**Storage budget** (a web page gets about 5 MB; verify on an iPhone whether
+Safari counts it in two-byte characters, which would halve it):
+
+| What | Up to | About |
+|---|---|---|
+| My routes | 50 × 1,000 points | 1.3 MB |
+| Route copies in saved and past trips | 80 × 300 points | 0.6 MB |
+| Past trips' tracks (existing) | 30 × 400 points | 0.4 MB |
+| Setup, trip, queue, settings (existing) | | under 0.2 MB |
+| **Total** | | **about 2.5 MB** |
+
+`next/` shares the same space on RJ's helm iPad; it stores far less.
+
+## Ready-made routes
+
+*   Abaco stays as it is.
+*   The two Bimini routes stay whole routes in `routes.js` (37-47) with
+    `ready: false` until RJ checks them. Checking adds a stamp:
+    `checked: { by: "RJ", date, chart, chartDate }`, and `ready: true`. The
+    open Bimini questions in `docs/route-points.md` 38-45 (destination,
+    arrival, tide station) are answered in the same pull request.
+*   New candidate routes (from Alfi, or found online) wait in
+    `docs/route-review/` (new) until RJ checks them; a test in `beta/test/`
+    fails if any route in `routes.js` with `ready: true` lacks a `checked`
+    stamp.
+*   **Next phase:** the leg-chaining library (checked pieces joined end to
+    end, like train lines), once Alfi's routes share pieces.
 
 ## Safety and wording
 
-*   "Planning aid, not for navigation" stays on the sheet, the preview and every
+*   "Planning aid, not for navigation" on the sheet, the preview and every
     map.
 *   No bearings, headings or course-to-steer anywhere.
-*   Library routes show "Checked by RJ against [chart], [date]". Loaded and
-    drawn routes show "Your route. Not checked by Crossing."
-*   No "safe", "recommended" or "best route" wording. The sheet says "Ready-made
-    routes", not "suggested routes".
-*   Joey reviews this wording with the rest before Nick gets the app.
+*   Ready-made routes: "Checked by RJ against [chart], [date]". Loaded and
+    drawn routes: "Your route. Not checked by Crossing."
+*   No "safe", "recommended" or "best route". The sheet says "Ready-made
+    routes".
+*   Joey reviews the wording before Nick gets the app.
 
-## How it is built and tested
+## Alternatives considered
 
-**Order** (each its own pull request into `main`, beta only, RJ merges one at
-a time):
+*   **Computer-made routes (auto-routing)** vs **checked routes only:**
+    auto-routing needs depth data we can't license for the Bahamas and would
+    invent routes. Rejected.
+*   **Leg-chaining library now** vs **whole routes now:** chaining pays off
+    with many routes; with two, whole routes are simpler. Chaining moves to
+    the next phase (D3).
+*   **Browser storage (5 MB)** vs **IndexedDB (hundreds of MB):** 50 routes
+    fit in browser storage; IndexedDB adds work, and iPhone can clear either
+    for a page that isn't on the Home Screen. The App Store app is the real
+    answer ("Room to grow").
+*   **Straight lines for the family** vs **sending the line:** RJ chose the
+    curvy line (decision 11), sent once per visit to keep data small.
+*   **Destination-only changes mid-trip** vs **whole-route changes:** RJ
+    chose whole routes (D1); it needs one new tracker message.
+*   **Averaging points** vs **Douglas-Peucker thinning:** averaging cuts
+    corners, possibly across land; Douglas-Peucker keeps the shape.
+*   **Share links with the full line** vs **check points only:** a link can't
+    hold 1,000 points; check points only (D4).
 
-1.  **Route model and file reading:** `gpx-import.js`, the thinning, the
-    check-point picker and My routes storage, with tests in
-    `beta/test/` (sample files from Garmin, Navionics, Aqua Map, a track with
-    3,000 points, loose waypoints, a non-GPX file). No screen changes yet.
-2.  **Any route underneath:** Live, the Route weather view and the Plan page
-    learn to run any route with its own line (the list in "What has to change
-    underneath"), still offering only Abaco on screen. Abaco must behave
-    exactly as today; this step's test is "nothing looks different".
-3.  **The "Where to" sheet** on Live and Setup, with Load a route file, My
-    routes, the hand-over link change and the new map look.
-4.  **Change destination** and the Plan page move onto the same sheet.
-5.  **The legs library** for new routes, starting with the Bimini routes once
-    RJ checks them.
-6.  **The family map's curvy line:** the tracker accepts the thinned line
-    (its own pull request, preview tracker first), then beta sends it and the
-    family page draws it, with the `privacy.html` update.
+## Build steps and files
 
-Each pull request: bump the `?v=` tags, keep `sw.js` VERSION equal to
-`version.json`, run `/pr-check`, test at 390 px and iPad sizes, and test on a
-page that already ran and ended a trip (old saved route and trips still open).
+Each step is its own pull request into `main`, in `beta/` only (the tracker
+step in `tracker-service/`). RJ merges one at a time. Each: bump the `?v=`
+tags, keep `sw.js` VERSION equal to `version.json`, add new files to the
+offline list in `beta/sw.js` (24-27), run `/pr-check`, test at 390 px and
+iPad sizes, and on a page that already ran and ended a trip.
 
-**RJ's 5-minute iPhone test** (for step 3): email yourself a GPX from the
-Garmin ActiveCaptain app or your plotter's SD card, save it to Files, open
-beta, tap Where to, Load a route file, pick it, check the line and dots look
-right, Use this route, and see the Plan page's weather along it.
+| Step | What | Files |
+|---|---|---|
+| 1 | Route model: GPX reader, `thinLine`, check-point picker, `cx:beta:routes` storage, moving the old drawn route, storage-full messages. No screen changes. | new `js/gpx-import.js`, `js/my-routes.js`; `js/routes.js`; tests in `test/routes.test.js` with sample files in `test/gpx/` |
+| 2 | Live runs any route (the table above), the trip keeps its route, `routeById` order, hand-over route id, Plan page uses the line, weather in one request. Only Abaco offered on screen, plus a hidden test route (opened with `?testroute=1`) to exercise the new paths. | `live.html` (loads `routes.js`), `js/live.js`, `js/trip-math.js`, `js/trip-events.js`, `js/views.js`, `js/familytab.js`, `js/active-route.js`, `js/forecast.js`, `js/mytrips.js`; tests |
+| 3 | Tracker: `line`, Gulf Stream ticks, "route changed" message, line sent once, arrived answer. Preview tracker first. | `tracker-service/src/rules.js`, `src/index.js`, tests; `docs/designs/tracker-service.md` |
+| 4 | The Where to sheet (full, with search), Load a route file, My routes, Recent, Save a copy, the map look, Setup and Plan open the sheet, Share and Back up carry check points, 30-point drawing. | new `js/where-to.js`; `live.html`, `index.html`, `setup.html`, `js/onboard.js`, `js/plan.js`, `js/map.js`, `js/share.js`, `js/look.js`, `css/look.css` |
+| 5 | During a trip: whole-route change; beta sends the line (cut near home when Hide my home is on); the family page draws it and route changes. `privacy.html` updated. Needs step 3 live on the preview tracker. | `js/live.js`, `js/tracker-api.js`, `js/family.js`, `js/familytab.js`, `privacy.html` |
+| 6 | Bimini: RJ's chart check, `checked` stamps, `ready: true`, the open questions in `route-points.md`. | `js/routes.js`, `docs/route-points.md` |
+
+**Sample files for tests:** written by hand in each maker's GPX style
+(Garmin, Navionics, Aqua Map, our own export, a 3,000-point track, loose
+waypoints, a non-GPX file), plus RJ's own export from ActiveCaptain or his
+plotter's SD card once he sends one.
+
+**RJ's 5-minute iPhone test** (step 4): email yourself a GPX from the
+ActiveCaptain app or your plotter's SD card and save it to Files. Open beta,
+tap Where to, Load a route file, pick it. Check the line and dots look
+right, tap Use this route, and see the Plan page's weather along it.
 
 **Not testable from here:** a real plotter's export, a real iPhone's file
-picker, and the App Store Share button.
+picker and storage limits, and the App Store Share button.
 
 ## Later, in their own designs
 
-*   **App Store app** (Capacitor wrapper, TestFlight, background location,
-    "Open in Crossing"): before Nick. Enrol as Ember Creative Agency LLC.
-*   **Captains' real trips** as a route source: opt-in, privacy and Joey.
-*   **Alfi's NOAA routes and GPX catalogue:** a brief for Alfi once this design
-    is approved; results arrive as `being-checked` legs.
+*   **App Store app** (wrapper, TestFlight, background location, "Open in
+    Crossing"): before Nick. Enrolling as Ember Creative Agency LLC.
+*   **Leg-chaining library** (next phase).
+*   **Gulf Stream ticks from the forecast's ocean current speed**, so they
+    work anywhere, not just off Florida.
+*   **Tide station picker** for routes other than Abaco.
+*   **Captains' real trips** as a route source (opt-in, privacy, Joey).
+*   **Alfi's NOAA routes and shared-route catalogue** (a brief once this
+    design is approved; results land in `docs/route-review/`).
 *   **NMEA gateway import** and **maker partnerships** (ActiveCaptain first).
-*   **Guidebook licences:** if Explorer Charts or Waterway Guide agree, their
-    routes arrive as legs with their source and licence noted.
-
-## Decided (RJ, Dec 20, answers to the open questions)
-
-1.  **Unchecked routes are hidden** from captains. Only RJ sees them, on a
-    short list to check.
-2.  **50 saved routes of up to 1,000 points each**; 30 points for a drawn
-    route.
-3.  **The family map shows the same curvy line**, thinned to about 300
-    points, with the tracker and `privacy.html` changes above.
-4.  **The Gulf Stream box is approved for now.** Later: tick "in the Gulf
-    Stream" automatically wherever the forecast's ocean current runs fast
-    (the free marine forecast we already use reports current speed), so it
-    works anywhere, not just off Florida.
+*   **Guidebook licences** (Explorer Charts, Waterway Guide).
 
 ## Room to grow (storage)
 
-If captains later need more than 50 routes:
+*   **The App Store app** stores routes as files with room for thousands.
+    The main answer, already planned before Nick.
+*   **On the web**, routes could move to IndexedDB (hundreds of MB), with the
+    same iPhone clearing risk.
+*   **With accounts** (the paid phase), routes can live on our server and
+    sync between phone and iPad. Needs accounts, privacy and Joey.
 
-*   **The App Store app** stores routes as files in the app's own space, with
-    room for thousands. This is the main answer and is already planned before
-    Nick.
-*   **On the web**, routes can move from the browser's small 5 MB store to its
-    larger database store (IndexedDB), which allows hundreds of MB. iPhone
-    Safari can clear a web page's data if it isn't added to the Home Screen and
-    goes unused for weeks, so this is less safe than the app.
-*   **With accounts** (the paid phase), routes can live on our server and sync
-    between a captain's phone and iPad, with only the ones in use kept on the
-    phone. This needs accounts, a privacy update and Joey.
+*Drafted with EGM.*
