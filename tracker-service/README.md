@@ -44,7 +44,7 @@ deploy for PR #92. Undo: set Include back to `*`.
 **Database changes ride along with a merge.** The deploy command applies any
 new file in `migrations/` before publishing. `0004_route_version.sql` (routes
 step 3, Dec 20, 2026) adds four columns to trips, each with a default, so it is
-safe for trips already running.
+harmless for trips already running.
 
 **If a publish ever fails on a database change:** open the `crossing-preview`
 database → Console, paste the contents of the new file in `migrations/`, run
