@@ -245,3 +245,46 @@ test('a route all inside the circle gives null, never home (step 2 Review Focus 
   const lr = LV.forRoute(TEST, 'over', ABACO);
   assert.strictEqual(LV.cutNearHome(lr.points, lr.line, [{ lat: 26.6, lon: -80.0 }], 100), null);
 });
+
+// ---- Step 2: finding a route (routes.js runs in a sandbox with stub globals) ----
+const vm = require('node:vm');
+function savedRoute(name) {
+  const s = fakeStore();
+  const id = MR.save({ name, source: 'file', line: [[25.76, -80.13], [25.74, -79.7], [25.73, -79.3]], points: [
+    { name: 'Government Cut', lat: 25.76, lon: -80.13 }, { name: 'Alice Town', lat: 25.73, lon: -79.3 }] }, s).id;
+  return MR.get(id, s);
+}
+function loadRoutes(opts) {
+  const mine = opts.myRoutes || {};
+  const ctx = {
+    WP_OUT: [{ id: 'inlet', name: 'Palm Beach Inlet', lat: 26.7722, lon: -80.0301, ocean: false }, { id: 'gtc', name: 'Green Turtle', lat: 26.77, lon: -77.33, ocean: false }],
+    TRACK_OUT: [{ lat: 26.7722, lon: -80.0301 }, { lat: 26.77, lon: -77.33 }],
+    NOAA_TIDE_STATION: '8722670',
+    MyRoutes: { get: id => mine[id] || null, lineOf: MR.lineOf },
+    RouteLine: RL, LiveRoute: LV,
+    location: { search: opts.search || '' }, URLSearchParams
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'routes.js'), 'utf8'), ctx);
+  return ctx;
+}
+test('findRoute: ready-made, then My routes, then the trip copy (step 2 Review Focus 2)', () => {
+  const ctx = loadRoutes({ myRoutes: { r1: savedRoute('Bimini run') } });
+  assert.strictEqual(ctx.findRoute('abaco', null, null).id, 'abaco');
+  const r1 = ctx.findRoute('r1', null, null);
+  assert.strictEqual(r1.name, 'Bimini run'); assert.ok(r1.track.length >= 3);
+  assert.deepStrictEqual(r1.points.map(p => p.name), ['Government Cut', 'Alice Town']);
+  const copy = { id: 'gone', name: 'Old', points: [{ id: 'a', name: 'A', lat: 26, lon: -80, stream: false }, { id: 'b', name: 'B', lat: 26.5, lon: -79.5, stream: true }], line: [[26, -80], [26.5, -79.5]] };
+  assert.strictEqual(ctx.findRoute('gone', null, copy).name, 'Old');
+  assert.strictEqual(ctx.findRoute('gone', null, null), null);
+});
+test('the test route only with ?testroute=1', () => {
+  assert.strictEqual(loadRoutes({}).findRoute('test-boynton', null, null), null);
+  const t = loadRoutes({ search: '?testroute=1' }).findRoute('test-boynton', null, null);
+  assert.strictEqual(t.points.map(p => p.name).join('|'), 'Palm Beach Inlet|Offshore|Boynton Inlet');
+});
+test('routeById still falls back to Abaco and now sees My routes', () => {
+  const ctx = loadRoutes({ myRoutes: { r1: savedRoute('Bimini run') } });
+  assert.strictEqual(ctx.routeById('nope', null).id, 'abaco');
+  assert.strictEqual(ctx.routeById('r1', null).name, 'Bimini run');
+});

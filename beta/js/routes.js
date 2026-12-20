@@ -66,8 +66,39 @@ function myRouteFrom(saved) {
 }
 // Routes a captain can pick today: the ready presets, then their own route if saved.
 function readyRoutes(saved) { const mine = myRouteFrom(saved); return ROUTES.filter(r => r.ready).concat(mine ? [mine] : []); }
-// The route for a saved id; anything unknown or not ready falls back to Abaco.
-function routeById(id, saved) { return readyRoutes(saved).find(r => r.id === id) || ROUTES[0]; }
+// A route saved in My routes (my-routes.js), in this file's shape; null if none.
+function routeFromMyRoutes(id) {
+  if (typeof MyRoutes === 'undefined' || !id) return null;
+  const s = MyRoutes.get(id);
+  if (!s || !Array.isArray(s.points) || s.points.length < 2) return null;
+  const points = s.points.map((p, i) => ({ id: 'p' + (i + 1), name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }));
+  const line = MyRoutes.lineOf(s);
+  return { id: s.id, name: s.name, sub: points[0].name + ' \u2192 ' + points[points.length - 1].name, ready: true, mine: true,
+    points, track: (line.length >= 2 ? line.map(p => ({ lat: p[0], lon: p[1] })) : points.map(p => ({ lat: p.lat, lon: p.lon }))),
+    arriveYards: 500, tide: { noaa: null, note: 'not set' }, home: { from: null, points: [] } };
+}
+// A hidden route for testing Live on something other than Abaco (routes step 2):
+// only with ?testroute=1 in the address. Palm Beach Inlet to Boynton Inlet, offshore.
+var TEST_ROUTE = { id: 'test-boynton', name: 'Test: Palm Beach Inlet → Boynton Inlet', sub: 'Hidden test route', ready: false,
+  points: [{ id: 'p1', name: 'Palm Beach Inlet', lat: 26.7665, lon: -80.0335, stream: false },
+           { id: 'p2', name: 'Offshore', lat: 26.6500, lon: -79.9900, stream: false },
+           { id: 'p3', name: 'Boynton Inlet', lat: 26.5450, lon: -80.0430, stream: false }],
+  track: [{ lat: 26.7665, lon: -80.0335 }, { lat: 26.6500, lon: -79.9900 }, { lat: 26.5450, lon: -80.0430 }],
+  arriveYards: 500, tide: { noaa: null, note: 'not set' }, home: { from: null, points: [] } };
+function testRouteOn() {
+  try { return new URLSearchParams(location.search).get('testroute') === '1'; } catch (e) { return false; }
+}
+// A running trip's route (routes step 2): ready-made routes, then My routes,
+// then the trip's own copy. null if none has it (the page then says so).
+function findRoute(id, saved, tripCopy) {
+  const preset = ROUTES.find(r => r.id === id);
+  if (preset) return preset;
+  if (id === 'test-boynton') return testRouteOn() ? TEST_ROUTE : (tripCopy && tripCopy.id === id ? LiveRoute.fromCopy(tripCopy) : null);
+  const legacy = id === 'mine' ? myRouteFrom(saved) : null;
+  return legacy || routeFromMyRoutes(id) || (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);
+}
+// The route for a saved id (the Plan page's choice); anything unknown or not ready falls back to Abaco.
+function routeById(id, saved) { return readyRoutes(saved).find(r => r.id === id) || routeFromMyRoutes(id) || ROUTES[0]; }
 // Length along the route's line, in nautical miles.
 function routeNm(r) {
   const R = 3440.065, rad = d => d * Math.PI / 180;
