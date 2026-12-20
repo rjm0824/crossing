@@ -264,12 +264,16 @@ route during a trip, on the same family link.
   "plannedArrival": 1795782000000, "overdueAt": 1795785600000 }
 ```
 
-`route`, `plannedArrival` and `overdueAt` are checked exactly as at Start; `id`
-like an item's id; `t` (the device's time) no more than 10 minutes ahead.
-The newest `t` wins; the same `id` twice changes nothing. A change replaces the
-stored route, adds 1 to the route version, sets the planned arrival and
-overdue time, and clears an earlier new destination (a late, older one can't
-come back). Answer: `{ "status": "underway", "routeV": 2 }`. Five changes per
+`route` is checked exactly as at Start; `id` like an item's id; `t` (the
+device's time) no more than 10 minutes ahead and not before the trip started.
+`plannedArrival` and `overdueAt` are checked as at Start but against `t`, the
+time the captain made the change, so a phone that was out of signal can still
+send it late. The newest `t` wins; the same `id` as the last stored change is
+answered as stored, even after the trip ends. A change replaces the stored
+route, adds 1 to the route version and sets the planned arrival. It sets the
+overdue time and clears an earlier new destination only when those are older
+than the change, so a newer one already stored is kept, and a late, older
+destination can't come back. Answer: `{ "status": "underway", "routeV": 2 }`. Five changes per
 trip at most, then `400 too_many`; after the trip ends, `409 not_underway`.
 
 **2. Add: `POST /v1/add`**

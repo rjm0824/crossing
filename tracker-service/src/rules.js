@@ -130,6 +130,8 @@ export function validateRoute(r, type) {
 }
 
 // Planned arrival and overdue time: whole, ahead of now, within 14 days, overdue not before arrival.
+// `now` is the time the captain set them: the service's time at Start, the
+// change's own device time for a route change (so a late retry still fits).
 function validTimes(pa, od, now) {
   if (!isWhole(pa) || !isWhole(od)) return false;
   if (pa <= now || od <= now || pa > now + MAX_AHEAD || od > now + MAX_AHEAD) return false;
@@ -142,15 +144,16 @@ function validTimes(pa, od, now) {
 // earlier new destination (an older one arriving late can't come back).
 export const MAX_ROUTE_CHANGES = 5;
 export function checkRouteChange(body, trip, now) {
-  if (trip.status !== 'underway') return { ok: false, error: 'not_underway' };
   if (!body || typeof body.id !== 'string' || !ITEM_ID.test(body.id)) return { ok: false, error: 'bad_request' };
-  if (!isWhole(body.t) || body.t > now + FUTURE_SLACK) return { ok: false, error: 'bad_request' };
+  // A retry of a change already stored is answered as such, even after the end.
   if (body.id === trip.route_req) return { ok: true, same: true };
+  if (trip.status !== 'underway') return { ok: false, error: 'not_underway' };
+  if (!isWhole(body.t) || body.t > now + FUTURE_SLACK || body.t < trip.started_at - EARLY_SLACK) return { ok: false, error: 'bad_request' };
   if (body.t <= (trip.route_t || 0)) return { ok: true, older: true };
   if ((trip.route_changes || 0) >= MAX_ROUTE_CHANGES) return { ok: false, error: 'too_many' };
   const type = trip.trip_type === 'track' ? 'track' : 'crossing';
   const rv = validateRoute(body.route, type);
-  if (!rv.ok || !validTimes(body.plannedArrival, body.overdueAt, now)) return { ok: false, error: 'bad_request' };
+  if (!rv.ok || !validTimes(body.plannedArrival, body.overdueAt, body.t)) return { ok: false, error: 'bad_request' };
   return {
     ok: true,
     next: {
@@ -161,9 +164,10 @@ export function checkRouteChange(body, trip, now) {
       route_changes: (trip.route_changes || 0) + 1,
       route_req: body.id,
       planned_arrival: body.plannedArrival,
-      overdue_at: body.overdueAt,
+      // A newer overdue time or destination already stored wins (review 1).
+      overdue_at: body.t > (trip.overdue_set_t || 0) ? body.overdueAt : trip.overdue_at,
       overdue_set_t: Math.max(trip.overdue_set_t || 0, body.t),
-      dest_json: null,
+      dest_json: body.t > (trip.dest_t || 0) ? null : trip.dest_json,
       dest_t: Math.max(trip.dest_t || 0, body.t),
     },
   };

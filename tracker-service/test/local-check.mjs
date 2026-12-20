@@ -238,12 +238,22 @@ sql('DELETE FROM counters');
   r = await call('/v1/read', { familyKey: k.familyKey, haveRoute: 1 });
   check('a follower on version 1 gets the new route and its line', r.json.routeV === 2 && r.json.routeT === now3
     && r.json.route.dest === 'St Lucie Inlet' && r.json.route.line.length === 3 && r.json.plannedArrival === now3 + 2 * HOUR, r.json);
+  // Review 1: a newer overdue time and destination, then an older route change arriving late.
+  await call('/v1/add', { tripKey: k.tripKey, items: [{ id: 'odn', t: now3 + 500, kind: 'overdue', value: now3 + 9 * HOUR },
+    { id: 'dn', t: now3 + 500, kind: 'dest', lat: 27.2, lon: -80.2, label: 'Newer spot' }] });
+  r = await call('/v1/route', { ...rc, id: 'rc-late', t: now3 + 1 });
+  check('the late change is stored (routeV 3)', r.status === 200 && r.json.routeV === 3, r);
+  r = await call('/v1/read', { familyKey: k.familyKey });
+  check('a late, older route change keeps the newer overdue time and destination', r.json.overdueAt === now3 + 9 * HOUR
+    && r.json.newDest?.name === 'Newer spot', r.json);
   for (let i = 2; i <= 5; i++) await call('/v1/route', { ...rc, id: 'rc' + i, t: now3 + i });
   r = await call('/v1/route', { ...rc, id: 'rc6', t: now3 + 6 });
   check('the sixth route change gets 400 too_many', r.status === 400 && r.json.error === 'too_many', r);
   r = await call('/v1/route', { ...rc, tripKey: 'f'.repeat(32), id: 'rc7' });
   check('a route change for an unknown trip gets 404', r.status === 404, r);
   await call('/v1/add', { tripKey: k.tripKey, items: [{ id: 'e3', t: Date.now(), kind: 'ended', value: 'arrived' }] });
+  r = await call('/v1/route', { ...rc, id: 'rc4', t: now3 + 4 });
+  check('a retry of the last stored change after the end is still answered as stored', r.status === 200, r);
   r = await call('/v1/route', { ...rc, id: 'rc8', t: now3 + 8 });
   check('a route change after the end gets 409 not_underway', r.status === 409 && r.json.error === 'not_underway', r);
   r = await call('/v1/read', { familyKey: k.familyKey });

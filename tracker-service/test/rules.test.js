@@ -494,7 +494,7 @@ describe('routes step 3: a whole-route change (POST /v1/route)', () => {
     assert.equal(checkRouteChange(change({ overdueAt: NOW + HOUR }), base(), NOW).error, 'bad_request');
     assert.equal(checkRouteChange(change({ t: NOW + 11 * MINUTE }), base(), NOW).error, 'bad_request');
     assert.equal(checkRouteChange(change({ id: 'bad id!' }), base(), NOW).error, 'bad_request');
-    assert.equal(checkRouteChange(change({ plannedArrival: NOW - 1 }), base(), NOW).error, 'bad_request');
+    assert.equal(checkRouteChange(change({ plannedArrival: T - 1 }), base(), NOW).error, 'bad_request');   // before the change was made
   });
   test('a late older destination does not come back after a route change (Review Focus 2)', () => {
     const n = checkRouteChange(change(), base(), NOW).next;
@@ -534,5 +534,30 @@ describe('routes step 3: followers get the line only when they need it', () => {
   test('an arrived answer with no line has no line key', () => {
     const tr = trip({ status: 'arrived', ended_at: NOW - HOUR, end_learned_at: NOW - HOUR });
     assert.equal('line' in shapeRead(tr, [], NOW, 30), false);
+  });
+});
+
+describe('routes step 3 review fixes', () => {
+  const T = NOW - 60 * 1000;
+  const base = (over = {}) => trip({ route_v: 1, route_t: 0, route_changes: 0, route_req: null, dest_t: 0, dest_json: null, ...over });
+  const change = (over = {}) => ({ tripKey: 'k', id: 'rc1', t: T,
+    route: { name: 'J to S', dest: 'S', points: [{ name: 'J', lat: 26.9, lon: -80.07 }, { name: 'S', lat: 27.1, lon: -80.15 }] },
+    plannedArrival: NOW + 2 * HOUR, overdueAt: NOW + 3 * HOUR, ...over });
+  test('a late route change keeps a newer overdue time and destination (review 1)', () => {
+    const n = checkRouteChange(change(), base({ overdue_set_t: T + 5000, overdue_at: NOW + 5 * HOUR, dest_t: T + 5000, dest_json: '{"name":"New"}' }), NOW).next;
+    assert.equal(n.overdue_at, NOW + 5 * HOUR);
+    assert.equal(n.dest_json, '{"name":"New"}');
+    assert.equal(n.planned_arrival, NOW + 2 * HOUR);
+  });
+  test('a retry of a stored change after the trip ended is still "same" (review 2a)', () => {
+    assert.deepEqual(checkRouteChange(change(), base({ status: 'arrived', route_req: 'rc1' }), NOW), { ok: true, same: true });
+  });
+  test('a change made before its times passed is accepted on a late retry (review 2b)', () => {
+    const old = change({ t: NOW - 4 * HOUR, plannedArrival: NOW - 2 * HOUR, overdueAt: NOW - HOUR });
+    assert.equal(checkRouteChange(old, base({ started_at: NOW - 6 * HOUR }), NOW).ok, true);
+    assert.equal(checkRouteChange(change({ plannedArrival: T - 1 }), base(), NOW).error, 'bad_request');
+  });
+  test('a device time from before the trip is refused (review 4)', () => {
+    assert.equal(checkRouteChange(change({ t: 1 }), base(), NOW).error, 'bad_request');
   });
 });
