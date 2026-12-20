@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Crossing" xmlns="http://www.topografix.com/GPX/1/1">
+<wpt lat="26.7665" lon="-80.0335"><name>Palm Beach Inlet</name></wpt>
+<wpt lat="26.9210" lon="-79.0080"><name>Memory Rock</name></wpt>
+<wpt lat="26.7810" lon="-77.3350"><name>Green Turtle</name></wpt>
+<rte><name>Palm Beach to Green Turtle</name>
+  <rtept lat="26.7665" lon="-80.0335"><name>GNO001</name></rtept>
+  <rtept lat="26.8400" lon="-79.5000"><name>GNO002</name></rtept>
+  <rtept lat="26.9210" lon="-79.0080"><name>GNO003</name></rtept>
+  <rtept lat="26.9640" lon="-77.6830"><name>GNO004</name></rtept>
+  <rtept lat="26.7810" lon="-77.3350"><name>GNO005</name></rtept>
+</rte>
+</gpx>

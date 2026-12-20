@@ -61,3 +61,51 @@ test('names are cut to 30 characters', () => {
   const pts = RL.pickCheckPoints([[26, -80], [26.5, -79.5]], [{ name: 'x'.repeat(50), lat: 26, lon: -80 }]);
   assert.strictEqual(pts[0].name.length, 30);
 });
+
+const GI = require('../js/gpx-import.js');
+const fs = require('node:fs'); const path = require('node:path');
+const gpx = f => fs.readFileSync(path.join(__dirname, 'gpx', f), 'utf8');
+
+test('not GPX is refused with the plain message', () => {
+  const r = GI.read(gpx('not-gpx.txt'));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.error, 'not_gpx');
+  assert.strictEqual(r.message, "This doesn't look like a route file. Plotters save routes as GPX.");
+});
+test('too big is refused', () => {
+  const r = GI.read('<gpx>' + ' '.repeat(GI.MAX_BYTES) + '</gpx>');
+  assert.strictEqual(r.error, 'too_big'); assert.strictEqual(r.message, 'That file is too big to be a route.');
+});
+test('Garmin route: one choice, names kept', () => {
+  const r = GI.read(gpx('garmin-route.gpx'));
+  assert.strictEqual(r.choices.length, 1); assert.strictEqual(r.choices[0].kind, 'rte');
+  assert.ok(r.choices[0].named.length >= 2);
+});
+test('track only: no named points', () => {
+  const c = GI.read(gpx('navionics-track.gpx')).choices[0];
+  assert.strictEqual(c.kind, 'trk'); assert.strictEqual(c.named.length, 0);
+});
+test('our own export keeps the real names, not GNO (Review Focus 2)', () => {
+  const route = GI.toRoute(GI.read(gpx('crossing-export.gpx')).choices[0]);
+  assert.ok(route.points.every(p => !/^GNO\d+/.test(p.name)));
+  assert.ok(route.points.some(p => p.name === 'Memory Rock'));
+});
+test('two routes give two choices', () => {
+  assert.strictEqual(GI.read(gpx('two-routes.gpx')).choices.length, 2);
+});
+test('loose waypoints are joined with the note', () => {
+  const route = GI.toRoute(GI.read(gpx('loose-waypoints.gpx')).choices[0]);
+  assert.strictEqual(route.note, 'We joined these waypoints in the order they were saved. Check the line.');
+});
+test('odd but legal XML still reads (Review Focus 1)', () => {
+  const c = GI.read(gpx('odd-xml.gpx')).choices[0];
+  assert.ok(c.line.length >= 2); assert.ok(c.named.some(n => n.name.includes('&')));
+});
+test('a 3,000-point track is thinned to 1,000', () => {
+  const pts = Array.from({ length: 3000 }, (_, i) => `<trkpt lat="${26 + i * 0.0003}" lon="${-80 + Math.sin(i / 40) * 0.01}"/>`).join('');
+  const route = GI.toRoute(GI.read(`<gpx><trk><trkseg>${pts}</trkseg></trk></gpx>`).choices[0]);
+  assert.ok(route.line.length <= 1000);
+});
+test('automatic names do not count', () => {
+  for (const n of ['GNO001', 'WPT012', 'RTE 3', '0042']) assert.strictEqual(GI.isAutoName(n), true);
+  assert.strictEqual(GI.isAutoName('Memory Rock'), false);
+});
