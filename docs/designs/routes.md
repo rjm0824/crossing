@@ -1,7 +1,7 @@
 # Routes and destinations, made painless
 
 *   **Author:** RJ (rjm0824)
-*   **Status:** Draft (revision 2, after a code check against `beta/`)
+*   **Status:** Draft (revision 3, RJ's answers to the open questions, Dec 20)
 *   **Date:** 2026-12-20
 *   **Inputs:** `docs/designs/routes-research.md` (research), the
     `docs/designs/mockups/where-to.html` mockup, and RJ's decisions from the
@@ -87,7 +87,8 @@ app has its own design (see "Later, in their own designs").
     so a repeat trip is one tap.
 5.  Every route on every map follows the same look: line coloured by leg,
     start and finish marks, check-point dots only.
-6.  Nothing new leaves the phone. A loaded file stays on the device.
+6.  A loaded file stays on the device. The only new thing sent is the planned
+    route line, thinned, for the family map (RJ, Dec 20).
 7.  Every saved setup and trip from before keeps working, including a captain's
     existing "draw your own" route.
 
@@ -99,7 +100,8 @@ app has its own design (see "Later, in their own designs").
     claims.
 *   No reading a route straight off the plotter's Wi-Fi or the NMEA network
     (needs a gateway and the App Store app; later).
-*   No sharing captains' trips to build routes (needs consent, `privacy.html`
+*   The family map's line is the only new thing sent (below). No sharing
+    captains' trips to build routes (needs consent, `privacy.html`
     and Joey; its own design).
 *   No Alfi NOAA route builder or GPX web catalogue (Alfi's side jobs; their
     output arrives here only as legs for RJ to check).
@@ -178,13 +180,15 @@ network):
 5.  Show the preview. The captain names it (default: the file's route name)
     and taps **Save to My routes**.
 
-**How many points:** the line keeps every point up to 2,000. A longer line is
+**How many points:** the line keeps every point up to 1,000. A longer line is
 thinned with the standard Douglas-Peucker method, which drops points but keeps
 the shape within about 20 yards; averaging is not used because it cuts
-corners. On a 170-mile crossing that still means a point every 150 yards or
-so, far finer than the map can show. The limit is about storage: a web page
+corners. On a 170-mile crossing that still means a point every 300 yards or
+so, finer than the map can show. The limit is about storage: a web page
 gets roughly 5 MB on the phone, shared with saved trips (up to 50) and past
-trips. 2,000 points is about 60 KB, so 20 saved routes stay near 1.2 MB.
+trips. 1,000 points is about 30 KB, so 50 saved routes stay near 1.5 MB.
+When the App Store app arrives, routes move to the app's own storage and both
+limits can rise (see "Room to grow").
 
 **Picking the check points** (what the weather, tide and timing use):
 
@@ -198,11 +202,21 @@ trips. 2,000 points is about 60 KB, so 20 saved routes stay near 1.2 MB.
     79.3 W, south of 28 N, start ticked, because that is where the Stream runs
     off South Florida; the captain can untick them.
 
-**What the family sees:** the same as today. The family page gets the check
-points' names and positions (as it already does), never the file and never the
-full line. So nothing new is sent, and `privacy.html` does not change. If that
-turns out wrong while building (for example, if we decide the family map
-should draw the full line), `privacy.html` changes in the same pull request.
+**What the family sees (RJ, Dec 20):** the same curvy line the captain sees,
+not straight lines between stops. When a trip starts, the app sends the
+tracker the route line thinned to about 300 points (about 10 KB), along with
+the check points it already sends. The family page draws that line. The
+loaded file itself never leaves the phone. This is new data sent to the
+tracker, so:
+
+*   The tracker service accepts an optional `line` of up to 300 positions in
+    the route it already stores (`tracker-service/src/rules.js` 57-101 today
+    allows only up to 30 named points). Trips without a line keep working and
+    are drawn as today.
+*   `privacy.html` says the planned route line is shared with the trip's
+    followers and deleted with the trip, in the same pull request.
+*   The tracker change goes through its own pull request RJ approves, tested
+    on the preview tracker first.
 
 **The other ways in, later (not built here):**
 
@@ -304,8 +318,8 @@ The same look on Setup, Plan, Live, Trip tools and the preview:
 
 ## My routes and saving
 
-*   **My routes** replaces today's single `myRoute`. Up to 20 saved routes of
-    up to 2,000 points each,
+*   **My routes** replaces today's single `myRoute`. Up to 50 saved routes of
+    up to 1,000 points each,
     each `{ id, name, source, createdAt, track, points }`, saved under
     `cx:beta:` as today. Never read from or written to `next/`'s storage.
 *   An existing `myRoute` becomes the first entry the first time beta opens,
@@ -349,6 +363,9 @@ a time):
 4.  **Change destination** and the Plan page move onto the same sheet.
 5.  **The legs library** for new routes, starting with the Bimini routes once
     RJ checks them.
+6.  **The family map's curvy line:** the tracker accepts the thinned line
+    (its own pull request, preview tracker first), then beta sends it and the
+    family page draws it, with the `privacy.html` update.
 
 Each pull request: bump the `?v=` tags, keep `sw.js` VERSION equal to
 `version.json`, run `/pr-check`, test at 390 px and iPad sizes, and test on a
@@ -373,15 +390,30 @@ picker, and the App Store Share button.
 *   **Guidebook licences:** if Explorer Charts or Waterway Guide agree, their
     routes arrive as legs with their source and licence noted.
 
-## Open questions for RJ
+## Decided (RJ, Dec 20, answers to the open questions)
 
-1.  Should the friends version show `being-checked` routes at all (greyed,
-    "not checked yet"), or hide them completely until checked? This draft
-    hides them.
-2.  Is 20 saved routes, 2,000 points a line and 30 drawn points enough?
-3.  Should the family map draw the full route line (nicer, but sends the line
-    to the tracker and needs a `privacy.html` change), or keep today's check
-    points only? This draft keeps today's.
-4.  The Gulf Stream starting box (80.1 W to 79.3 W, south of 28 N) is a rough
-    guess for South Florida. Fine for now, with the captain able to change
-    it?
+1.  **Unchecked routes are hidden** from captains. Only RJ sees them, on a
+    short list to check.
+2.  **50 saved routes of up to 1,000 points each**; 30 points for a drawn
+    route.
+3.  **The family map shows the same curvy line**, thinned to about 300
+    points, with the tracker and `privacy.html` changes above.
+4.  **The Gulf Stream box is approved for now.** Later: tick "in the Gulf
+    Stream" automatically wherever the forecast's ocean current runs fast
+    (the free marine forecast we already use reports current speed), so it
+    works anywhere, not just off Florida.
+
+## Room to grow (storage)
+
+If captains later need more than 50 routes:
+
+*   **The App Store app** stores routes as files in the app's own space, with
+    room for thousands. This is the main answer and is already planned before
+    Nick.
+*   **On the web**, routes can move from the browser's small 5 MB store to its
+    larger database store (IndexedDB), which allows hundreds of MB. iPhone
+    Safari can clear a web page's data if it isn't added to the Home Screen and
+    goes unused for weeks, so this is less safe than the app.
+*   **With accounts** (the paid phase), routes can live on our server and sync
+    between a captain's phone and iPad, with only the ones in use kept on the
+    phone. This needs accounts, a privacy update and Joey.
