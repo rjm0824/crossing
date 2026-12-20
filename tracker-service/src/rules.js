@@ -65,9 +65,7 @@ export function validateStart(body, now) {
 
   const pa = body.plannedArrival;
   const od = body.overdueAt;
-  if (!isWhole(pa) || !isWhole(od)) return bad;
-  if (pa <= now || od <= now || pa > now + MAX_AHEAD || od > now + MAX_AHEAD) return bad;
-  if (od < pa) return bad;
+  if (!validTimes(pa, od, now)) return bad;
 
   // "Left at": when the boat really left (can be earlier today). Display only.
   let leftAt = null;
@@ -129,6 +127,46 @@ export function validateRoute(r, type) {
     route.line = line;
   }
   return { ok: true, route };
+}
+
+// Planned arrival and overdue time: whole, ahead of now, within 14 days, overdue not before arrival.
+function validTimes(pa, od, now) {
+  if (!isWhole(pa) || !isWhole(od)) return false;
+  if (pa <= now || od <= now || pa > now + MAX_AHEAD || od > now + MAX_AHEAD) return false;
+  return od >= pa;
+}
+
+// A whole-route change during a trip (routes step 3, RJ's D1): the newest
+// device time wins, the same request id twice changes nothing, 5 at most.
+// It replaces the route, sets the arrival and overdue times, and clears an
+// earlier new destination (an older one arriving late can't come back).
+export const MAX_ROUTE_CHANGES = 5;
+export function checkRouteChange(body, trip, now) {
+  if (trip.status !== 'underway') return { ok: false, error: 'not_underway' };
+  if (!body || typeof body.id !== 'string' || !ITEM_ID.test(body.id)) return { ok: false, error: 'bad_request' };
+  if (!isWhole(body.t) || body.t > now + FUTURE_SLACK) return { ok: false, error: 'bad_request' };
+  if (body.id === trip.route_req) return { ok: true, same: true };
+  if (body.t <= (trip.route_t || 0)) return { ok: true, older: true };
+  if ((trip.route_changes || 0) >= MAX_ROUTE_CHANGES) return { ok: false, error: 'too_many' };
+  const type = trip.trip_type === 'track' ? 'track' : 'crossing';
+  const rv = validateRoute(body.route, type);
+  if (!rv.ok || !validTimes(body.plannedArrival, body.overdueAt, now)) return { ok: false, error: 'bad_request' };
+  return {
+    ok: true,
+    next: {
+      ...trip,
+      route_json: JSON.stringify(rv.route),
+      route_v: (trip.route_v || 1) + 1,
+      route_t: body.t,
+      route_changes: (trip.route_changes || 0) + 1,
+      route_req: body.id,
+      planned_arrival: body.plannedArrival,
+      overdue_at: body.overdueAt,
+      overdue_set_t: Math.max(trip.overdue_set_t || 0, body.t),
+      dest_json: null,
+      dest_t: Math.max(trip.dest_t || 0, body.t),
+    },
+  };
 }
 
 // Checks one item from an Add batch against the trip.

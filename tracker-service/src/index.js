@@ -6,6 +6,7 @@ import {
   validateStart, checkItem, applyItems, shapeRead, capAllows, cleanupCutoffs, utcDay,
   isCappedKind, MAX_ITEMS_PER_BATCH, MAX_READ_ITEMS,
   cleanCode, newCode, validCodeRequest, tryWindow, CODE_LIFE_MS, MAX_WRONG_CODES,
+  checkRouteChange, MAX_ROUTE_CHANGES,
 } from './rules.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -183,6 +184,30 @@ async function read(body, env, now, m) {
   return shapeRead(trip, items, now, intSetting(env.POLL_SECONDS, 10));
 }
 
+// 3b. Route change (routes step 3): a whole new route during a trip.
+async function routeChange(body, env, now, m) {
+  const trip = await tripByKey(env, m, 'trip_key_hash', body.tripKey);
+  const c = checkRouteChange(body, trip, now);
+  if (!c.ok) {
+    if (c.error === 'not_underway') throw new Answer(409, 'not_underway');
+    throw new Answer(400, c.error);
+  }
+  if (!c.next) return { status: trip.status, routeV: trip.route_v };
+  const n = c.next;
+  // Guarded: still underway, still older, still under the limit (two changes at once).
+  const res = m.add(await env.DB.prepare(
+    `UPDATE trips SET route_json = ?, route_v = route_v + 1, route_t = ?, route_changes = route_changes + 1,
+       route_req = ?, planned_arrival = ?, overdue_at = ?, overdue_set_t = MAX(overdue_set_t, ?),
+       dest_json = NULL, dest_t = MAX(dest_t, ?), last_activity = ?
+     WHERE id = ? AND status = 'underway' AND route_t < ? AND route_changes < ?
+     RETURNING route_v, status`,
+  ).bind(n.route_json, n.route_t, n.route_req, n.planned_arrival, n.overdue_at, n.route_t, n.route_t, now,
+    trip.id, n.route_t, MAX_ROUTE_CHANGES).all());
+  const row = res.results[0];
+  if (row) return { status: row.status, routeV: row.route_v };
+  return { status: trip.status, routeV: trip.route_v };
+}
+
 // 4. New family link
 async function newLink(body, env, now, m) {
   if (!isKeyShape(body.tripKey)) throw notFound();
@@ -252,6 +277,7 @@ const ROUTES = {
   '/v1/start': start,
   '/v1/add': add,
   '/v1/read': read,
+  '/v1/route': routeChange,
   '/v1/new-link': newLink,
   '/v1/delete': del,
   '/v1/handover-code': handoverCode,
