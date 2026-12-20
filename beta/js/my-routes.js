@@ -115,4 +115,8 @@ var MyRoutes = (function () {
   return { KEY: KEY, MAX: MAX, list: list, get: get, lineOf: lineOf, save: save,
            rename: rename, remove: remove, moveOldRoute: moveOldRoute };
 })();
+// On each page that loads this file: move the old drawn route in, once.
+if (typeof window !== 'undefined') {
+  try { MyRoutes.moveOldRoute(JSON.parse(localStorage.getItem('cx:beta:setup') || 'null')); } catch (e) { /* never block the page */ }
+}
 if (typeof module !== 'undefined') module.exports = MyRoutes;
