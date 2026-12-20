@@ -54,31 +54,14 @@ export function validateStart(body, now) {
   const captain = cleanText(body.captain, 30);
   if (!boat || !captain) return bad;
 
-  const r = body.route;
-  if (!r || typeof r !== 'object' || Array.isArray(r)) return bad;
-  const name = cleanText(r.name, 40);
-  const dest = cleanText(r.dest, 40);
-  if (!name || !dest) return bad;
   let type = 'crossing';
   if (body.type !== undefined && body.type !== null) {
     if (!TRIP_TYPES.has(body.type)) return bad;
     type = body.type;
   }
-  // Just tracking may start with no route points at all (R1).
-  const minPoints = type === 'track' ? 0 : 2;
-  if (!Array.isArray(r.points) || r.points.length < minPoints || r.points.length > 30) return bad;
-  const points = [];
-  for (const p of r.points) {
-    if (!p || typeof p !== 'object') return bad;
-    const pname = cleanText(p.name, 40);
-    if (!pname || !inRange(p.lat, -90, 90) || !inRange(p.lon, -180, 180)) return bad;
-    points.push({ name: pname, lat: p.lat, lon: p.lon });
-  }
-  const route = { name, points, dest };
-  if (r.cruiseKt !== undefined && r.cruiseKt !== null) {
-    if (!inRange(r.cruiseKt, 1, 70)) return bad;
-    route.cruiseKt = r.cruiseKt;
-  }
+  const rv = validateRoute(body.route, type);
+  if (!rv.ok) return bad;
+  const route = rv.route;
 
   const pa = body.plannedArrival;
   const od = body.overdueAt;
@@ -105,6 +88,47 @@ export function validateStart(body, now) {
       left_at: leftAt,
     },
   };
+}
+
+// A trip's route, as sent at Start or in a route change (routes step 3):
+// name, 2 to 30 check points (none for Just tracking), destination, cruise
+// speed, and an optional line of 2 to 300 [lat, lon] pairs (5 decimals).
+// A Gulf Stream tick is kept only when true. A line over 300 is refused, never cut.
+export const MAX_LINE_POINTS = 300;
+const round5 = (x) => Math.round(x * 1e5) / 1e5;
+export function validateRoute(r, type) {
+  const bad = { ok: false };
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return bad;
+  const name = cleanText(r.name, 40);
+  const dest = cleanText(r.dest, 40);
+  if (!name || !dest) return bad;
+  // Just tracking may start with no route points at all (R1).
+  const minPoints = type === 'track' ? 0 : 2;
+  if (!Array.isArray(r.points) || r.points.length < minPoints || r.points.length > 30) return bad;
+  const points = [];
+  for (const p of r.points) {
+    if (!p || typeof p !== 'object') return bad;
+    const pname = cleanText(p.name, 40);
+    if (!pname || !inRange(p.lat, -90, 90) || !inRange(p.lon, -180, 180)) return bad;
+    const out = { name: pname, lat: p.lat, lon: p.lon };
+    if (p.stream === true) out.stream = true;
+    points.push(out);
+  }
+  const route = { name, points, dest };
+  if (r.cruiseKt !== undefined && r.cruiseKt !== null) {
+    if (!inRange(r.cruiseKt, 1, 70)) return bad;
+    route.cruiseKt = r.cruiseKt;
+  }
+  if (r.line !== undefined && r.line !== null) {
+    if (!Array.isArray(r.line) || r.line.length < 2 || r.line.length > MAX_LINE_POINTS) return bad;
+    const line = [];
+    for (const q of r.line) {
+      if (!Array.isArray(q) || q.length !== 2 || !inRange(q[0], -90, 90) || !inRange(q[1], -180, 180)) return bad;
+      line.push([round5(q[0]), round5(q[1])]);
+    }
+    route.line = line;
+  }
+  return { ok: true, route };
 }
 
 // Checks one item from an Add batch against the trip.

@@ -426,3 +426,32 @@ describe('hand-over code', () => {
     assert.notEqual(tryWindow(NOW), tryWindow(NOW + 600000));
   });
 });
+
+describe('routes step 3: Start keeps the line and Gulf Stream ticks', () => {
+  const withRoute = (extra) => startBody({ route: { ...startBody().route, ...extra } });
+  test('start keeps a line of 2 to 300 points, rounded to 5 decimals', () => {
+    const line = [[26.7712345, -80.0312345], [26.5, -79.9], [26.3, -79.8]];
+    const v = validateStart(withRoute({ line }), NOW);
+    assert.deepEqual(JSON.parse(v.fields.route_json).line, [[26.77123, -80.03123], [26.5, -79.9], [26.3, -79.8]]);
+  });
+  test('start refuses a line over 300 points or with a bad pair', () => {
+    const long = Array.from({ length: 301 }, (_, i) => [26 + i / 1000, -80]);
+    assert.equal(validateStart(withRoute({ line: long }), NOW).error, 'bad_request');
+    assert.equal(validateStart(withRoute({ line: [[26, -80], [99, -80]] }), NOW).error, 'bad_request');
+    assert.equal(validateStart(withRoute({ line: [[26, -80]] }), NOW).error, 'bad_request');
+    assert.equal(validateStart(withRoute({ line: [[26, -80], [26.1]] }), NOW).error, 'bad_request');
+    assert.equal(validateStart(withRoute({ line: 'x' }), NOW).error, 'bad_request');
+  });
+  test('300 points is allowed', () => {
+    const ok300 = Array.from({ length: 300 }, (_, i) => [26 + i / 1000, -80]);
+    assert.equal(JSON.parse(validateStart(withRoute({ line: ok300 }), NOW).fields.route_json).line.length, 300);
+  });
+  test('start keeps the Gulf Stream tick, only when true', () => {
+    const points = [{ name: 'A', lat: 26.7, lon: -80, stream: false }, { name: 'B', lat: 26.6, lon: -79.5, stream: true }];
+    const r = JSON.parse(validateStart(withRoute({ points }), NOW).fields.route_json);
+    assert.deepEqual(r.points, [{ name: 'A', lat: 26.7, lon: -80 }, { name: 'B', lat: 26.6, lon: -79.5, stream: true }]);
+  });
+  test('start with no line stores no line key (old trips unchanged)', () => {
+    assert.equal('line' in JSON.parse(validateStart(startBody(), NOW).fields.route_json), false);
+  });
+});
