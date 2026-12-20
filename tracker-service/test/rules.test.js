@@ -504,3 +504,35 @@ describe('routes step 3: a whole-route change (POST /v1/route)', () => {
     assert.equal(a.next.dest_json, null);
   });
 });
+
+describe('routes step 3: followers get the line only when they need it', () => {
+  const line = [[26.944, -80.07], [27.05, -80.08], [27.166, -80.15]];
+  const withLine = (over = {}) => trip({ route_json: JSON.stringify({ name: 'R', points: [], dest: 'St Lucie Inlet', line }), ...over });
+  test('an old trip reads as before, plus routeV 1 and routeT 0 (Review Focus 1)', () => {
+    const r = shapeRead(trip(), [], NOW, 30);
+    assert.equal(r.routeV, 1); assert.equal(r.routeT, 0);
+    assert.deepEqual(r.route, { name: 'R', points: [], dest: 'Green Turtle' });
+  });
+  test('a follower with the current version gets no line (Review Focus 3)', () => {
+    const r = shapeRead(withLine({ route_v: 2, route_t: NOW - 1000 }), [], NOW, 30, 2);
+    assert.equal('line' in r.route, false);
+    assert.equal(r.routeV, 2); assert.equal(r.routeT, NOW - 1000);
+  });
+  test('a follower with an older version or none gets the line', () => {
+    assert.equal(shapeRead(withLine({ route_v: 2 }), [], NOW, 30, 1).route.line.length, 3);
+    assert.equal(shapeRead(withLine(), [], NOW, 30).route.line.length, 3);
+  });
+  test('the stored route is not changed by leaving the line out', () => {
+    const tr = withLine();
+    shapeRead(tr, [], NOW, 30, 1);
+    assert.equal(JSON.parse(tr.route_json).line.length, 3);
+  });
+  test('an arrived answer carries the line', () => {
+    const tr = withLine({ status: 'arrived', ended_at: NOW - HOUR, end_learned_at: NOW - HOUR });
+    assert.equal(shapeRead(tr, [], NOW, 30).line.length, 3);
+  });
+  test('an arrived answer with no line has no line key', () => {
+    const tr = trip({ status: 'arrived', ended_at: NOW - HOUR, end_learned_at: NOW - HOUR });
+    assert.equal('line' in shapeRead(tr, [], NOW, 30), false);
+  });
+});

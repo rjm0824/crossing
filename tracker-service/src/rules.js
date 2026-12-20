@@ -348,7 +348,7 @@ export function applyItems(trip, rows, now, storedCount = 0) {
 
 // The answer to a Read. `items` are rows after `after`, in seq order
 // (up to MAX_READ_ITEMS + 1; the extra one only sets `more`).
-export function shapeRead(trip, items, now, pollSeconds) {
+export function shapeRead(trip, items, now, pollSeconds, haveRoute) {
   if (trip.status !== 'underway') {
     if (trip.end_learned_at !== null && trip.end_learned_at !== undefined
         && now - trip.end_learned_at < ENDED_WINDOW) {
@@ -365,6 +365,7 @@ export function shapeRead(trip, items, now, pollSeconds) {
       if (trip.status === 'arrived') {
         out.points = route.points || [];
         out.startedAt = trip.started_at;
+        if (route.line) out.line = route.line;   // routes step 3: the planned line too
       }
       // R1: what followers must still see after the end (no notes are sent
       // once a trip ends): the type, the real departure, the latest new
@@ -393,7 +394,9 @@ export function shapeRead(trip, items, now, pollSeconds) {
     overdue: now > trip.overdue_at,
     boat: trip.boat,
     captain: trip.captain,
-    route: JSON.parse(trip.route_json),
+    route: routeFor(trip, haveRoute),
+    routeV: trip.route_v || 1,
+    routeT: trip.route_t || 0,
     startedAt: trip.started_at,
     plannedArrival: trip.planned_arrival,
     overdueAt: trip.overdue_at,
@@ -405,6 +408,14 @@ export function shapeRead(trip, items, now, pollSeconds) {
   };
   addTripExtras(under, trip);
   return under;
+}
+
+// The route for a follower (routes step 3): its line only when the follower
+// doesn't hold this version yet (haveRoute), so a 10-second poll stays small.
+function routeFor(trip, haveRoute) {
+  const route = JSON.parse(trip.route_json);
+  if (route.line && haveRoute === (trip.route_v || 1)) delete route.line;
+  return route;
 }
 
 // Fields added in R1, only when they say something (older answers unchanged).

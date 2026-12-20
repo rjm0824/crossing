@@ -172,6 +172,12 @@ async function read(body, env, now, m) {
     if (!Number.isInteger(body.after) || body.after < 0) throw badRequest();
     after = body.after;
   }
+  // routes step 3: the route version the follower already holds (absent = none).
+  let haveRoute = null;
+  if (body.haveRoute !== undefined && body.haveRoute !== null) {
+    if (!Number.isInteger(body.haveRoute) || body.haveRoute < 1) throw badRequest();
+    haveRoute = body.haveRoute;
+  }
   const trip = await tripByKey(env, m, 'family_key_hash', body.familyKey);
   let items = [];
   if (trip.status === 'underway') {
@@ -181,7 +187,7 @@ async function read(body, env, now, m) {
     ).bind(trip.id, after, MAX_READ_ITEMS + 1).all());
     items = res.results;
   }
-  return shapeRead(trip, items, now, intSetting(env.POLL_SECONDS, 10));
+  return shapeRead(trip, items, now, intSetting(env.POLL_SECONDS, 10), haveRoute);
 }
 
 // 3b. Route change (routes step 3): a whole new route during a trip.
