@@ -193,7 +193,7 @@ plain JavaScript with no added libraries and no build step.
 
 | Table | One row per | Holds |
 | --- | --- | --- |
-| trips | Trip | Scrambled trip key; scrambled family key; boat name; captain's first name; route (name, named points, destination name); planned arrival; overdue time; status; when it started; when it ended, how, and when the service learned of it; the last position and its time; how many items it holds. |
+| trips | Trip | Scrambled trip key; scrambled family key; boat name; captain's first name; route (name, named points with any Gulf Stream tick, destination name, and from routes step 3 the planned line and the route version, change time, change count and last change id); planned arrival; overdue time; status; when it started; when it ended, how, and when the service learned of it; the last position and its time; how many items it holds. |
 | items | Position or event | A sequence number given by the service in the order items are received; the trip; the device's ID for the item; kind; the device's time; for a position: latitude, longitude, speed, battery level if given; for an event: a value and a short label; time received. |
 | counters | Day (UTC) | How many trips were started that day. |
 
@@ -249,6 +249,29 @@ Times are whole milliseconds since 1970 (the form JavaScript uses).
 
 Answer: `{ "tripKey": "…", "familyKey": "…", "startedAt": 1795770000000 }`
 
+**Routes step 3 (Dec 20, 2026; `docs/designs/routes.md`):** `route` may also
+carry `line`, the planned line as 2 to 300 `[lat, lon]` pairs. The service
+rounds each to 5 decimals and refuses a longer line (`bad_request`); it never
+cuts one. A check point may carry `"stream": true` (the Gulf Stream tick); it
+is kept only when true.
+
+**2b. Route change: `POST /v1/route`** (routes step 3, RJ's D1): a whole new
+route during a trip, on the same family link.
+
+```json
+{ "tripKey": "…", "id": "rc1", "t": 1795775000000,
+  "route": { "name": "…", "points": [ … ], "dest": "St Lucie Inlet", "line": [ … ] },
+  "plannedArrival": 1795782000000, "overdueAt": 1795785600000 }
+```
+
+`route`, `plannedArrival` and `overdueAt` are checked exactly as at Start; `id`
+like an item's id; `t` (the device's time) no more than 10 minutes ahead.
+The newest `t` wins; the same `id` twice changes nothing. A change replaces the
+stored route, adds 1 to the route version, sets the planned arrival and
+overdue time, and clears an earlier new destination (a late, older one can't
+come back). Answer: `{ "status": "underway", "routeV": 2 }`. Five changes per
+trip at most, then `400 too_many`; after the trip ends, `409 not_underway`.
+
 **2. Add: `POST /v1/add`**
 
 ```json
@@ -302,11 +325,12 @@ Answer: one result per item, in the same order, plus the trip's status.
 **3. Read: `POST /v1/read`**
 
 ```json
-{ "familyKey": "…", "after": 412 }
+{ "familyKey": "…", "after": 412, "haveRoute": 1 }
 ```
 
 `after` is the sequence number of the last item the page already has. Leave it
-out for the first read.
+out for the first read. `haveRoute` (routes step 3) is the route version the
+page already holds; leave it out when it holds none.
 
 Answer while the trip has not ended:
 
@@ -330,6 +354,11 @@ Answer while the trip has not ended:
     `value` is returned as a number. The device's `id` is not returned. `more`
     is true when there are further items; the page reads again at once.
 *   `pollSeconds` tells the page how long to wait before the next read.
+*   **Routes step 3:** every underway answer also has `routeV` (1 at Start,
+    +1 per route change) and `routeT` (the device time of the newest change, 0
+    for the route from Start). `route.line` is included only when `haveRoute`
+    differs from `routeV`, so a page polling every 10 seconds gets the line
+    once, and again only after a change.
 
 Answer for 2 hours after the service learned the trip ended:
 
@@ -343,7 +372,8 @@ Answer for 2 hours after the service learned the trip ended:
 Nov 25, `live-family.md` D17):** the answer also carries `points` (the route's
 named points, as sent at Start) and `startedAt`, so the family page can show
 the map with the boat parked on the destination point and the crossing time,
-even when it is opened after arrival. A trip stopped by hand gets neither.
+even when it is opened after arrival. A trip stopped by hand gets neither. With routes step 3, an arrived answer
+also carries `line` when the route has one.
 
 Answer after that: `{ "status": "closed" }`. The page stops reading.
 
