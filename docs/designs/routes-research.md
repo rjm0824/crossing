@@ -123,3 +123,47 @@ iPhone web page limits
 
 **Caveats:** many sources are forum posts or several years old; menu names
 differ by model and software version. Nothing here was tried on a real plotter.
+
+## Follow-up research (Dec 20, after RJ's first answers)
+
+**Phone on the boat's NMEA network with no extra box.** Some plotters
+stream NMEA over their own Wi-Fi: B&G Zeus 3S users report "NMEA over TCP"
+(port 10110) built in, one way only. Garmin and Raymarine don't appear to
+offer this to other apps. RJ's plotter is a Garmin GPSMAP 1242xsv: it has
+NMEA 0183 sentences for routes (RTE, WPL) and lists the NMEA 2000 route
+message (PGN 129285), but Garmin's manuals disagree on whether it sends or
+only receives it, and its Wi-Fi is for ActiveCaptain only. A phone can't
+plug into NMEA 2000 directly; it needs a gateway.
+Sources: [B&G Zeus 3S over Wi-Fi (Meltemus)](https://www.meltemus.com/index.php/en/forum/qtvlm-application/659-get-nmea-data-from-b-g-zeus-3s-to-qtvlm-over-wifi),
+[NMEA over Wi-Fi guide](https://logbook-app.com/en/knowledge/guides/connect-nmea),
+[NMEAconnect (no Garmin/Raymarine Wi-Fi)](https://mwm.ai/apps/nmeaconnect/770189983),
+[GPSMAP 1222/1242 PGN list](https://www8.garmin.com/manuals/webhelp/GUID-1D10BCD0-0E11-47B4-A319-12BED4E1FF9E/EN-US/GUID-0C4B3FAB-3E41-438C-B31E-9B5489790913.html),
+[GPSMAP 10x2/12x2 PGN list](https://www8.garmin.com/manuals/webhelp/GUID-BF1B0D74-52BF-4F5B-938B-9A7556F36E8C/EN-US/GUID-0C4B3FAB-3E41-438C-B31E-9B5489790913.html),
+[GPSMAP 1242xsv manual](https://manualzz.com/doc/55790897/garmin-gpsmap%C2%AE-1242xsv-touch-owner-s-manual).
+
+**Licensing guidebook routes.** No public prices: both are "contact us" deals.
+Explorer Charts (Bahamas) are licensed to Aqua Map, i-Boating and OpenCPN
+(o-charts); Navionics reportedly didn't get a licence. Their routes are
+drawn on the charts. Waterway Guide licenses its data to Raymarine, Savvy
+Navvy, Aqua Map, iNavX and SEAiq (Aqua Map by API) and posts free GPX
+routes with its navigation alerts; Bob423's ICW tracks are a separate
+blogger's.
+Sources: [Explorer for OpenCPN](https://twitter.com/OpenCPN_org/status/1176881799118630912),
+[Explorer in i-Boating (Dec 2025)](https://blog.gpsnauticalcharts.com/2025/12/explorer-charts-for-bahamas-now.html),
+[Rose Point on Explorer licensing](https://community.rosepoint.com/t/explorer-charts-for-the-bahamas/1069),
+[Waterway Guide data partners](https://www.waterwayguide.com/media-kit/data-delivery-partners),
+[Waterway Guide + Savvy Navvy](https://www.savvy-navvy.com/news/waterway-guide-and-marine-tech-company-savvy-navvy-enter-partnership),
+[Waterway Guide GPX routes](https://www.waterwayguide.com/knowledge-center/news-post/12314/downloading-importing-gpx-routes-in-your-favorite-boating-apps),
+[Bob423 ICW tracks](http://bobicw.blogspot.com/p/how-to-download-tracks_28.html).
+
+**OpenSeaMap.** The sea-mark layer of OpenStreetMap: buoys, lights,
+harbours, mapped by volunteers. Data under the ODbL (commercial use OK with
+credit; changed data shared back under the same licence); tiles CC BY-SA
+2.0 on a donation-run server with no clear use policy, so a commercial app
+should use downloaded extracts, not their tiles. Not checked by any
+hydrographic office. Bahamas and Florida coverage not yet checked.
+Sources: [OpenSeaMap FAQ](https://openseamap.org/index.php?L=1&amp=&id=faq),
+[Wikipedia](https://en.wikipedia.org/wiki/OpenSeaMap),
+[ODbL](https://en.wikipedia.org/wiki/Open_Database_License),
+[seamap (accuracy note)](https://github.com/openwatersio/seamap),
+[weekly seamark extracts](https://github.com/mogpft/etmar-seezeichen).
