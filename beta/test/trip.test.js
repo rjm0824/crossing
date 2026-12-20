@@ -136,6 +136,14 @@
     eq(TM.inArrivalZone(north(P.inlet, 400), HOME), true, '400 yards');
     eq(TM.inArrivalZone(north(P.inlet, 600), HOME), false, '600 yards');
   });
+  check('circle-only arrival (routes step 2): inside the circle yes, past the longitude no', function () {
+    var rules = { arrive: { lat: 26.5, lon: -80.05 }, arriveNm: 0.247 };
+    eq(TM.inArrivalZone({ lat: 26.501, lon: -80.05 }, rules), true, 'inside');
+    eq(TM.inArrivalZone({ lat: 26.5, lon: -79.0 }, rules), false, 'far east');
+    eq(TM.inArrivalZone({ lat: 26.5, lon: -81.0 }, rules), false, 'far west');
+    var wide = { arrive: { lat: 26.5, lon: -80.05 }, arriveNm: 1000 * 0.9144 / 1852 };
+    eq(TM.inArrivalZone({ lat: 26.5 + 800 * 0.9144 / 111120, lon: -80.05 }, wide), true, '800 yards inside a 1,000-yard circle');
+  });
   check('Arrival zone: west of 80.035°W counts as arrived', function () {
     eq(TM.inArrivalZone({ lat: 26.80, lon: -80.04 }, HOME), true);
   });
@@ -593,6 +601,20 @@
     eq(back.tripKey, K1); eq(back.familyKey, K2); eq(back.type, 'track'); eq(back.leftAt, 5); eq(back.captain, 'Nick'); eq(back.gateOpened, true);
     eq(back.startPoint.lat, 1, 'start point carried'); eq(back.startPoint.lon, 2);
     eq(TE.readHandover(TE.handoverHash(Object.assign({}, tr, { startPoint: null }))).startPoint, null, 'none yet');
+  });
+  check('Continue (routes step 2): the link carries a ready-made route id', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'over', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'crossing', routeId: 'test-boynton' };
+    eq(TE.readHandover(TE.handoverHash(tr)).routeId, 'test-boynton');
+  });
+  check('Continue (routes step 2): a My routes id is never trusted on another device', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'over', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'crossing', routeId: 'rk3x9ab' };
+    var back = TE.readHandover(TE.handoverHash(tr));
+    eq(back.routeId, null); eq(back.routeIdOwn, true);
+  });
+  check('Continue (routes step 2): an old trip with no route id reads as no id (Abaco)', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'over', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'crossing' };
+    var back = TE.readHandover(TE.handoverHash(tr));
+    eq(back.routeId, null); eq(back.routeIdOwn, false);
   });
   check('Continue: a broken or foreign link is ignored', function () {
     eq(TE.readHandover('#cont=nonsense'), null);

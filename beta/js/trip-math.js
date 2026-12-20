@@ -134,8 +134,11 @@ var TripMath = (function () {
   // One reading inside the arrival zone: within 500 yards of the arrival
   // point, or past it. The "two readings 5 seconds apart, after the gate has
   // opened" count is kept by live.js.
+  // A route other than Abaco (routes step 2) has no line to pass: only its
+  // finish circle counts, sized by the captain (rules.arriveNm), else 500 yards.
   function inArrivalZone(reading, rules) {
     var a = rules.arrive;
+    if (!a.pastSide) return distNm(reading, a) <= (isNum(rules.arriveNm) ? rules.arriveNm : GATE_NM);
     if (distNm(reading, a) <= GATE_NM) return true;
     return pastLine(reading, a.pastSide, a.pastLon);
   }

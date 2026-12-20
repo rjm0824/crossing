@@ -251,6 +251,8 @@ async function openLive(browser, base, sizeName, opts) {
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ version: opts.su.v }) });
     }
     if (url.indexOf(base) === 0) return route.continue();
+    // A pick-up code (routes step 2 review): the tracker hands back opts.pickup as the trip's payload.
+    if (opts && opts.pickup && /workers\.dev\/v1\/pickup/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ payload: opts.pickup }) });
     // The whole-first-session check also opens Plan: the same stand-in forecast as openPlan.
     if (opts && opts.forecast) {
       var fj = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
@@ -2304,6 +2306,7 @@ function planSeed(opts) {
       limits: opts.limits || { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
     'cx:beta:setupOffered': String(now)
   };
+  if (opts.seedExtra) for (var sk in opts.seedExtra) data[sk] = JSON.stringify(opts.seedExtra[sk]);   // routes step 2
   if (opts.noSetup) delete data['cx:beta:setup'];   // a phone with no saved setup: the plain link stays plain (Batch 13)
   if (!opts.freshTips) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
   if (opts.prefs) data['cx:beta:prefs'] = JSON.stringify(opts.prefs);
@@ -5638,6 +5641,137 @@ async function runPlan(browser, base, report, shot) {
     await hh.ctx.close();
   }
 }
+
+
+// ---- Routes step 2: Live runs any route (the hidden test route, ?testroute=1) ----
+function rsCatchStarts() {
+  return function () {
+    window.__starts = [];
+    var orig = Tracker.call;
+    Tracker.call = function (path, body) { if (path === '/v1/start') window.__starts.push(JSON.parse(JSON.stringify(body))); return orig.apply(this, arguments); };
+  };
+}
+async function rsStart(page, hide) {
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  await page.evaluate(rsCatchStarts());
+  await page.evaluate(function () { var n = document.getElementById('capName'); if (n && !n.value) n.value = 'Test'; });
+  if (hide) { await page.evaluate(function () { var h = document.getElementById('hideStart'); h.checked = true; h.dispatchEvent(new Event('change')); }); }
+  await page.click('#startBtn');
+  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  return page.evaluate(function () { return { sent: window.__starts[0], trip: JSON.parse(localStorage.getItem('cx:beta:trip')) }; });
+}
+var RS_OPTS = { noTrip: true, query: '?practice=1&testroute=1', seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 26 } } } };
+SCENARIOS.push({ name: 'routes step 2: hidden test route runs a practice trip to Boynton', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  var shown = await page.$eval('#rRoute', function (e) { return e.textContent; });
+  ok(shown === 'Palm Beach Inlet to Boynton Inlet', 'route shown: ' + shown);
+  var r = await rsStart(page, false);
+  var names = r.sent.route.points.map(function (p) { return p.name; }).join('|');
+  ok(names === 'Palm Beach Inlet|Offshore|Boynton Inlet', 'sent points: ' + names);
+  ok(r.sent.route.dest === 'Boynton Inlet', 'dest: ' + r.sent.route.dest);
+  ok(r.trip.routeId === 'test-boynton' && r.trip.routeCopy && r.trip.routeCopy.points.length === 3, 'trip route: ' + JSON.stringify([r.trip.routeId, r.trip.routeCopy && r.trip.routeCopy.points.length]));
+} });
+SCENARIOS.push({ name: 'routes step 2: test route arrives inside the circle at Boynton', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  await rsStart(page, false);
+  await page.waitForSelector('#ended:not([hidden])', { timeout: 120000 });
+  var how = await page.$eval('#eHow', function (e) { return e.textContent; });
+  ok(/Arrived at Boynton Inlet/.test(how), 'ended line: ' + how);
+} });
+SCENARIOS.push({ name: 'routes step 2: Hide my home leaves out check points near the start', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  var r = await rsStart(page, true);
+  var names = r.sent.route.points.map(function (p) { return p.name; });
+  ok(names.indexOf('Palm Beach Inlet') < 0, 'inlet sent: ' + names.join('|'));
+  ok(names.length >= 2 && names[names.length - 1] === 'Boynton Inlet', 'sent: ' + names.join('|'));
+  var near = r.sent.route.points.filter(function (p) { return Math.abs(p.lat - 26.7665) < 0.003 && Math.abs(p.lon + 80.0335) < 0.003; });
+  ok(!near.length, 'a point near the start was sent: ' + JSON.stringify(near));
+} });
+function rsTrip(extra) {
+  var now = Date.now(), t = { tripKey: 'test-trip-key', familyKey: 'test-family-key', dir: 'over', startedAt: now - 60e3, clockOffsetMs: 0,
+    plannedArrival: now + 3600e3, overdueAt: now + 2 * 3600e3, hideStart: false, startPoint: null, gateOpened: false, status: 'underway',
+    practice: true, lastRecordT: 0, endRule: { kind: 'route' }, type: 'crossing', boat: 'Practice run', captain: 'Test', routeId: 'rgone1' };
+  for (var k in (extra || {})) t[k] = extra[k];
+  return t;
+}
+var RS_COPY = { id: 'rgone1', name: 'Jupiter to Stuart', points: [{ id: 'p1', name: 'Jupiter Inlet', lat: 26.944, lon: -80.07, stream: false }, { id: 'p2', name: 'St Lucie Inlet', lat: 27.166, lon: -80.15, stream: false }], line: [[26.944, -80.07], [27.05, -80.08], [27.166, -80.15]] };
+SCENARIOS.push({ name: 'routes step 2: a route deleted from My routes keeps running from the trip\'s copy', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ routeCopy: RS_COPY }) } }, run: async function (page) {
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(!/no longer saved/.test(st), 'started line: ' + st);
+  var dest = await page.evaluate(function () { return RT.wp.map(function (p) { return p.name; }).join('|'); });
+  ok(dest === 'Jupiter Inlet|St Lucie Inlet', 'route: ' + dest);
+} });
+SCENARIOS.push({ name: 'routes step 2: a trip whose route and copy are both gone says so', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip() } }, run: async function (page) {
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(/This trip's route is no longer saved/.test(st), 'started line: ' + st);
+} });
+
+// A hand-over link (routes step 2): the other phone's trip, with its route id.
+function rsHandHash(routeId) {
+  var TE = require('../js/trip-events.js');
+  return TE.handoverHash(rsTrip({ tripKey: 'a'.repeat(32), familyKey: 'b'.repeat(32), routeId: routeId }));
+}
+async function rsPickUp(page) {
+  await page.waitForSelector('#contIn:not([hidden])', { timeout: 10000 });
+  await page.click('#contInYes');
+  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  return page.evaluate(function () { return { trip: JSON.parse(localStorage.getItem('cx:beta:trip')), started: document.getElementById('started').textContent }; });
+}
+SCENARIOS.push({ name: 'routes step 2: picking up a trip on a My routes route says "Route from the other device"', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1' + rsHandHash('rk3x9ab'), seed: { 'cx:beta:setup': { done: true } } }, run: async function (page) {
+  var r = await rsPickUp(page);
+  ok(/Route from the other device/.test(r.started), 'started line: ' + r.started);
+  ok(r.trip.routeOther === true && !r.trip.routeId, 'trip: ' + JSON.stringify([r.trip.routeOther, r.trip.routeId]));
+} });
+SCENARIOS.push({ name: 'routes step 2: picking up a trip on a ready-made route keeps that route', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1&testroute=1' + rsHandHash('test-boynton'), seed: { 'cx:beta:setup': { done: true } } }, run: async function (page) {
+  var r = await rsPickUp(page);
+  ok(r.trip.routeId === 'test-boynton' && r.trip.routeCopy && r.trip.routeCopy.points.length === 3, 'trip: ' + JSON.stringify([r.trip.routeId, r.trip.routeCopy]));
+  ok(!/other device|no longer saved/.test(r.started), 'started line: ' + r.started);
+} });
+
+// ---- Routes step 2: fixes from the final review ----
+function rsPayload(extra) { return decodeURIComponent(require('../js/trip-events.js').handoverHash(rsTrip(Object.assign({ tripKey: 'a'.repeat(32), familyKey: 'b'.repeat(32) }, extra))).slice(6)); }
+SCENARIOS.push({ name: 'routes step 2 review C1: a trip home from its copy runs as it ran, not reversed again', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1&trip=home', waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ dir: 'home', routeCopy: RS_COPY }) } }, run: async function (page) {
+  var names = await page.evaluate(function () { return RT.wp.map(function (p) { return p.name; }).join('|'); });
+  ok(names === 'Jupiter Inlet|St Lucie Inlet', 'route: ' + names);
+} });
+SCENARIOS.push({ name: 'routes step 2 review I1: picking up by code keeps the other phone\'s route, not this phone\'s', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1#pick=123456', pickup: rsPayload({ routeId: 'rk3x9ab' }), waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true } } }, run: async function (page) {
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t && t.routeOther === true && !t.routeId, 'trip: ' + JSON.stringify(t && [t.routeOther, t.routeId]));
+} });
+SCENARIOS.push({ name: 'routes step 2 review I2: a QR pick-up survives "remember Home"', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1#pick=123456', pickup: rsPayload({ dir: 'home' }), waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t && t.tripKey === 'a'.repeat(32) && t.dir === 'home', 'trip: ' + JSON.stringify(t && [t.tripKey, t.dir]));
+} });
+SCENARIOS.push({ name: 'routes step 2 review I3: New trip after a lost route opens on the route chosen now', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#ended:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ status: 'ended', endedAt: Date.now() - 60e3, endedHow: 'arrived' }) } }, run: async function (page) {
+  await page.click('#newBtn');
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  await page.waitForTimeout(500);
+  var shown = await page.$eval('#rRoute', function (e) { return e.textContent; });
+  ok(!/no longer saved/.test(shown), 'route shown: ' + shown);
+} });
+
+// Plan page (routes step 2, task 5): a My routes route draws its own curvy line.
+function rsCurvedRoutes() {
+  var RLn = require('../js/route-line.js'), line = [];
+  for (var i = 0; i < 50; i++) line.push([26.77 - i * 0.005, -80.03 + 0.02 * Math.sin(i / 5)]);
+  var pts = [{ name: 'North Dock', lat: line[0][0], lon: line[0][1], stream: false }, { name: 'South Dock', lat: line[49][0], lon: line[49][1], stream: false }];
+  return { v: 1, moved: true, routes: [{ id: 'rcurve1', name: 'Curvy test', source: 'gpx', file: 'curvy.gpx', createdAt: Date.now(), line: RLn.encode(line), points: pts }] };
+}
+PLAN_SCENARIOS.push({ name: 'routes step 2: Plan draws a My routes route\'s own line, tide not set', size: 'phone',
+  opts: { seedExtra: { 'cx:beta:routes': rsCurvedRoutes(), 'cx:beta:setup': { boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'rcurve1', dir: 'over' }, followers: [] } } }, run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { return typeof RT !== 'undefined' && RT.id === 'rcurve1'; }, null, { timeout: 10000 });
+  var r = await page.evaluate(function () { return { n: RT.track.length, cum: RT.cum.slice(), total: RT.totalNm, wp: RT.wp.length }; });
+  ok(r.n >= 45, 'line points: ' + r.n);
+  ok(r.wp === 2 && r.cum[0] === 0 && Math.abs(r.cum[1] - r.total) < 0.01, 'cum: ' + JSON.stringify(r));
+  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Tide: not set for this route/.test(e.textContent); }, null, { timeout: 15000 });
+} });
 
 async function main() {
   var srv = await serve();

@@ -246,7 +246,7 @@ async function renderTFF(o){
     const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'}):(dep&&{ms:dep,cls:'lv',label:'leave'})]);nowPB=nowTxt(lv,true);}
   catch(e){tideTxt='Tide service didn\'t load';$('tidePB').innerHTML='';}
   // The "now" reading (today only) goes on its own line under the chart, so it never sits on the chart's title.
-  tideLine($('tidePBTxt'),RT.abaco&&tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:'',nowPB);
+  tideLine($('tidePBTxt'),RT.abaco?(tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:''):'Tide: not set for this route',nowPB);
   const gpt=FC.route[RT.abaco?GTI:FC.route.length-1];
   const glv=modelLevel(gpt);
   if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,cls:'lv',label:'leave'}):(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'})]))$('tideGT').innerHTML='';
