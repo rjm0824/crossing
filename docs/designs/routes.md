@@ -131,7 +131,7 @@ only decisions list; the rest of the doc follows it.
 
 *   **No automatic routing.** The app never draws a route between two places
     by itself.
-*   No course to steer, bearings, turn-by-turn, "safe" wording or depth
+*   No course to steer, bearings, turn-by-turn, wording that promises safety or depth
     claims.
 *   No reading routes off the plotter's Wi-Fi or the NMEA network (needs a
     gateway and the App Store app).
@@ -193,7 +193,7 @@ burn from Setup; where it came from; then **Use this route**, and for
 ready-made routes **Make a copy to change** (ready-made routes are never
 changed in place). For My routes: **Rename**, **Delete** and **Save a copy**
 (writes a GPX file with the existing exporter, `map.js` 159-164, so a route
-can be kept safe outside the app). The planning-aid line stays on the preview.
+can be kept private outside the app). The planning-aid line stays on the preview.
 
 ### During a trip
 
@@ -483,7 +483,7 @@ Safari counts two bytes per character; step 1 measures it on RJ's iPhone):
 *   No bearings, headings or course-to-steer anywhere.
 *   Ready-made routes: "Checked by RJ against [chart], [date]". Loaded and
     drawn routes: "Your route. Not checked by Crossing."
-*   No "safe", "recommended" or "best route". The sheet says "Ready-made
+*   No wording that promises safety, and no "recommended" or "best route". The sheet says "Ready-made
     routes".
 *   Joey reviews the wording before Nick gets the app.
 

@@ -18,13 +18,14 @@ var CACHE = 'cx-beta-app-' + VERSION;
 var LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
                'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 var FILES = [
+  'storage-test.html', 'js/route-line.js', 'js/gpx-import.js', 'js/my-routes.js', 'js/storage-test.js',
   './', 'index.html', 'live.html', 'mytrips.html', 'menu.html', 'boat.html', 'safety.html', 'customs.html',
   'settings.html', 'log.html', 'setup.html', 'float-plan.html', 'share.html', 'family-tab.html', 'tour.html',
   'css/app.css', 'css/frame.css', 'css/log.css', 'css/look.css', 'css/onboard.css', 'css/tips.css', 'css/tour.css', 'css/views.css',
   'js/active-route.js', 'js/boat-speed.js', 'js/boat.js', 'js/boaticons.js', 'js/boot.js', 'js/calendar.js', 'js/describe-boat.js', 'js/familytab.js', 'js/first-open.js', 'js/floatplan.js', 'js/forecast.js', 'js/frame.js',
   'js/helpers.js', 'js/live.js', 'js/livemenu.js', 'js/log.js', 'js/look.js', 'js/map.js', 'js/mysetup.js', 'js/mytrips-page.js', 'js/mytrips.js', 'js/offline.js',
   'js/onboard.js', 'js/period.js', 'js/photo.js', 'js/plan.js', 'js/practice-tracker.js', 'js/prefs.js', 'js/qrcode.js', 'js/queue.js', 'js/radar.js', 'js/rainahead.js', 'js/route-weather.js',
-  'js/routes.js', 'js/route-line.js', 'js/gpx-import.js', 'js/my-routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup-form.js', 'js/setup.js', 'js/share.js', 'js/sun.js', 'js/tides.js', 'js/tips.js',
+  'js/routes.js', 'js/safety.js', 'js/self-update.js', 'js/settings.js', 'js/setup-form.js', 'js/setup.js', 'js/share.js', 'js/sun.js', 'js/tides.js', 'js/tips.js',
   'js/tour.js', 'js/tracker-api.js', 'js/trip-events.js', 'js/trip-math.js', 'js/tripmap.js', 'js/views.js', 'js/warnings.js',
   'img/boats/center-console.png', 'img/boats/sportfish.png', 'img/boats/walkaround.png', 'img/boats/express-cruiser.png',
   'img/boats/trawler.png', 'img/boats/sailboat.png', 'img/boats/power-catamaran.png', 'img/boats/sailing-catamaran.png',

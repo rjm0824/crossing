@@ -14,7 +14,7 @@
 
 - All work in `beta/` only (plus the CI workflow line in Task 5). Never touch `next/`, the live `index.html` or `original/`.
 - Saved data under `cx:beta:` keys only; never read or write `next/`'s keys.
-- Planning aid, never navigation: no bearings, headings, course-to-steer or "safe" wording in any new text.
+- Planning aid, never navigation: no bearings, headings, course-to-steer or wording that promises safety in any new text.
 - Every changed page bumps its `?v=` tags; `beta/sw.js` `VERSION` equals `beta/version.json` `version`; new scripts join the `FILES` list in `beta/sw.js` (lines 20-30).
 - Limits (verbatim from the spec): 5 MB file; 1,000 points stored per line; 300 points sent / kept with a trip; 2 to 30 check points; 50 saved routes; check-point names up to 30 characters; Douglas-Peucker from 10 yards, ×1.5 per try; evenly spaced points every 15 nm, rounded up, between 1 and 8; Gulf Stream box 80.1 W to 79.3 W, south of 28 N; waypoints within 0.25 nm of a route become named points; line stored as an encoded polyline, 5 decimals.
 - Copy (verbatim): "That file is too big to be a route." · "This doesn't look like a route file. Plotters save routes as GPX." · "We joined these waypoints in the order they were saved. Check the line." · "You have 50 saved routes. Delete one to save this." · "Your phone's storage for this app is full. Delete a saved route or a past trip, then try again."
