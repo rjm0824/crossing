@@ -5639,6 +5639,70 @@ async function runPlan(browser, base, report, shot) {
   }
 }
 
+
+// ---- Routes step 2: Live runs any route (the hidden test route, ?testroute=1) ----
+function rsCatchStarts() {
+  return function () {
+    window.__starts = [];
+    var orig = Tracker.call;
+    Tracker.call = function (path, body) { if (path === '/v1/start') window.__starts.push(JSON.parse(JSON.stringify(body))); return orig.apply(this, arguments); };
+  };
+}
+async function rsStart(page, hide) {
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  await page.evaluate(rsCatchStarts());
+  await page.evaluate(function () { var n = document.getElementById('capName'); if (n && !n.value) n.value = 'Test'; });
+  if (hide) { await page.evaluate(function () { var h = document.getElementById('hideStart'); h.checked = true; h.dispatchEvent(new Event('change')); }); }
+  await page.click('#startBtn');
+  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  return page.evaluate(function () { return { sent: window.__starts[0], trip: JSON.parse(localStorage.getItem('cx:beta:trip')) }; });
+}
+var RS_OPTS = { noTrip: true, query: '?practice=1&testroute=1', seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 26 } } } };
+SCENARIOS.push({ name: 'routes step 2: hidden test route runs a practice trip to Boynton', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  var shown = await page.$eval('#rRoute', function (e) { return e.textContent; });
+  ok(shown === 'Palm Beach Inlet to Boynton Inlet', 'route shown: ' + shown);
+  var r = await rsStart(page, false);
+  var names = r.sent.route.points.map(function (p) { return p.name; }).join('|');
+  ok(names === 'Palm Beach Inlet|Offshore|Boynton Inlet', 'sent points: ' + names);
+  ok(r.sent.route.dest === 'Boynton Inlet', 'dest: ' + r.sent.route.dest);
+  ok(r.trip.routeId === 'test-boynton' && r.trip.routeCopy && r.trip.routeCopy.points.length === 3, 'trip route: ' + JSON.stringify([r.trip.routeId, r.trip.routeCopy && r.trip.routeCopy.points.length]));
+} });
+SCENARIOS.push({ name: 'routes step 2: test route arrives inside the circle at Boynton', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  await rsStart(page, false);
+  await page.waitForSelector('#ended:not([hidden])', { timeout: 120000 });
+  var how = await page.$eval('#eHow', function (e) { return e.textContent; });
+  ok(/Arrived at Boynton Inlet/.test(how), 'ended line: ' + how);
+} });
+SCENARIOS.push({ name: 'routes step 2: Hide my home leaves out check points near the start', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  var r = await rsStart(page, true);
+  var names = r.sent.route.points.map(function (p) { return p.name; });
+  ok(names.indexOf('Palm Beach Inlet') < 0, 'inlet sent: ' + names.join('|'));
+  ok(names.length >= 2 && names[names.length - 1] === 'Boynton Inlet', 'sent: ' + names.join('|'));
+  var near = r.sent.route.points.filter(function (p) { return Math.abs(p.lat - 26.7665) < 0.003 && Math.abs(p.lon + 80.0335) < 0.003; });
+  ok(!near.length, 'a point near the start was sent: ' + JSON.stringify(near));
+} });
+function rsTrip(extra) {
+  var now = Date.now(), t = { tripKey: 'test-trip-key', familyKey: 'test-family-key', dir: 'over', startedAt: now - 60e3, clockOffsetMs: 0,
+    plannedArrival: now + 3600e3, overdueAt: now + 2 * 3600e3, hideStart: false, startPoint: null, gateOpened: false, status: 'underway',
+    practice: true, lastRecordT: 0, endRule: { kind: 'route' }, type: 'crossing', boat: 'Practice run', captain: 'Test', routeId: 'rgone1' };
+  for (var k in (extra || {})) t[k] = extra[k];
+  return t;
+}
+var RS_COPY = { id: 'rgone1', name: 'Jupiter to Stuart', points: [{ id: 'p1', name: 'Jupiter Inlet', lat: 26.944, lon: -80.07, stream: false }, { id: 'p2', name: 'St Lucie Inlet', lat: 27.166, lon: -80.15, stream: false }], line: [[26.944, -80.07], [27.05, -80.08], [27.166, -80.15]] };
+SCENARIOS.push({ name: 'routes step 2: a route deleted from My routes keeps running from the trip\'s copy', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ routeCopy: RS_COPY }) } }, run: async function (page) {
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(!/no longer saved/.test(st), 'started line: ' + st);
+  var dest = await page.evaluate(function () { return RT.wp.map(function (p) { return p.name; }).join('|'); });
+  ok(dest === 'Jupiter Inlet|St Lucie Inlet', 'route: ' + dest);
+} });
+SCENARIOS.push({ name: 'routes step 2: a trip whose route and copy are both gone says so', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip() } }, run: async function (page) {
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(/This trip's route is no longer saved/.test(st), 'started line: ' + st);
+} });
+
 async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;

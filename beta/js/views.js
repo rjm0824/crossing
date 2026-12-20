@@ -205,7 +205,8 @@
       head = !sp.atCruise ? 'For the rest of the route, at your current speed (' + kt + ').'
         : state.sog == null ? 'No speed yet, so times use your cruise speed (' + kt + ').'
         : 'You\'re stopped right now (under ' + RouteWeather.MOVING_KT + ' kt), so times use your cruise speed (' + kt + ').';
-      var pts = WP.map(function (p) { return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, ocean: !!p.ocean }; });
+      // The trip's own route (routes step 2: live.js sets RT); Abaco's points otherwise.
+      var pts = (typeof RT !== 'undefined' && RT.wp ? RT.wp : WP).map(function (p) { return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, ocean: !!p.ocean }; });
       rows = tr.passedLast ? [] : RouteWeather.withTimes(RouteWeather.ahead(state.pos, pts), Date.now(), sp.kt);
       if (!rows.length) head = 'You are past the last point of the route: nothing left to show.';
       else if (tr.newDest) head += ' These are the planned route\'s points (you changed the destination).';
