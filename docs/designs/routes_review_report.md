@@ -213,4 +213,42 @@ behaviour and must be checked on a real iPhone.
 *   **D6. Home privacy.** Cutting the line near home (B2) is required by the
     existing "Hide my home" promise, so this is a confirmation, not a choice.
 
+## RJ's answers (Dec 20)
+
+D1 whole route can change mid-trip, same family link. D2 unchecked routes
+never ship in the app. D3 whole routes now, leg chaining next phase. D4 Share
+and Back up carry check points only. D5 the full sheet now. D6 cut the line
+near home only when Hide my home is ticked. All went into revision 4.
+
+## Round 2 (revision 4)
+
+*   **Method:** three fresh reviewers on Fable 5.2: design critic,
+    implementation readiness, codebase details. Each checked whether round
+    1 was resolved and looked for new problems.
+*   **Result:** all three: not ready yet, but "missing detail, not
+    direction". Round 1 B3, B4 and nearly all majors were resolved; B1 and B2
+    only partly.
+
+| Finding (round 2) | Raised by | Resolved in revision 5 by |
+| --- | --- | --- |
+| "Home circle" undefined; the app hides round the start point and the home port | all three | Two centres (start point, home port), the captain's circle, no-home-port message, fewer-than-2-points rule, tests |
+| Check points could leak the dock between steps 4 and 5 | design | Check-point cut moved to step 2 |
+| "Trip has left" row wrong: the longitude gate is dead code; 1 nm rule would hide the first mile | all three | Today's `mayShare` rule, unchanged, for every route |
+| "Route changed" has no wire shape, no migration, stale planned arrival and `newDest` | design, readiness | `POST /v1/route`, migration 0004 (`route_v`, `route_t`, `route_changes`), newest device time wins, updates times, clears `newDest` |
+| "Line sent once" not buildable | all three | `routeV` in every answer; the page sends `haveRoute`; line only when they differ |
+| Hand-over ids are per-phone and depend on step 3 | design, readiness | Id trusted only for ready-made routes; tracker read in step 5; straight lines until then |
+| Mid-trip "nearer the start" check fails past halfway | design | Skipped mid-trip; refuse routes more than 2 nm from the boat |
+| Storage could be the whole 5 MB if Safari counts two bytes a character | design | Lines stored as encoded polylines (about a quarter the size); measure on RJ's iPhone in step 1 |
+| Where the picked route and Recent are saved | readiness | `setup.route = { id, dir }`, `cx:beta:recent` |
+| Migrated route id, deleted route coming back, Share ids | readiness, codebase | Id `"mine"`, `moved: true` marker, Share sends `"mine"` plus points, received as `source: "shared"` |
+| Arrival for other routes still uses the longitude line | readiness | Circle only; `inArrivalZone`, `endPoint()`, `live.js` 727 named |
+| Plan page control is `#dirBar` in `boot.js`, not the heading | codebase | Fixed; `boot.js` added to step 4 |
+| Forecast already batched | codebase | Claim removed |
+| Wrong details: 4 decimals in past trips, name cap 30, arrival method, script tags, `sw.js` lines | codebase, readiness | Corrected; scripts listed per page and step |
+| Unnamed start or finish of a track; thinning step | readiness | "Start"/"Finish"; tolerance times 1.5 |
+
+Revision 5 has not had a third full review. Its changes are all detail the
+round 2 reviewers asked for; a fresh reader at the writing-plans stage will
+catch anything left.
+
 *Drafted with EGM.*

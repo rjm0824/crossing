@@ -1,7 +1,7 @@
 # Routes and destinations, made painless
 
 *   **Author:** RJ (rjm0824)
-*   **Status:** Draft (revision 4, after review round 1 and RJ's D1 to D6)
+*   **Status:** Draft (revision 5, after review rounds 1 and 2 and RJ's D1 to D6)
 *   **Date:** 2026-12-20
 *   **Inputs:** `docs/designs/routes-research.md` (research),
     `docs/designs/mockups/where-to.html` (mockup), RJ's Dec 20 brainstorm,
@@ -105,9 +105,10 @@ only decisions list; the rest of the doc follows it.
     its check points** (D4).
 15. **The full Where to sheet now**, search included (D5).
 16. **Hide my home** (D6): when it is ticked, the part of the line and any
-    check points inside the home circle are cut before anything is sent.
-    When it is not ticked, the family sees the whole line, including where
-    it starts or ends at the dock; `privacy.html` says so.
+    check points inside the home circles are cut before anything is sent
+    (see "What the family sees" for exactly where). When it is not ticked,
+    the family sees the whole line, including where it starts or ends at the
+    dock; `privacy.html` says so.
 17. **The Gulf Stream box** (below) is approved for now; the automatic
     version is in "Later".
 
@@ -151,7 +152,7 @@ gone (decision 9) and the Plan page is a fourth place it opens from.
 | Live, before a trip | The whole "Where to" row on the start card (`live.html`) | Sets the route for the next trip |
 | Live, during a trip | Trip tools → "Change destination" | Changes the trip under way (below) |
 | Setup | The route step (replaces "one ready route or draw your own", `onboard.js`) | Saves it as the setup's route |
-| Plan page | The route name in the Plan page's heading (`index.html` in `beta/`, set by `plan.js`) | Plans with that route |
+| Plan page | The route bar under the heading (`#dirBar`, built by `boot.js` 123-125) | Plans with that route |
 
 ### What's in it, top to bottom
 
@@ -174,6 +175,16 @@ gone (decision 9) and the Plan page is a fourth place it opens from.
 If nothing matches a search: "No ready-made route to there yet. Load a route
 file or draw one."
 
+**Where the choice is saved:**
+
+*   **Before a trip (Live, Setup, Plan):** the setup's existing route field
+    (`cx:beta:setup`, `route`) becomes `{ id, dir }`, where `dir` is `"over"`
+    or `"home"`. Live reads it (today Live only reads the direction from the
+    page address, `?trip=home`, `settings.js` 20; that still works for Abaco
+    links). The Plan page reads a planned trip's route first, then this
+    (`mysetup.js` 27, unchanged order).
+*   **Recent:** `cx:beta:recent`, up to 5 `{ id, dir, t }`, newest first.
+
 ### Preview
 
 Tapping a route opens the map with its line, start and finish marks and
@@ -190,12 +201,15 @@ Change destination opens the same sheet with two extra choices kept from
 today: **a stop on this route** and **a spot on the map** (straight-line
 distance, said in plain words). Picking a whole route (D1):
 
-*   The route is checked the same way as at Start, cut near home if Hide my
-    home is on, and sent to the tracker as a "route changed" message (see
-    "Tracker changes").
-*   Arrival and overdue times are worked out again from the boat's position:
-    the distance left along the new line from the point nearest the boat, at
-    cruise speed (today's method, `live.js` 1154-1168).
+*   The route is checked as at Start, except the "nearer the start" check
+    (which fails past halfway). Instead the app refuses a route whose line
+    passes more than 2 nm from the boat: "This route doesn't pass near where
+    you are now." It is cut near home if Hide my home is on, and sent to the
+    tracker as a "route changed" message (see "Tracker changes").
+*   Arrival and overdue times are worked out again as Change destination
+    does today (`live.js` 1154-1163: distance left from the boat at its
+    smoothed speed, cruise speed while stopped), measured along the new line
+    from the point nearest the boat.
 *   The family page draws the new line within one check (about 10 seconds)
     and shows "Route changed at 2:40 PM". The family link stays the same.
 *   How the trip ends follows today's rule for the new end
@@ -228,7 +242,8 @@ the same code runs in the Node tests (`beta/test/`).
 | Only waypoints | Joined in file order, with "We joined these waypoints in the order they were saved. Check the line." |
 
 4.  Automatic names (like `GNO001`, `WPT012`, `RTE 3`, plain numbers) don't
-    count as names.
+    count as names. A start or finish with no name is called "Start" or
+    "Finish" (the tracker refuses unnamed points, `rules.js` 73-74).
 5.  Keep only real positions; drop repeated points.
 6.  Thin the line to 1,000 points if longer (below).
 7.  Pick the check points (below), show the preview, let the captain name it
@@ -239,7 +254,7 @@ the same code runs in the Node tests (`beta/test/`).
 One shared function, `thinLine(points, maxCount)`, used everywhere a line is
 cut down (1,000 to store, 300 to send and to keep with a trip). It uses the
 standard Douglas-Peucker method, which keeps the shape: it starts with a
-10-yard tolerance and raises it until the line fits `maxCount`. Averaging is
+10-yard tolerance and multiplies it by 1.5 until the line fits `maxCount`. Averaging is
 not used because it cuts corners. On a 170-mile route, 1,000 points is a
 point every 300 yards on average.
 
@@ -256,19 +271,19 @@ In order, stopping at 30 (the tracker's limit, `rules.js` 69):
     rounded up, between 1 and 8 (so 2 to 10 check points in all). They are
     named by distance from the start: "Mile 45".
 
-The captain can rename any check point (up to 40 characters) and tick or
+The captain can rename any check point (up to 30 characters, as today,
+`onboard.js` 650 and 681) and tick or
 untick "in the Gulf Stream". **The Gulf Stream box:** points between 80.1 W
 and 79.3 W, south of 28 N, start ticked, because that is where the Stream
 runs off South Florida.
 
-The weather for all check points is fetched in one request, as the rain
-check already does (`rainahead.js` 65), instead of one request per point
-(`forecast.js` 7-8 today).
+The weather for all check points already comes in one request
+(`forecast.js` 6-8), so more check points cost no extra requests.
 
 ## Running any route (Live and the Plan page)
 
-Live today is built for Abaco: hand-set longitude lines per direction
-(`live.js` 19-30), Abaco's points and line (`live.js` 35-39, 158, 1197), the
+Live today is built for Abaco: Abaco's arrival points (`live.js` 19-30;
+the old longitude "gate" there is no longer used), Abaco's points and line (`live.js` 35-39, 158, 1197), the
 Route weather view (`views.js` 148, 208) and the family tab
 (`familytab.js` 37, 55). Abaco keeps all of this. Every other route uses
 these rules:
@@ -277,8 +292,8 @@ these rules:
 |---|---|---|
 | Trip name | "Crossing over / home ..." | "[Start] to [Finish]", from the first and last check points |
 | Right direction to start | Nearer the start than the finish (`trip-math.js` `nearerStart`) | Same rule |
-| Trip has left (opens sharing) | Past a set longitude | More than 1 nm from the start check point (or the Hide my home circle, if larger) |
-| Arrived | Within 500 yards of the arrival point, or past a set longitude, twice | Within the arrival circle (the captain's 250 / 500 / 1,000 yards) of the finish, twice. No "past a line" |
+| When sharing starts | Today's rule, unchanged (`trip-math.js` `mayShare` 113-127): at once, or outside the captain's circle round the start if Hide my home is on | Same rule |
+| Arrived | Within 500 yards of the arrival point, or past a set longitude, twice | Within the captain's arrival circle (250 / 500 / 1,000 yards) of the finish, twice; no "past a line". `trip-math.js` `inArrivalZone` (137-141, 159), `endPoint()` (`live.js` 1127-1131) and `live.js` 727 learn this |
 | Ends at home port | Today's rule | Same rule (`trip-math.js` `endRule`) |
 | Trip home | Abaco's own home points (Guana Cay, Whale Cay) | The route reversed: line and check points in reverse order, Gulf Stream ticks kept |
 | Tide | NOAA Lake Worth Pier | "Tide: not set for this route" until a station picker is designed |
@@ -301,10 +316,13 @@ and `capture()` 135-138 learn the new fields), so a deleted route never
 breaks an old trip, and a past trip is never mis-filed as Abaco.
 
 **Handing a trip to another device** (`trip-events.js` 160-183): the link
-gains the route id (the link stays under the tracker's 2,000-character
-limit, `rules.js` 378). The other device uses that id if it has the route;
-otherwise it reads the route, its line and Gulf Stream ticks from the
-tracker.
+gains the route id (well under the tracker's 2,000-character limit,
+`rules.js` 378). The other device trusts the id only for ready-made routes,
+because My routes ids belong to one phone. Otherwise it reads the route, its
+line and Gulf Stream ticks from the tracker (build step 5, once the tracker
+holds them). That copy may be cut near home; the other device still ends the
+trip at its own home port if one is saved, as today. Until step 5, a handed-
+over own route shows its check points joined by straight lines.
 
 ## Tracker changes
 
@@ -315,25 +333,49 @@ pull request.
 *   **Start** accepts an optional `line`: 2 to 300 `[lat, lon]` pairs, 5
     decimals, refused if longer. Check points keep their `stream` tick (today
     it is dropped, `rules.js` 75).
-*   **A "route changed" message** (D1): the same fields as Start's route
-    (name, check points, line, destination), checked the same way, at most 5
-    per trip. The family read answers with the newest route.
-*   **The line is sent once.** Followers check every 10 seconds
-    (`index.js` 183) and each answer carries the route (`rules.js` 334); with
-    a line that would be about 3.6 MB an hour per follower. So the line comes
-    only in the first answer of a visit (when the page asks from the start),
-    after a route change, and in the arrived answer (`rules.js` 303-305,
-    which today drops everything but the points). The family page keeps it.
+*   **Route version.** Trips gain three columns (migration
+    `tracker-service/migrations/0004_route_version.sql`): `route_v` (1 at
+    Start), `route_t` (the device time of the newest route) and
+    `route_changes` (0 at Start).
+*   **A "route changed" request** (D1): a new endpoint, `POST /v1/route`,
+    with the trip key, a random request id, the device time `t`, the route
+    (name, check points, line, destination, checked exactly as at Start),
+    and the new `plannedArrival` and `overdueAt`. Like destination changes,
+    the newest device time wins (`rules.js` 248); the same request id twice
+    changes nothing. It replaces the stored route, adds 1 to `route_v`, sets
+    the planned arrival and overdue time, and clears any earlier destination
+    change (`dest_json`, read as `newDest`, `rules.js` 352). After 5 changes
+    it answers `too_many`.
+*   **The line is sent only when the follower needs it.** Followers check
+    every 10 seconds (`index.js` 183) and each answer carries the route
+    (`rules.js` 334); with a line every time, that would be about 3.6 MB an
+    hour per follower. So every answer carries `routeV` and `routeT` and the
+    route without its line; the family page sends `haveRoute` (the version
+    it holds), and the answer includes `route.line` only when that differs.
+    The arrived answer (`rules.js` 303-305) includes the line too.
+*   The family page shows "Route changed at [time]" from `routeT` when
+    `routeV` is above 1.
 *   Trips without a line keep working and are drawn as today.
 
 ## What the family sees
 
 *   The planned line, curvy, thinned to about 300 points, with the check-point
     dots, start and finish.
-*   With Hide my home ticked: the line and check points inside the home
-    circle are cut before sending, on the captain's phone. The trip-home
-    destination is still sent as "Home", never its position (`live.js`
-    514-516).
+*   **With Hide my home ticked,** before anything is sent, the phone cuts
+    the line and drops check points inside the captain's circle (250 / 500 /
+    1,000 yards, `circle()`) round two centres, matching what the app already
+    hides for positions:
+    *   where the phone is when Start is tapped (the same start point
+        `mayShare` uses, `trip-math.js` 122-126), and
+    *   the home port, if one is saved (as `live.js` 707 does for the trip
+        home).
+
+    With no home port saved, a route ending at the dock isn't cut at that
+    end; the Start screen says "Save a home port in Setup to hide where you
+    keep the boat at both ends." If the cut leaves fewer than 2 check
+    points, the first and last points of what's left become "Start" and
+    "Finish". The trip-home destination is still sent as "Home", never its
+    position (`live.js` 514-516). A test covers each case.
 *   After a route change: the new line and "Route changed at [time]".
 *   `family.js` (299, 325) and `familytab.js` draw the line when there is
     one, and straight lines between check points when there isn't.
@@ -346,7 +388,7 @@ pull request.
 | Check points (names, positions, Gulf Stream ticks) | Tracker, to followers | Start, route change | Ticks new |
 | Route line, about 300 points, cut near home if Hide my home is on | Tracker, to followers | Start, route change | **New** |
 | Route id | Inside the "continue on another device" link | Hand-over | **New** |
-| The route in use, as check points only | Inside Share / Back up links (never to a server) | When the captain makes a link | Was the drawn route |
+| The route in use, as check points only, under the id `"mine"` | Inside Share / Back up links (never to a server) | When the captain makes a link | Was the drawn route |
 | Recent routes, My routes | Nowhere; on the phone | Never | — |
 
 `privacy.html` (the one at the repo root) gains: the planned route line is
@@ -373,8 +415,10 @@ The same look on Setup, Plan, Live, the preview and the family page:
     *   `id`: `"r"` plus the save time in base 36, like `"rm4k2x9"`.
     *   `source`: `"file"`, `"drawn"` or `"copy"` (a copy of a ready-made
         route); `file`: the file's name, if any.
-    *   `line`: up to 1,000 `[lat, lon]` pairs, 5 decimals (as past trips
-        already store, `mytrips.js` 123).
+    *   `line`: up to 1,000 points, stored as an encoded polyline (a
+        standard compact text form of a line, 5 decimals, about 6 KB per
+        1,000 points; past trips store `[lat, lon]` pairs at 4 decimals,
+        `mytrips.js` 123).
     *   `points`: `[ { name, lat, lon, stream } ]`, 2 to 30.
     *   Everything else the app needs (arrival circle, trip home, tide) comes
         from the rules in "Running any route", so it isn't stored.
@@ -384,31 +428,36 @@ The same look on Setup, Plan, Live, the preview and the family page:
     full. Delete a saved route or a past trip, then try again." Every save
     that can fail says so (today some fail silently, `mytrips.js` 37,
     `setup.js` 53).
-*   **Moving the old drawn route:** the first time beta opens, an existing
-    `myRoute` (up to 12 named points) becomes the first entry in My routes,
-    with every point kept as a check point. The old setting stays in place so
-    an older beta still works if RJ rolls back. The saved id `"mine"` keeps
-    opening that route. Every place that reads `myRoute` moves to My routes:
+*   **Moving the old drawn route:** the first time a beta page opens after
+    step 1, an existing `myRoute` (up to 12 named points) becomes the first
+    entry in My routes with the id `"mine"`, every point kept as a check
+    point, and `cx:beta:routes` gains `moved: true` so a deleted route never
+    comes back. The old setting stays in place so an older beta still works
+    if RJ rolls back. Every place that reads `myRoute` moves to My routes:
     `look.js` 42-46, `share.js` 62-205, `onboard.js` (the drawing tool,
     660-687), `setup.js` 24.
 *   **The 12-point limit** rises to 30 in all three places at once:
     `routes.js` 53, `onboard.js` 660-664, `share.js` 63.
 *   **Share my setup and Back up my setup** (D4) carry the route in use as its
-    check points only (up to 30, with Gulf Stream ticks). The other phone
-    draws straight lines between them and says "Shared as check points. Load
-    the route file for the full line." The allowed route ids in `share.js`
-    (34, 60, 83) include ready-made ids and `"mine"`.
+    check points only (up to 30, with Gulf Stream ticks), in today's format:
+    route id `"mine"` plus `myRoute` points (`share.js` 62-70, 101-105). A
+    ready-made route is sent by its id, as today. The receiving phone saves
+    a shared route as a new My routes entry with `source: "shared"`, draws
+    straight lines between its check points and says "Shared as check
+    points. Load the route file for the full line." Backed-up trips whose
+    route was neither ready-made nor the route in use come back showing
+    "This trip's route is no longer saved" (`share.js` 83 drops them today).
 
-**Storage budget** (a web page gets about 5 MB; verify on an iPhone whether
-Safari counts it in two-byte characters, which would halve it):
+**Storage budget** (a web page gets about 5 MB, possibly half that if
+Safari counts two bytes per character; step 1 measures it on RJ's iPhone):
 
 | What | Up to | About |
 |---|---|---|
-| My routes | 50 × 1,000 points | 1.3 MB |
-| Route copies in saved and past trips | 80 × 300 points | 0.6 MB |
+| My routes (encoded lines) | 50 × 1,000 points | 0.4 MB |
+| Route copies in saved and past trips (encoded) | 80 × 300 points | 0.2 MB |
 | Past trips' tracks (existing) | 30 × 400 points | 0.4 MB |
 | Setup, trip, queue, settings (existing) | | under 0.2 MB |
-| **Total** | | **about 2.5 MB** |
+| **Total** | | **about 1.2 MB** |
 
 `next/` shares the same space on RJ's helm iPad; it stores far less.
 
@@ -447,7 +496,7 @@ Safari counts it in two-byte characters, which would halve it):
     with many routes; with two, whole routes are simpler. Chaining moves to
     the next phase (D3).
 *   **Browser storage (5 MB)** vs **IndexedDB (hundreds of MB):** 50 routes
-    fit in browser storage; IndexedDB adds work, and iPhone can clear either
+    fit in browser storage as encoded lines; IndexedDB adds work, and iPhone can clear either
     for a page that isn't on the Home Screen. The App Store app is the real
     answer ("Room to grow").
 *   **Straight lines for the family** vs **sending the line:** RJ chose the
@@ -464,16 +513,16 @@ Safari counts it in two-byte characters, which would halve it):
 Each step is its own pull request into `main`, in `beta/` only (the tracker
 step in `tracker-service/`). RJ merges one at a time. Each: bump the `?v=`
 tags, keep `sw.js` VERSION equal to `version.json`, add new files to the
-offline list in `beta/sw.js` (24-27), run `/pr-check`, test at 390 px and
+offline list in `beta/sw.js` (24-28) and to each page that needs them, run `/pr-check`, test at 390 px and
 iPad sizes, and on a page that already ran and ended a trip.
 
 | Step | What | Files |
 |---|---|---|
-| 1 | Route model: GPX reader, `thinLine`, check-point picker, `cx:beta:routes` storage, moving the old drawn route, storage-full messages. No screen changes. | new `js/gpx-import.js`, `js/my-routes.js`; `js/routes.js`; tests in `test/routes.test.js` with sample files in `test/gpx/` |
-| 2 | Live runs any route (the table above), the trip keeps its route, `routeById` order, hand-over route id, Plan page uses the line, weather in one request. Only Abaco offered on screen, plus a hidden test route (opened with `?testroute=1`) to exercise the new paths. | `live.html` (loads `routes.js`), `js/live.js`, `js/trip-math.js`, `js/trip-events.js`, `js/views.js`, `js/familytab.js`, `js/active-route.js`, `js/forecast.js`, `js/mytrips.js`; tests |
-| 3 | Tracker: `line`, Gulf Stream ticks, "route changed" message, line sent once, arrived answer. Preview tracker first. | `tracker-service/src/rules.js`, `src/index.js`, tests; `docs/designs/tracker-service.md` |
-| 4 | The Where to sheet (full, with search), Load a route file, My routes, Recent, Save a copy, the map look, Setup and Plan open the sheet, Share and Back up carry check points, 30-point drawing. | new `js/where-to.js`; `live.html`, `index.html`, `setup.html`, `js/onboard.js`, `js/plan.js`, `js/map.js`, `js/share.js`, `js/look.js`, `css/look.css` |
-| 5 | During a trip: whole-route change; beta sends the line (cut near home when Hide my home is on); the family page draws it and route changes. `privacy.html` updated. Needs step 3 live on the preview tracker. | `js/live.js`, `js/tracker-api.js`, `js/family.js`, `js/familytab.js`, `privacy.html` |
+| 1 | Route model: GPX reader, `thinLine`, encoded lines, check-point picker, `cx:beta:routes` storage, moving the old drawn route, storage-full messages, and a one-off storage measurement on RJ's iPhone. No screen changes. | new `js/gpx-import.js`, `js/my-routes.js` (loaded by `index.html`, `setup.html`, `live.html`, `mytrips.html`); `js/routes.js`; tests in `test/routes.test.js` with sample files in `test/gpx/` |
+| 2 | Live runs any route (the table above), the setup's `route: { id, dir }`, the trip keeps its route, `routeById` order, hand-over route id, Plan page uses the line, **check points cut near home when Hide my home is on** (Start already sends them, `live.js` 516). Only Abaco offered on screen, plus a hidden test route (opened with `?testroute=1`) to exercise the new paths. | `live.html` (loads `routes.js`, `my-routes.js`, `active-route.js` as needed), `js/live.js`, `js/trip-math.js`, `js/trip-events.js`, `js/views.js`, `js/familytab.js`, `js/active-route.js`, `js/mytrips.js`, `js/mysetup.js`; tests |
+| 3 | Tracker: `line`, Gulf Stream ticks, route version, `POST /v1/route`, line only when the follower needs it, arrived answer. Preview tracker first. | `tracker-service/migrations/0004_route_version.sql`, `src/rules.js`, `src/index.js`, tests; `docs/designs/tracker-service.md` |
+| 4 | The Where to sheet (full, with search), Load a route file, My routes, Recent, Save a copy, the map look, Setup and Plan open the sheet, Share and Back up carry check points, 30-point drawing. | new `js/where-to.js`; `live.html`, `index.html`, `setup.html`, `js/boot.js`, `js/onboard.js`, `js/plan.js`, `js/map.js`, `js/share.js`, `js/look.js`, `js/routes.js`, `js/setup.js`, `js/mytrips-page.js`, `css/look.css` |
+| 5 | During a trip: whole-route change; beta sends the line (cut near home when Hide my home is on); the family page asks with `haveRoute`, draws the line and route changes; hand-over reads the route from the tracker. `privacy.html` updated. Needs step 3 live on the preview tracker. | `js/live.js`, `js/tracker-api.js`, `js/trip-events.js`, `js/family.js`, `js/familytab.js`, `privacy.html` |
 | 6 | Bimini: RJ's chart check, `checked` stamps, `ready: true`, the open questions in `route-points.md`. | `js/routes.js`, `docs/route-points.md` |
 
 **Sample files for tests:** written by hand in each maker's GPX style
