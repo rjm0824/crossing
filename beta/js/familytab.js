@@ -21,6 +21,12 @@
   function show(id, on) { $(id).hidden = !on; }
   function say(id, s) { $(id).textContent = s; }
   function result(s, kind) { var el = $('famResult'); el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : ''); }
+  // The trip's start and finish (routes step 2): from the trip's own route copy, else Abaco.
+  function routeText() {
+    var pts = trip.routeCopy && Array.isArray(trip.routeCopy.points) ? trip.routeCopy.points : null;
+    if (pts && pts.length >= 2) return pts[0].name + ' \u2192 ' + pts[pts.length - 1].name;
+    return WP[0].name + ' \u2192 ' + DEST;
+  }
   function familyLink() {
     return location.origin + location.pathname.replace(/[^/]*$/, '') + 'family.html#k=' + key;
   }
@@ -52,7 +58,7 @@
   } else if (!linkOpen) {
     say('famNoneText', 'Your last trip ended at ' + t(trip.endedAt) + '. Its tracking link has closed. Start a new trip on Live to get a new link.');
   } else {
-    say('famRoute', (trip.practice ? 'Practice run: ' : '') + WP[0].name + ' → ' + DEST);
+    say('famRoute', (trip.practice ? 'Practice run: ' : '') + routeText());
     if (underway) {
       say('famState', 'Sharing now');
       $('famState').className = 'fstate on';

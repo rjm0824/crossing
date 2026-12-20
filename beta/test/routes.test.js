@@ -288,3 +288,31 @@ test('routeById still falls back to Abaco and now sees My routes', () => {
   assert.strictEqual(ctx.routeById('nope', null).id, 'abaco');
   assert.strictEqual(ctx.routeById('r1', null).name, 'Bimini run');
 });
+
+// ---- Step 2: past trips keep their route (mytrips.js in a sandbox) ----
+function loadMyTrips(seed) {
+  const m = Object.assign({}, seed);
+  const ctx = { localStorage: { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } },
+    etDate: d => d.toISOString().slice(0, 10), Date, JSON, Math, console };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'mytrips.js'), 'utf8'), ctx);
+  return { MT: vm.runInContext('MyTrips', ctx), m };
+}
+function endedTrip(extra) {
+  return JSON.stringify(Object.assign({ tripKey: 'k', familyKey: 'f', dir: 'over', startedAt: Date.now() - 3 * 3600e3, endedAt: Date.now() - 3600e3,
+    status: 'ended', endedHow: 'arrived', practice: false }, extra));
+}
+test('a past trip keeps its route id and copy', () => {
+  const copy = { id: 'test-boynton', name: 'Palm Beach Inlet to Boynton Inlet', points: [{ name: 'A', lat: 26.7, lon: -80 }, { name: 'B', lat: 26.6, lon: -80 }, { name: 'C', lat: 26.5, lon: -80 }], line: [[26.7, -80], [26.5, -80]] };
+  const { MT } = loadMyTrips({ 'cx:beta:trip': endedTrip({ routeId: 'test-boynton', routeCopy: copy }), 'cx:beta:trail': '[]' });
+  MT.capture();
+  const p = MT.loadPast()[0];
+  assert.strictEqual(p.route, 'test-boynton');
+  assert.strictEqual(p.routeCopy.points.length, 3);
+});
+test('an old ended trip with no route id is still filed as Abaco', () => {
+  const { MT } = loadMyTrips({ 'cx:beta:trip': endedTrip({}), 'cx:beta:trail': '[]' });
+  MT.capture();
+  assert.strictEqual(MT.loadPast()[0].route, 'abaco');
+  assert.strictEqual(MT.loadPast()[0].routeCopy, null);
+});

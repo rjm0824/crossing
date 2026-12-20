@@ -157,6 +157,9 @@ var TripEvents = (function () {
   // other door needs to pick up the same trip, after # (never sent to the
   // website). Never the start point or the home port.
   var KEY = /^[0-9a-f]{32}$/;
+  // Ready-made route ids a hand-over link may name (routes step 2). A My routes id
+  // means nothing on another phone, so it is dropped (routeIdOwn).
+  var READY_IDS = ['abaco', 'ftl-bimini', 'mia-bimini', 'test-boynton'];
   function handoverHash(trip) {
     var o = { k: trip.tripKey, f: trip.familyKey, d: trip.dir, s: trip.startedAt, p: trip.plannedArrival, o: trip.overdueAt,
       y: trip.type === 'track' ? 't' : 'c', h: trip.hideStart === true ? 1 : 0, g: trip.gateOpened ? 1 : 0 };
@@ -167,6 +170,8 @@ var TripEvents = (function () {
     if (trip.startPoint) o.sp = [Math.round(trip.startPoint.lat * 1e5) / 1e5, Math.round(trip.startPoint.lon * 1e5) / 1e5];          // a practice run stays a practice run (RJ's test, Dec 16)
     if (trip.boat) o.b = trip.boat;
     if (trip.captain) o.n = trip.captain;
+    // The trip's route (routes step 2). Only a ready-made route is trusted on the other device.
+    if (trip.routeId) o.r = String(trip.routeId).slice(0, 40);
     return '#cont=' + encodeURIComponent(JSON.stringify(o));
   }
   function readHandover(hash) {
@@ -175,7 +180,9 @@ var TripEvents = (function () {
     var o;
     try { o = JSON.parse(decodeURIComponent(m[1])); } catch (e) { return null; }
     if (!o || !KEY.test(o.k) || !KEY.test(o.f) || !isNum(o.s) || !isNum(o.p) || !isNum(o.o)) return null;
+    var rid = typeof o.r === 'string' && o.r ? o.r : null;
     return {
+      routeId: rid && READY_IDS.indexOf(rid) >= 0 ? rid : null, routeIdOwn: !!rid && READY_IDS.indexOf(rid) < 0,
       tripKey: o.k, familyKey: o.f, dir: o.d === 'home' ? 'home' : 'over', startedAt: o.s, plannedArrival: o.p, overdueAt: o.o,
       type: o.y === 't' ? 'track' : 'crossing', hideStart: o.h === 1, gateOpened: o.g === 1,
       startPoint: Array.isArray(o.sp) && isNum(o.sp[0]) && isNum(o.sp[1]) ? { lat: o.sp[0], lon: o.sp[1] } : null,

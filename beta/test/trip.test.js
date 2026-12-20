@@ -602,6 +602,20 @@
     eq(back.startPoint.lat, 1, 'start point carried'); eq(back.startPoint.lon, 2);
     eq(TE.readHandover(TE.handoverHash(Object.assign({}, tr, { startPoint: null }))).startPoint, null, 'none yet');
   });
+  check('Continue (routes step 2): the link carries a ready-made route id', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'over', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'crossing', routeId: 'test-boynton' };
+    eq(TE.readHandover(TE.handoverHash(tr)).routeId, 'test-boynton');
+  });
+  check('Continue (routes step 2): a My routes id is never trusted on another device', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'over', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'crossing', routeId: 'rk3x9ab' };
+    var back = TE.readHandover(TE.handoverHash(tr));
+    eq(back.routeId, null); eq(back.routeIdOwn, true);
+  });
+  check('Continue (routes step 2): an old trip with no route id reads as no id (Abaco)', function () {
+    var tr = { tripKey: K1, familyKey: K2, dir: 'over', startedAt: 10, plannedArrival: 20, overdueAt: 30, type: 'crossing' };
+    var back = TE.readHandover(TE.handoverHash(tr));
+    eq(back.routeId, null); eq(back.routeIdOwn, false);
+  });
   check('Continue: a broken or foreign link is ignored', function () {
     eq(TE.readHandover('#cont=nonsense'), null);
     eq(TE.readHandover('#k=' + K1), null);

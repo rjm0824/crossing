@@ -39,10 +39,15 @@
     if (params.get('testroute') === '1') return 'test-boynton';
     return (SETUP0 && SETUP0.route && SETUP0.route.id) || 'abaco';
   }
-  var ROUTE_ID = TRIP0 ? (TRIP0.routeId || 'abaco') : pickedRouteId();
+  // A hand-over link names its trip's route (routes step 2). A My routes id means
+  // nothing here, so that trip shows "Route from the other device" for now.
+  var HAND0 = !(TRIP0 && TRIP0.status === 'underway') ? TripEvents.readHandover(location.hash) : null;
+  var ROUTE_OTHER = HAND0 ? HAND0.routeIdOwn : !!(TRIP0 && TRIP0.routeOther);
+  var OTHER_TEXT = 'Route from the other device';
+  var ROUTE_ID = ROUTE_OTHER ? 'abaco' : HAND0 ? (HAND0.routeId || 'abaco') : TRIP0 ? (TRIP0.routeId || 'abaco') : pickedRouteId();
   var ROUTE = typeof findRoute === 'function' ? findRoute(ROUTE_ID, SETUP0, TRIP0 && TRIP0.routeCopy) : null;
   // Only a trip can lose its route: with no trip, a missing Setup route means Abaco (as on the Plan page).
-  var ROUTE_MISSING = !!(TRIP0 && !ROUTE && ROUTE_ID !== 'abaco');
+  var ROUTE_MISSING = !!((TRIP0 || HAND0) && !ROUTE && ROUTE_ID !== 'abaco');
   var NO_ROUTE_TEXT = 'This trip\'s route is no longer saved';
   var ABACO_G = { WP: WP, TRACK: TRACK, DEST: DEST, DIRS: DIRS };
   var LR = LiveRoute.forRoute(ROUTE_MISSING ? null : ROUTE, DIR, ABACO_G);
@@ -217,7 +222,7 @@
     $('typeCross').setAttribute('aria-checked', String(!tr));
     $('typeTrack').setAttribute('aria-checked', String(tr));
     show('plannedRow', !tr); show('backByRow', tr); show('hideTrailBox', tr);
-    text('rRoute', tr ? 'Fishing or a short run: no route. Followers see the boat, time out and when you\'ll be back.' : ROUTE_MISSING ? NO_ROUTE_TEXT : RULES.name);
+    text('rRoute', tr ? 'Fishing or a short run: no route. Followers see the boat, time out and when you\'ll be back.' : ROUTE_MISSING ? NO_ROUTE_TEXT : ROUTE_OTHER ? OTHER_TEXT : RULES.name);
     text('typeHelp', tr ? 'Ends by itself when you\'re back within about ' + ydText(circle()) + ' of your home port.' + (homePort() ? '' : ' Set your home port first.')
       : 'A run on your route, with an arrival estimate.');
     var p = plannedNow(), o = overdueFor(p);
@@ -450,6 +455,10 @@
       status: 'underway', endedAt: null, endedHow: null, practice: !!c.practice, overdueTest: false, lastRecordT: 0,
       endRule: rule, passedLast: false, type: c.type, hideTrail: false, boat: c.boat, captain: c.captain, leftAt: c.leftAt, continued: true, joinedAt: svcNow()
     };
+    if (c.type !== 'track') {
+      if (ROUTE_OTHER) trip.routeOther = true;
+      else { trip.routeId = LR.id; if (!LR.abaco) trip.routeCopy = LiveRoute.copyOf(LR); }
+    }
     saveTrip();
     store.set('startedHere', true);
     handIn = null; show('contIn', false);
@@ -800,7 +809,7 @@
     tripScreen(true);
     show('practiceTag', !!trip.practice);
     text('started', (trip.leftAt ? 'Left ' + tz(trip.leftAt) + ' · sharing since ' + t(trip.startedAt) : 'Trip started ' + tz(trip.startedAt)) +
-      (trip.practice ? ' · practice, made-up boat' : '') + (ROUTE_MISSING ? ' · ' + NO_ROUTE_TEXT : ''));
+      (trip.practice ? ' · practice, made-up boat' : '') + (ROUTE_MISSING ? ' · ' + NO_ROUTE_TEXT : ROUTE_OTHER ? ' · ' + OTHER_TEXT : ''));
     text('every', trip.practice ? 'every 5 seconds (practice)' : 'every minute while moving');
     text('doorLive', DOOR === 'home' ? 'Tracking from your Home Screen icon: come back to the trip through the same icon.'
       : 'Tracking in Safari: come back to the trip through this Safari tab, not the Home Screen icon.');

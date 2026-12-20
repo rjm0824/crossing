@@ -5703,6 +5703,30 @@ SCENARIOS.push({ name: 'routes step 2: a trip whose route and copy are both gone
   ok(/This trip's route is no longer saved/.test(st), 'started line: ' + st);
 } });
 
+// A hand-over link (routes step 2): the other phone's trip, with its route id.
+function rsHandHash(routeId) {
+  var TE = require('../js/trip-events.js');
+  return TE.handoverHash(rsTrip({ tripKey: 'a'.repeat(32), familyKey: 'b'.repeat(32), routeId: routeId }));
+}
+async function rsPickUp(page) {
+  await page.waitForSelector('#contIn:not([hidden])', { timeout: 10000 });
+  await page.click('#contInYes');
+  await page.waitForSelector('#live:not([hidden])', { timeout: 10000 });
+  return page.evaluate(function () { return { trip: JSON.parse(localStorage.getItem('cx:beta:trip')), started: document.getElementById('started').textContent }; });
+}
+SCENARIOS.push({ name: 'routes step 2: picking up a trip on a My routes route says "Route from the other device"', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1' + rsHandHash('rk3x9ab'), seed: { 'cx:beta:setup': { done: true } } }, run: async function (page) {
+  var r = await rsPickUp(page);
+  ok(/Route from the other device/.test(r.started), 'started line: ' + r.started);
+  ok(r.trip.routeOther === true && !r.trip.routeId, 'trip: ' + JSON.stringify([r.trip.routeOther, r.trip.routeId]));
+} });
+SCENARIOS.push({ name: 'routes step 2: picking up a trip on a ready-made route keeps that route', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1&testroute=1' + rsHandHash('test-boynton'), seed: { 'cx:beta:setup': { done: true } } }, run: async function (page) {
+  var r = await rsPickUp(page);
+  ok(r.trip.routeId === 'test-boynton' && r.trip.routeCopy && r.trip.routeCopy.points.length === 3, 'trip: ' + JSON.stringify([r.trip.routeId, r.trip.routeCopy]));
+  ok(!/other device|no longer saved/.test(r.started), 'started line: ' + r.started);
+} });
+
 async function main() {
   var srv = await serve();
   var base = 'http://127.0.0.1:' + srv.address().port;
