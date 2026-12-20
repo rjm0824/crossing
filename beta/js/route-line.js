@@ -149,13 +149,14 @@ var RouteLine = (function () {
              stream: typeof stream === 'boolean' ? stream : inStreamBox(lat, lon) };
   }
 
-  // Start and finish always; the captain's named points in order along the line
+  // Start and finish always; the captain's named points in the order given (a route's
+  // own order; sorting by nearest spot would scramble out-and-back routes)
   // (28 evenly spaced ones if there are more); with none, "Mile N" points every
   // 15 nm (1 to 8). 2 to 30 points in all.
   function pickCheckPoints(line, named) {
     var total = lengthNm(line), first = line[0], last = line[line.length - 1];
     var list = (named || []).filter(function (n) { return n && valid([n.lat, n.lon]) && n.name; })
-      .map(function (n) { return { n: n, at: along(line, [n.lat, n.lon]).at }; });
+      .map(function (n) { return { n: n }; });
     function nearest(end) {
       var best = null, bd = NEAR_END_NM;
       list.forEach(function (x) { var d = distNm(end, [x.n.lat, x.n.lon]); if (d <= bd) { bd = d; best = x; } });
@@ -167,7 +168,6 @@ var RouteLine = (function () {
     if (f) list = list.filter(function (x) { return x !== f; });
     var start = s ? cp(s.n.name, first[0], first[1], s.n.stream) : cp('Start', first[0], first[1]);
     var finish = f ? cp(f.n.name, last[0], last[1], f.n.stream) : cp('Finish', last[0], last[1]);
-    list.sort(function (a, b) { return a.at - b.at; });
     var mid;
     if (list.length) {
       var room = MAX_POINTS - 2;

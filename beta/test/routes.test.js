@@ -158,3 +158,34 @@ test('rename keeps names to 30 characters', () => {
   assert.ok(MR.rename(id, 'y'.repeat(40), s));
   assert.strictEqual(MR.get(id, s).name.length, 30);
 });
+
+// ---- Final review fixes ----
+test('out-and-back route keeps check points in route order (review 1)', () => {
+  const line = [[26.77, -80.05], [26.6, -79.5], [26.77, -80.05]];
+  const named = [{ name: 'Out', lat: 26.70, lon: -79.82 }, { name: 'Turn', lat: 26.6, lon: -79.5 }, { name: 'Back', lat: 26.72, lon: -79.88 }];
+  assert.deepStrictEqual(RL.pickCheckPoints(line, named).map(p => p.name), ['Start', 'Out', 'Turn', 'Back', 'Finish']);
+});
+test('a route with its own names ignores nearby loose waypoints (review 2)', () => {
+  const marks = Array.from({ length: 40 }, (_, i) => `<wpt lat="${26.767 + i * 0.0001}" lon="-80.03"><name>Fish ${i}</name></wpt>`).join('');
+  const r = GI.read(`<gpx>${marks}<rte><name>Home</name><rtept lat="26.7665" lon="-80.0335"><name>Inlet</name></rtept><rtept lat="26.9210" lon="-79.0080"><name>Memory Rock</name></rtept><rtept lat="26.7810" lon="-77.3350"><name>Green Turtle</name></rtept></rte></gpx>`);
+  assert.deepStrictEqual(r.choices[0].named.map(n => n.name), ['Inlet', 'Memory Rock', 'Green Turtle']);
+});
+test('the moved drawn route follows later edits until it is changed in My routes (review 3)', () => {
+  const s = fakeStore();
+  const setup = { myRoute: { name: 'Old', points: [{ name: 'A', lat: 26, lon: -80 }, { name: 'B', lat: 26.2, lon: -79.9 }] } };
+  MR.moveOldRoute(setup, s);
+  setup.myRoute = { name: 'Newer', points: [{ name: 'A', lat: 26, lon: -80 }, { name: 'C', lat: 26.3, lon: -79.8 }, { name: 'D', lat: 26.5, lon: -79.5 }] };
+  MR.moveOldRoute(setup, s);
+  assert.strictEqual(MR.list(s).length, 1);
+  assert.deepStrictEqual(MR.get('mine', s).points.map(p => p.name), ['A', 'C', 'D']);
+  assert.strictEqual(MR.get('mine', s).name, 'Newer');
+});
+test('renaming the moved drawn route stops it following Setup (review 3)', () => {
+  const s = fakeStore();
+  const setup = { myRoute: { name: 'Old', points: [{ name: 'A', lat: 26, lon: -80 }, { name: 'B', lat: 26.2, lon: -79.9 }] } };
+  MR.moveOldRoute(setup, s); MR.rename('mine', 'Bimini run', s);
+  setup.myRoute.points.push({ name: 'C', lat: 26.4, lon: -79.7 });
+  assert.strictEqual(MR.moveOldRoute(setup, s), false);
+  assert.strictEqual(MR.get('mine', s).name, 'Bimini run');
+  assert.strictEqual(MR.get('mine', s).points.length, 2);
+});

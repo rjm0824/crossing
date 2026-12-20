@@ -72,7 +72,10 @@ var GpxImport = (function () {
       var pts = points(b, 'rtept'), line = lineOf(pts);
       var own = nameOf(b.replace(/<rtept\b[\s\S]*?(?:\/>|<\/rtept\s*>)/gi, ''));
       var named = realNames(pts);
-      realNames(wpts).forEach(function (w) {
+      // Loose waypoints only name a route whose own points have automatic names
+      // (our own export: every line point is GNO001...). Otherwise a plotter's
+      // fishing marks near the inlet would crowd out the captain's turning points.
+      if (!named.length) realNames(wpts).forEach(function (w) {
         if (line.length < 2 || RL.along(line, [w.lat, w.lon]).off > NEAR_LINE_NM) return;
         var dup = named.some(function (n) { return RL.distNm([n.lat, n.lon], [w.lat, w.lon]) < NEAR_LINE_NM; });
         if (!dup) named.push(w);

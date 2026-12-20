@@ -83,7 +83,7 @@ var MyRoutes = (function () {
     return change(id, function (routes, found) {
       return routes.map(function (r) {
         if (r.id !== id) return r;
-        found(); return Object.assign({}, r, { name: cleanName(name, r.name) });
+        found(); return Object.assign({}, r, { name: cleanName(name, r.name), edited: true });
       });
     }, store);
   }
@@ -94,12 +94,21 @@ var MyRoutes = (function () {
     }, store);
   }
 
-  // Once only: the route drawn in Setup (setup.myRoute) becomes saved route "mine".
+  // Once: the route drawn in Setup (setup.myRoute) becomes saved route "mine".
   // setup.myRoute itself is left as it is.
+  // Until "mine" is changed in My routes (renamed: edited true), it follows later
+  // edits to the drawn route, because Setup keeps drawing there until step 4.
   function moveOldRoute(setup, store) {
     var data = load(store);
-    if (data.moved) return false;
     var m = setup && setup.myRoute, pts = cleanPoints(m && m.points);
+    if (data.moved) {
+      var mine = data.routes.filter(function (r) { return r && r.id === 'mine' && r.source === 'drawn' && !r.edited; })[0];
+      if (!mine || pts.length < 2) return false;
+      var line = RL.encode(pts.map(function (p) { return [p.lat, p.lon]; })), name = cleanName(m.name, 'My route');
+      if (mine.line === line && mine.name === name && JSON.stringify(mine.points) === JSON.stringify(pts)) return false;
+      mine.line = line; mine.name = name; mine.points = pts;
+      return write(data, store);
+    }
     if (pts.length < 2 || data.routes.some(function (r) { return r.id === 'mine'; })) {
       if (pts.length >= 2) { data.moved = true; write(data, store); }
       return false;
