@@ -2304,6 +2304,7 @@ function planSeed(opts) {
       limits: opts.limits || { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] }),
     'cx:beta:setupOffered': String(now)
   };
+  if (opts.seedExtra) for (var sk in opts.seedExtra) data[sk] = JSON.stringify(opts.seedExtra[sk]);   // routes step 2
   if (opts.noSetup) delete data['cx:beta:setup'];   // a phone with no saved setup: the plain link stays plain (Batch 13)
   if (!opts.freshTips) data['cx:beta:tipsSeen'] = JSON.stringify(ALL_TIPS);
   if (opts.prefs) data['cx:beta:prefs'] = JSON.stringify(opts.prefs);
@@ -5725,6 +5726,23 @@ SCENARIOS.push({ name: 'routes step 2: picking up a trip on a ready-made route k
   var r = await rsPickUp(page);
   ok(r.trip.routeId === 'test-boynton' && r.trip.routeCopy && r.trip.routeCopy.points.length === 3, 'trip: ' + JSON.stringify([r.trip.routeId, r.trip.routeCopy]));
   ok(!/other device|no longer saved/.test(r.started), 'started line: ' + r.started);
+} });
+
+// Plan page (routes step 2, task 5): a My routes route draws its own curvy line.
+function rsCurvedRoutes() {
+  var RLn = require('../js/route-line.js'), line = [];
+  for (var i = 0; i < 50; i++) line.push([26.77 - i * 0.005, -80.03 + 0.02 * Math.sin(i / 5)]);
+  var pts = [{ name: 'North Dock', lat: line[0][0], lon: line[0][1], stream: false }, { name: 'South Dock', lat: line[49][0], lon: line[49][1], stream: false }];
+  return { v: 1, moved: true, routes: [{ id: 'rcurve1', name: 'Curvy test', source: 'gpx', file: 'curvy.gpx', createdAt: Date.now(), line: RLn.encode(line), points: pts }] };
+}
+PLAN_SCENARIOS.push({ name: 'routes step 2: Plan draws a My routes route\'s own line, tide not set', size: 'phone',
+  opts: { seedExtra: { 'cx:beta:routes': rsCurvedRoutes(), 'cx:beta:setup': { boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'rcurve1', dir: 'over' }, followers: [] } } }, run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { return typeof RT !== 'undefined' && RT.id === 'rcurve1'; }, null, { timeout: 10000 });
+  var r = await page.evaluate(function () { return { n: RT.track.length, cum: RT.cum.slice(), total: RT.totalNm, wp: RT.wp.length }; });
+  ok(r.n >= 45, 'line points: ' + r.n);
+  ok(r.wp === 2 && r.cum[0] === 0 && Math.abs(r.cum[1] - r.total) < 0.01, 'cum: ' + JSON.stringify(r));
+  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Tide: not set for this route/.test(e.textContent); }, null, { timeout: 15000 });
 } });
 
 async function main() {

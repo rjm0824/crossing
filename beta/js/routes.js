@@ -93,7 +93,7 @@ function testRouteOn() {
 function findRoute(id, saved, tripCopy) {
   const preset = ROUTES.find(r => r.id === id);
   if (preset) return preset;
-  if (id === 'test-boynton') return testRouteOn() ? TEST_ROUTE : (tripCopy && tripCopy.id === id ? LiveRoute.fromCopy(tripCopy) : null);
+  if (id === 'test-boynton') return testRouteOn() ? TEST_ROUTE : (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);
   const legacy = id === 'mine' ? myRouteFrom(saved) : null;
   return legacy || routeFromMyRoutes(id) || (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);
 }
