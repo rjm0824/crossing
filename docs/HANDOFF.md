@@ -2,6 +2,63 @@
 
 Everything a new build session needs, pulled from the planning chats. Decisions here are RJ's unless marked as a recommendation. The Google project doc ("Crossing App — Project Doc (shared)") has the full dated history.
 
+## Start here: Dec 19, 2026 (UX review built; next/ caught up; new session)
+
+**Read first:** `CLAUDE.md` (the crossing freeze is lifted), this section, and
+`docs/designs/ux-review-plan.md` (every batch, RJ's rulings, and what's next).
+The Google project doc ("Crossing App — Project Doc (shared)") has the dated
+history; its Dec 19 entries match this.
+
+**Where things stand (all merged by RJ, Dec 16 to 19).**
+- **Beta** (`/beta/`, violet) has the whole UX review: Batches 1 to 15, 12a and
+  12b (#73 to #98). Highlights: one-page Setup with "Describe your boat"
+  (no AI), Night look and Dark as standard, Google-style Plan map, route
+  coloured by leg, wave period option, swipe views (Live / Route weather),
+  radar time slider plus "rain ahead" (forecast, not radar), real-speed
+  arrival times, practice trip, family page wording and Call the Coast Guard /
+  911 buttons, polish and accessibility, and a picture per boat type.
+- **next/** (amber PREVIEW, RJ's phone app and the helm iPad) is rebuilt from
+  beta with `tools/promote-beta-to-next.sh` (#90 n1, #97 n2, then n3 with the
+  boat icons). The script keeps next/'s own saved names (`cx:next:`), adds a
+  one-time migration (`next/js/migrate.js`), and refuses to finish if
+  anything from beta is left. **Every "next catches up" = run the script with
+  a new version, run next/'s tests, PR.** Audit: `docs/promote-next-audit.md`.
+- **The freeze is lifted** (#87). New work still goes to beta first.
+- **Cloudflare:** the tracker's Build watch paths are `tracker-service/*`
+  (set by RJ Dec 18), so beta-only merges no longer republish the tracker.
+- **Coast Guard number:** Sector Miami (833) 642-7271 plus 911 on the family
+  overdue notice, from the official Coast Guard page; RJ still to confirm by
+  phone (Open Loops). National later: the rescue centre for the boat's area
+  (plan doc).
+
+**Next session, in order (RJ, Dec 19):**
+1. **Routes and destinations: research first, then brainstorm, then a short
+   design note for RJ, before any build.** RJ couldn't find how to set a new
+   destination (it's spread over Setup, Live's "Where to", and Trip tools).
+   Research how other boating apps take route input, and how a captain pulls
+   a route off their own GPS/plotter onto a phone (GPX export, maker apps,
+   share sheet). The app only *exports* GPX today; there is no import. The
+   Bimini routes exist but stay hidden until RJ checks their waypoints.
+   Details: plan doc, "Next session: routes and destinations".
+2. **AI helper:** RJ chose Option A (Dec 18): Setup is filled by the no-AI
+   parser (Batch 14). The AI is kept for answering questions on any page,
+   with its own short design; the reviewed draft is on branch
+   `claude/design-ai-helper` (`docs/designs/ai-helper.md` + review report).
+3. **Open questions waiting on RJ** are at the top of each merged PR
+   (#83 to #98), e.g. the wave-period limit, Sailfish matching, the boat type
+   on the family page (needs a tracker change), the tracking interval
+   (hidden until the tracker and family page know it).
+
+**Lessons from this session.**
+- Check any rule with an end date (like the freeze) at the start of a session
+  and offer to lift it once its date has passed.
+- Merge PRs one at a time; each merge makes the others conflict on version
+  numbers. Update the next one with main, re-run its checks, then RJ merges.
+- Tests that use the clock must seed data on the same clock the page runs on
+  (a time-of-day test failure on Dec 18 was a test bug).
+- Screenshots for a PR: commit downsized copies under `docs/pr-shots/<batch>/`
+  and link them by commit.
+
 ## Start here: Dec 16, 2026 (Live rework built, all draft PRs)
 
 Revision 4 of `docs/designs/live-family.md` (PR #49) sets the order. Every
