@@ -1,0 +1,191 @@
+// Route model tests (routes design, build step 1). Run: node --test beta/test/routes.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const RL = require('../js/route-line.js');
+
+test('lengthNm: one degree of latitude is about 60 nm', () => {
+  assert.ok(Math.abs(RL.lengthNm([[26, -80], [27, -80]]) - 60) < 0.2);
+});
+test('thin keeps ends and fits the count', () => {
+  const line = Array.from({ length: 3000 }, (_, i) => [26 + i * 0.0003, -80 + Math.sin(i / 50) * 0.01]);
+  const out = RL.thin(line, 1000);
+  assert.ok(out.length <= 1000 && out.length >= 2);
+  assert.deepStrictEqual(out[0], line[0]);
+  assert.deepStrictEqual(out[out.length - 1], line[2999]);
+});
+test('thin leaves short lines alone', () => {
+  const line = [[26, -80], [26.1, -79.9], [26.2, -79.8]];
+  assert.deepStrictEqual(RL.thin(line, 300), line);
+});
+test('thin copes with a loop and repeated points (Review Focus 3)', () => {
+  const loop = [[26, -80], [26, -80], [26.01, -80], [26.01, -79.99], [26, -79.99], [26, -80]];
+  const out = RL.thin(RL.dedupe(loop), 3);
+  assert.ok(out.length >= 2 && out.length <= 3);
+});
+test('encode and decode round-trip at 5 decimals', () => {
+  const line = [[26.77221, -80.03012], [26.8, -79.5], [26.77, -77.33]];
+  assert.deepStrictEqual(RL.decode(RL.encode(line)), line);
+  assert.strictEqual(RL.encode([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]), '_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+});
+test('dedupe drops bad and repeated points', () => {
+  assert.deepStrictEqual(RL.dedupe([[26, -80], [26, -80], [91, 0], [NaN, 1], [26.1, -80]]), [[26, -80], [26.1, -80]]);
+});
+
+test('stream box', () => {
+  assert.strictEqual(RL.inStreamBox(26.8, -79.8), true);
+  assert.strictEqual(RL.inStreamBox(26.8, -80.2), false);
+  assert.strictEqual(RL.inStreamBox(28.1, -79.8), false);
+});
+test('no names: start, finish and evenly spaced Mile points', () => {
+  const line = [[26.77, -80.03], [26.77, -77.33]];           // about 145 nm east
+  const pts = RL.pickCheckPoints(line, []);
+  assert.strictEqual(pts[0].name, 'Start');
+  assert.strictEqual(pts[pts.length - 1].name, 'Finish');
+  assert.strictEqual(pts.length, 2 + Math.min(8, Math.max(1, Math.ceil(RL.lengthNm(line) / 15))));
+  assert.match(pts[1].name, /^Mile \d+$/);
+  assert.strictEqual(pts[1].stream, RL.inStreamBox(pts[1].lat, pts[1].lon));
+});
+test('170 nm route never exceeds 10 auto points', () => {
+  const pts = RL.pickCheckPoints([[26.77, -80.03], [27.5, -77.2]], []);
+  assert.ok(pts.length <= 10);
+});
+test('captain names are all kept, in order, up to 30', () => {
+  const line = Array.from({ length: 40 }, (_, i) => [26.7, -80 + i * 0.05]);
+  const named = line.map((p, i) => ({ name: 'P' + i, lat: p[0], lon: p[1] }));
+  const pts = RL.pickCheckPoints(line, named);
+  assert.strictEqual(pts.length, 30);
+  assert.strictEqual(pts[0].name, 'P0');
+  assert.strictEqual(pts[29].name, 'P39');
+});
+test('names are cut to 30 characters', () => {
+  const pts = RL.pickCheckPoints([[26, -80], [26.5, -79.5]], [{ name: 'x'.repeat(50), lat: 26, lon: -80 }]);
+  assert.strictEqual(pts[0].name.length, 30);
+});
+
+const GI = require('../js/gpx-import.js');
+const fs = require('node:fs'); const path = require('node:path');
+const gpx = f => fs.readFileSync(path.join(__dirname, 'gpx', f), 'utf8');
+
+test('not GPX is refused with the plain message', () => {
+  const r = GI.read(gpx('not-gpx.txt'));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.error, 'not_gpx');
+  assert.strictEqual(r.message, "This doesn't look like a route file. Plotters save routes as GPX.");
+});
+test('too big is refused', () => {
+  const r = GI.read('<gpx>' + ' '.repeat(GI.MAX_BYTES) + '</gpx>');
+  assert.strictEqual(r.error, 'too_big'); assert.strictEqual(r.message, 'That file is too big to be a route.');
+});
+test('Garmin route: one choice, names kept', () => {
+  const r = GI.read(gpx('garmin-route.gpx'));
+  assert.strictEqual(r.choices.length, 1); assert.strictEqual(r.choices[0].kind, 'rte');
+  assert.ok(r.choices[0].named.length >= 2);
+});
+test('track only: no named points', () => {
+  const c = GI.read(gpx('navionics-track.gpx')).choices[0];
+  assert.strictEqual(c.kind, 'trk'); assert.strictEqual(c.named.length, 0);
+});
+test('our own export keeps the real names, not GNO (Review Focus 2)', () => {
+  const route = GI.toRoute(GI.read(gpx('crossing-export.gpx')).choices[0]);
+  assert.ok(route.points.every(p => !/^GNO\d+/.test(p.name)));
+  assert.ok(route.points.some(p => p.name === 'Memory Rock'));
+});
+test('two routes give two choices', () => {
+  assert.strictEqual(GI.read(gpx('two-routes.gpx')).choices.length, 2);
+});
+test('loose waypoints are joined with the note', () => {
+  const route = GI.toRoute(GI.read(gpx('loose-waypoints.gpx')).choices[0]);
+  assert.strictEqual(route.note, 'We joined these waypoints in the order they were saved. Check the line.');
+});
+test('odd but legal XML still reads (Review Focus 1)', () => {
+  const c = GI.read(gpx('odd-xml.gpx')).choices[0];
+  assert.ok(c.line.length >= 2); assert.ok(c.named.some(n => n.name.includes('&')));
+});
+test('a 3,000-point track is thinned to 1,000', () => {
+  const pts = Array.from({ length: 3000 }, (_, i) => `<trkpt lat="${26 + i * 0.0003}" lon="${-80 + Math.sin(i / 40) * 0.01}"/>`).join('');
+  const route = GI.toRoute(GI.read(`<gpx><trk><trkseg>${pts}</trkseg></trk></gpx>`).choices[0]);
+  assert.ok(route.line.length <= 1000);
+});
+test('automatic names do not count', () => {
+  for (const n of ['GNO001', 'WPT012', 'RTE 3', '0042']) assert.strictEqual(GI.isAutoName(n), true);
+  assert.strictEqual(GI.isAutoName('Memory Rock'), false);
+});
+
+const MR = require('../js/my-routes.js');
+function fakeStore(limit) {
+  const m = {};
+  return { getItem: k => (k in m ? m[k] : null),
+    setItem: (k, v) => { if (limit && v.length > limit) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } m[k] = v; }, m };
+}
+const sample = { name: 'Test', source: 'file', file: 't.gpx', line: [[26, -80], [26.5, -79.5]], points: [{ name: 'Start', lat: 26, lon: -80, stream: false }, { name: 'Finish', lat: 26.5, lon: -79.5, stream: true }] };
+
+test('save, list, get and decode', () => {
+  const s = fakeStore(); const r = MR.save(sample, s);
+  assert.ok(r.ok); assert.match(r.id, /^r[0-9a-z]+/);
+  assert.strictEqual(MR.list(s).length, 1);
+  assert.deepStrictEqual(MR.lineOf(MR.get(r.id, s)), sample.line);
+});
+test('51st route is refused with the message', () => {
+  const s = fakeStore(); for (let i = 0; i < 50; i++) assert.ok(MR.save(sample, s).ok);
+  const r = MR.save(sample, s);
+  assert.deepStrictEqual([r.ok, r.reason, r.message], [false, 'limit', 'You have 50 saved routes. Delete one to save this.']);
+});
+test('storage full keeps old routes and says so (Review Focus 4)', () => {
+  const s = fakeStore(600); assert.ok(MR.save(sample, s).ok);
+  const big = Object.assign({}, sample, { line: Array.from({ length: 1000 }, (_, i) => [26 + i * 0.001, -80]) });
+  const r = MR.save(big, s);
+  assert.strictEqual(r.reason, 'full');
+  assert.strictEqual(r.message, "Your phone's storage for this app is full. Delete a saved route or a past trip, then try again.");
+  assert.strictEqual(MR.list(s).length, 1);
+});
+test('move the old drawn route once, never twice, never back after delete (Review Focus 5)', () => {
+  const s = fakeStore();
+  const setup = { myRoute: { name: 'Old', points: [{ name: 'A', lat: 26, lon: -80, stream: false }, { name: 'B', lat: 26.2, lon: -79.9, stream: true }] } };
+  assert.strictEqual(MR.moveOldRoute(setup, s), true);
+  assert.strictEqual(MR.get('mine', s).points.length, 2);
+  assert.strictEqual(MR.moveOldRoute(setup, s), false);
+  assert.ok(MR.remove('mine', s));
+  assert.strictEqual(MR.moveOldRoute(setup, s), false);
+  assert.strictEqual(MR.get('mine', s), null);
+});
+test('stored line is the packed form, at most 1,000 points', () => {
+  const s = fakeStore(); const long = Object.assign({}, sample, { line: Array.from({ length: 2500 }, (_, i) => [26 + i * 0.0004, -80 + (i % 7) * 0.0002]) });
+  const id = MR.save(long, s).id;
+  assert.strictEqual(typeof MR.get(id, s).line, 'string');
+  assert.ok(MR.lineOf(MR.get(id, s)).length <= 1000);
+});
+test('rename keeps names to 30 characters', () => {
+  const s = fakeStore(); const id = MR.save(sample, s).id;
+  assert.ok(MR.rename(id, 'y'.repeat(40), s));
+  assert.strictEqual(MR.get(id, s).name.length, 30);
+});
+
+// ---- Final review fixes ----
+test('out-and-back route keeps check points in route order (review 1)', () => {
+  const line = [[26.77, -80.05], [26.6, -79.5], [26.77, -80.05]];
+  const named = [{ name: 'Out', lat: 26.70, lon: -79.82 }, { name: 'Turn', lat: 26.6, lon: -79.5 }, { name: 'Back', lat: 26.72, lon: -79.88 }];
+  assert.deepStrictEqual(RL.pickCheckPoints(line, named).map(p => p.name), ['Start', 'Out', 'Turn', 'Back', 'Finish']);
+});
+test('a route with its own names ignores nearby loose waypoints (review 2)', () => {
+  const marks = Array.from({ length: 40 }, (_, i) => `<wpt lat="${26.767 + i * 0.0001}" lon="-80.03"><name>Fish ${i}</name></wpt>`).join('');
+  const r = GI.read(`<gpx>${marks}<rte><name>Home</name><rtept lat="26.7665" lon="-80.0335"><name>Inlet</name></rtept><rtept lat="26.9210" lon="-79.0080"><name>Memory Rock</name></rtept><rtept lat="26.7810" lon="-77.3350"><name>Green Turtle</name></rtept></rte></gpx>`);
+  assert.deepStrictEqual(r.choices[0].named.map(n => n.name), ['Inlet', 'Memory Rock', 'Green Turtle']);
+});
+test('the moved drawn route follows later edits until it is changed in My routes (review 3)', () => {
+  const s = fakeStore();
+  const setup = { myRoute: { name: 'Old', points: [{ name: 'A', lat: 26, lon: -80 }, { name: 'B', lat: 26.2, lon: -79.9 }] } };
+  MR.moveOldRoute(setup, s);
+  setup.myRoute = { name: 'Newer', points: [{ name: 'A', lat: 26, lon: -80 }, { name: 'C', lat: 26.3, lon: -79.8 }, { name: 'D', lat: 26.5, lon: -79.5 }] };
+  MR.moveOldRoute(setup, s);
+  assert.strictEqual(MR.list(s).length, 1);
+  assert.deepStrictEqual(MR.get('mine', s).points.map(p => p.name), ['A', 'C', 'D']);
+  assert.strictEqual(MR.get('mine', s).name, 'Newer');
+});
+test('renaming the moved drawn route stops it following Setup (review 3)', () => {
+  const s = fakeStore();
+  const setup = { myRoute: { name: 'Old', points: [{ name: 'A', lat: 26, lon: -80 }, { name: 'B', lat: 26.2, lon: -79.9 }] } };
+  MR.moveOldRoute(setup, s); MR.rename('mine', 'Bimini run', s);
+  setup.myRoute.points.push({ name: 'C', lat: 26.4, lon: -79.7 });
+  assert.strictEqual(MR.moveOldRoute(setup, s), false);
+  assert.strictEqual(MR.get('mine', s).name, 'Bimini run');
+  assert.strictEqual(MR.get('mine', s).points.length, 2);
+});

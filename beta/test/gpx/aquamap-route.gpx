@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Aqua Map" xmlns="http://www.topografix.com/GPX/1/1">
+<wpt lat="26.7690" lon="-79.9950"><name>Sea buoy</name></wpt>
+<wpt lat="26.9210" lon="-79.0080"><name>Memory Rock</name></wpt>
+<wpt lat="25.0000" lon="-77.0000"><name>Nassau (not on route)</name></wpt>
+<rte><name>Lake Worth to West End</name>
+<rtept lat="26.7665" lon="-80.0335"/>
+<rtept lat="26.7690" lon="-79.9950"/>
+<rtept lat="26.9210" lon="-79.0080"/>
+<rtept lat="26.7020" lon="-78.9950"/>
+</rte>
+</gpx>

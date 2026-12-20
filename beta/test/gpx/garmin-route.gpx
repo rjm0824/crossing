@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" creator="Garmin Desktop App" version="1.1">
+  <metadata><time>2026-11-28T14:02:11Z</time></metadata>
+  <rte>
+    <name>PBI TO GTC</name>
+    <rtept lat="26.7665" lon="-80.0335"><name>PB INLET</name><sym>Waypoint</sym></rtept>
+    <rtept lat="26.7690" lon="-79.9950"><name>SEA BUOY</name><sym>Waypoint</sym></rtept>
+    <rtept lat="26.9500" lon="-79.4500"><name>MID STREAM</name><sym>Waypoint</sym></rtept>
+    <rtept lat="26.9210" lon="-79.0080"><name>MEMORY ROCK</name><sym>Waypoint</sym></rtept>
+    <rtept lat="26.9640" lon="-77.6830"><name>GREAT SALE</name><sym>Waypoint</sym></rtept>
+    <rtept lat="26.7810" lon="-77.3350"><name>GREEN TURTLE</name><sym>Waypoint</sym></rtept>
+  </rte>
+</gpx>

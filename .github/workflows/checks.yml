@@ -30,8 +30,8 @@ jobs:
       - name: Every preview script loads
         run: for f in next/js/*.js; do node --check "$f"; done
 
-      - name: Trip maths, queue and reminder checks (beta/)
-        run: node --test beta/test/trip.test.js
+      - name: Trip maths, routes, queue and reminder checks (beta/)
+        run: node --test beta/test/*.test.js
 
       - name: Every beta script loads
         run: for f in beta/js/*.js; do node --check "$f"; done
