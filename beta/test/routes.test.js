@@ -109,3 +109,52 @@ test('automatic names do not count', () => {
   for (const n of ['GNO001', 'WPT012', 'RTE 3', '0042']) assert.strictEqual(GI.isAutoName(n), true);
   assert.strictEqual(GI.isAutoName('Memory Rock'), false);
 });
+
+const MR = require('../js/my-routes.js');
+function fakeStore(limit) {
+  const m = {};
+  return { getItem: k => (k in m ? m[k] : null),
+    setItem: (k, v) => { if (limit && v.length > limit) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } m[k] = v; }, m };
+}
+const sample = { name: 'Test', source: 'file', file: 't.gpx', line: [[26, -80], [26.5, -79.5]], points: [{ name: 'Start', lat: 26, lon: -80, stream: false }, { name: 'Finish', lat: 26.5, lon: -79.5, stream: true }] };
+
+test('save, list, get and decode', () => {
+  const s = fakeStore(); const r = MR.save(sample, s);
+  assert.ok(r.ok); assert.match(r.id, /^r[0-9a-z]+/);
+  assert.strictEqual(MR.list(s).length, 1);
+  assert.deepStrictEqual(MR.lineOf(MR.get(r.id, s)), sample.line);
+});
+test('51st route is refused with the message', () => {
+  const s = fakeStore(); for (let i = 0; i < 50; i++) assert.ok(MR.save(sample, s).ok);
+  const r = MR.save(sample, s);
+  assert.deepStrictEqual([r.ok, r.reason, r.message], [false, 'limit', 'You have 50 saved routes. Delete one to save this.']);
+});
+test('storage full keeps old routes and says so (Review Focus 4)', () => {
+  const s = fakeStore(600); assert.ok(MR.save(sample, s).ok);
+  const big = Object.assign({}, sample, { line: Array.from({ length: 1000 }, (_, i) => [26 + i * 0.001, -80]) });
+  const r = MR.save(big, s);
+  assert.strictEqual(r.reason, 'full');
+  assert.strictEqual(r.message, "Your phone's storage for this app is full. Delete a saved route or a past trip, then try again.");
+  assert.strictEqual(MR.list(s).length, 1);
+});
+test('move the old drawn route once, never twice, never back after delete (Review Focus 5)', () => {
+  const s = fakeStore();
+  const setup = { myRoute: { name: 'Old', points: [{ name: 'A', lat: 26, lon: -80, stream: false }, { name: 'B', lat: 26.2, lon: -79.9, stream: true }] } };
+  assert.strictEqual(MR.moveOldRoute(setup, s), true);
+  assert.strictEqual(MR.get('mine', s).points.length, 2);
+  assert.strictEqual(MR.moveOldRoute(setup, s), false);
+  assert.ok(MR.remove('mine', s));
+  assert.strictEqual(MR.moveOldRoute(setup, s), false);
+  assert.strictEqual(MR.get('mine', s), null);
+});
+test('stored line is the packed form, at most 1,000 points', () => {
+  const s = fakeStore(); const long = Object.assign({}, sample, { line: Array.from({ length: 2500 }, (_, i) => [26 + i * 0.0004, -80 + (i % 7) * 0.0002]) });
+  const id = MR.save(long, s).id;
+  assert.strictEqual(typeof MR.get(id, s).line, 'string');
+  assert.ok(MR.lineOf(MR.get(id, s)).length <= 1000);
+});
+test('rename keeps names to 30 characters', () => {
+  const s = fakeStore(); const id = MR.save(sample, s).id;
+  assert.ok(MR.rename(id, 'y'.repeat(40), s));
+  assert.strictEqual(MR.get(id, s).name.length, 30);
+});
