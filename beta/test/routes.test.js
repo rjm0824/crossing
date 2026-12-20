@@ -189,3 +189,59 @@ test('renaming the moved drawn route stops it following Setup (review 3)', () =>
   assert.strictEqual(MR.get('mine', s).name, 'Bimini run');
   assert.strictEqual(MR.get('mine', s).points.length, 2);
 });
+
+// ---- Step 2: LiveRoute ----
+const LV = require('../js/live-route.js');
+const ABACO = {
+  WP: [{ id: 'pbi', name: 'Palm Beach Inlet', lat: 26.7722, lon: -80.0301, ocean: false }, { id: 'gt', name: 'Green Turtle', lat: 26.77, lon: -77.33, ocean: false }],
+  TRACK: [{ lat: 26.7722, lon: -80.0301 }, { lat: 26.77, lon: -77.33 }],
+  DEST: 'Green Turtle',
+  DIRS: { over: { name: 'Crossing over: Palm Beach Inlet to Green Turtle Cay', arrive: { lat: 26.77, lon: -77.33, pastSide: 'east', pastLon: -77.325 } },
+          home: { name: 'Crossing home: Guana Cay to Palm Beach Inlet', arrive: { lat: 26.7722, lon: -80.0301, pastSide: 'west', pastLon: -80.035 } } }
+};
+const TEST = { id: 'test-boynton', name: 'Test', points: [
+  { id: 'inlet', name: 'Inlet', lat: 26.7665, lon: -80.0335, stream: false },
+  { id: 'mid', name: 'Mid', lat: 26.6500, lon: -79.9900, stream: true },
+  { id: 'boy', name: 'Boynton', lat: 26.5450, lon: -80.0430, stream: false }],
+  track: [{ lat: 26.7665, lon: -80.0335 }, { lat: 26.70, lon: -80.01 }, { lat: 26.6500, lon: -79.9900 }, { lat: 26.60, lon: -80.02 }, { lat: 26.5450, lon: -80.0430 }] };
+
+test('Abaco comes back unchanged', () => {
+  const lr = LV.forRoute({ id: 'abaco' }, 'over', ABACO);
+  assert.strictEqual(lr.abaco, true); assert.strictEqual(lr.points, ABACO.WP);
+  assert.strictEqual(lr.line, ABACO.TRACK); assert.strictEqual(lr.dest, 'Green Turtle');
+  assert.strictEqual(lr.arrive, ABACO.DIRS.over.arrive);
+  assert.strictEqual(lr.name, ABACO.DIRS.over.name);
+});
+test('another route: name from the ends, no past-a-line arrival', () => {
+  const lr = LV.forRoute(TEST, 'over', ABACO);
+  assert.strictEqual(lr.abaco, false);
+  assert.strictEqual(lr.name, 'Inlet to Boynton'); assert.strictEqual(lr.dest, 'Boynton');
+  assert.strictEqual(lr.arrive, null); assert.deepStrictEqual(lr.finish, { lat: 26.5450, lon: -80.0430 });
+});
+test('trip home is the route reversed, ticks kept (step 2 Review Focus 4)', () => {
+  const lr = LV.forRoute(TEST, 'home', ABACO);
+  assert.deepStrictEqual(lr.points.map(p => p.name), ['Boynton', 'Mid', 'Inlet']);
+  assert.strictEqual(lr.points[1].stream, true);
+  assert.deepStrictEqual(lr.finish, { lat: 26.7665, lon: -80.0335 });
+  assert.deepStrictEqual(lr.line[0], { lat: 26.5450, lon: -80.0430 });
+  assert.strictEqual(lr.name, 'Boynton to Inlet');
+});
+test('copy keeps at most 300 line points and round-trips', () => {
+  const big = Object.assign({}, TEST, { track: Array.from({ length: 900 }, (_, i) => ({ lat: 26.77 - i * 0.0003, lon: -80.03 + Math.sin(i / 30) * 0.002 })) });
+  const c = LV.copyOf(LV.forRoute(big, 'over', ABACO));
+  assert.ok(c.line.length <= 300 && c.line.length >= 2);
+  assert.deepStrictEqual(LV.forRoute(LV.fromCopy(c), 'over', ABACO).points.map(p => p.name), ['Inlet', 'Mid', 'Boynton']);
+});
+test('cut near home drops points inside the circles', () => {
+  const lr = LV.forRoute(TEST, 'over', ABACO);
+  const home = [26.7665, -80.0335];
+  const cut = LV.cutNearHome(lr.points, lr.line, [{ lat: home[0], lon: home[1] }], 0.5);
+  assert.ok(!cut.points.some(p => p.name === 'Inlet'));
+  assert.strictEqual(cut.points[0].name, 'Start');
+  assert.strictEqual(cut.points[cut.points.length - 1].name, 'Boynton');
+  assert.ok(cut.line.every(p => RL.distNm([p.lat, p.lon], home) > 0.5));
+});
+test('a route all inside the circle gives null, never home (step 2 Review Focus 3)', () => {
+  const lr = LV.forRoute(TEST, 'over', ABACO);
+  assert.strictEqual(LV.cutNearHome(lr.points, lr.line, [{ lat: 26.6, lon: -80.0 }], 100), null);
+});

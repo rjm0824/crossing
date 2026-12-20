@@ -136,6 +136,14 @@
     eq(TM.inArrivalZone(north(P.inlet, 400), HOME), true, '400 yards');
     eq(TM.inArrivalZone(north(P.inlet, 600), HOME), false, '600 yards');
   });
+  check('circle-only arrival (routes step 2): inside the circle yes, past the longitude no', function () {
+    var rules = { arrive: { lat: 26.5, lon: -80.05 }, arriveNm: 0.247 };
+    eq(TM.inArrivalZone({ lat: 26.501, lon: -80.05 }, rules), true, 'inside');
+    eq(TM.inArrivalZone({ lat: 26.5, lon: -79.0 }, rules), false, 'far east');
+    eq(TM.inArrivalZone({ lat: 26.5, lon: -81.0 }, rules), false, 'far west');
+    var wide = { arrive: { lat: 26.5, lon: -80.05 }, arriveNm: 1000 * 0.9144 / 1852 };
+    eq(TM.inArrivalZone({ lat: 26.5 + 800 * 0.9144 / 111120, lon: -80.05 }, wide), true, '800 yards inside a 1,000-yard circle');
+  });
   check('Arrival zone: west of 80.035°W counts as arrived', function () {
     eq(TM.inArrivalZone({ lat: 26.80, lon: -80.04 }, HOME), true);
   });
