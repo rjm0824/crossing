@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: one "Where to" place (routes brainstorm, Dec 20)</title>
+<style>
+  :root{--bg:#0B1A26;--panel:#12283A;--ink:#EAF1F5;--soft:#B5C6D2;--line:#24425A;--edge:#3A5A73;--field:#0E2131;
+    --accent:#5CC3E6;--onaccent:#04121C;--tint:#16354D;--go:#3FBF73;--maybe:#F2B33D;--mapbg:#16324A;--tagbg:#2E1F52;--tagink:#D9CCF5}
+  *{box-sizing:border-box}
+  body{margin:0;background:#050d14;color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;padding:24px}
+  h1{font-size:22px;margin:0 0 4px} .lead{color:var(--soft);max-width:1200px;margin:0 0 20px}
+  .row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .step{width:390px}
+  .cap{font-size:14px;color:var(--soft);margin:10px 4px 0} .cap b{color:var(--ink)}
+  .num{display:inline-block;background:var(--accent);color:var(--onaccent);border-radius:50%;width:24px;height:24px;text-align:center;font-weight:700;font-size:14px;line-height:24px;margin-right:6px}
+  .phone{width:390px;height:780px;background:var(--bg);border-radius:36px;border:2px solid #22394c;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:14px;font-weight:600}
+  .beta{background:#4B2A86;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:3px}
+  .scroll{flex:1;overflow:hidden;padding:12px 14px}
+  .card{background:var(--panel);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:18px;margin:0 0 10px}
+  .seg{display:flex;background:var(--field);border-radius:12px;padding:3px;margin-bottom:12px}
+  .seg span{flex:1;text-align:center;padding:9px;border-radius:9px;font-weight:600;color:var(--soft)}
+  .seg .on{background:var(--accent);color:var(--onaccent)}
+  .where{display:flex;align-items:center;gap:10px;border:2px solid var(--accent);border-radius:14px;padding:12px;background:var(--tint)}
+  .where .t{flex:1} .lbl{font-size:13px;color:var(--soft);display:block}
+  .where b{font-size:19px;display:block} .small{font-size:13px;color:var(--soft)}
+  .chev{font-size:26px;color:var(--accent)}
+  .big{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;background:var(--go);color:#06131C;margin-top:12px;text-align:center}
+  .ghost{background:transparent;border:2px solid var(--edge);color:var(--ink)}
+  .bar{height:64px;background:#08141E;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;font-size:12px;color:var(--soft)}
+  .bar .on{color:var(--accent);font-weight:700}
+  .sheetHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .sheetHead h2{margin:0;font-size:22px} .x{color:var(--accent);font-weight:600}
+  .search{background:var(--field);border:2px solid var(--edge);border-radius:12px;padding:12px 14px;color:var(--soft);font-size:17px;margin-bottom:8px}
+  .search.typed{color:var(--ink);border-color:var(--accent)}
+  .from{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin:0 2px 12px}
+  .from b{color:var(--ink)} .from u{color:var(--accent);text-decoration:none;font-weight:600}
+  .sec{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:12px 2px 6px;font-weight:700}
+  .item{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:12px;padding:11px 12px;margin-bottom:6px;min-height:52px}
+  .ico{width:34px;height:34px;border-radius:10px;background:var(--tint);display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+  .item .t{flex:1} .item b{display:block;font-size:16px}
+  .tag{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--tagbg);color:var(--tagink)}
+  .tag.ok{background:#123B2A;color:#9FD8B4}
+  .acts{display:flex;gap:8px;margin-top:10px}
+  .acts div{flex:1;border:2px solid var(--edge);border-radius:12px;padding:12px 8px;text-align:center;font-weight:600;font-size:15px}
+  .acts div span{display:block;font-size:20px;margin-bottom:2px}
+  .map{height:330px;background:var(--mapbg);position:relative}
+  .sum{display:flex;gap:8px;margin:0 0 8px}
+  .sum div{flex:1;background:var(--panel);border-radius:12px;padding:10px;text-align:center}
+  .sum b{display:block;font-size:20px} .sum span{font-size:12px;color:var(--soft)}
+  .legs{font-size:13px;color:var(--soft);margin:2px 2px 4px}
+  .legs i{display:inline-block;width:14px;height:5px;border-radius:3px;margin:0 4px 2px 0;vertical-align:middle}
+  .aid{font-size:12px;color:var(--soft);text-align:center;margin-top:8px}
+  .note{background:#0f2231;border:1px dashed var(--edge);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--soft);margin-top:10px}
+  .hl{background:rgba(92,195,230,.18);border-radius:3px;color:var(--ink)}
+</style>
+</head>
+<body>
+<h1>Mockup: one "Where to" place</h1>
+<p class="lead">A sketch for the routes brainstorm (Dec 20), not a built screen. The same "Where to" sheet opens from Live, from Setup and from Trip tools during a trip, so there's one place to set or change where you're going. Dark look shown; the distances, times and fuel are made-up examples. Planning aid, not for navigation.</p>
+
+<div class="row">
+
+<!-- 1. Live: the Where to row -->
+<div class="step">
+<div class="phone">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="beta">BETA</div>
+  <div class="scroll">
+    <div class="card">
+      <h2>Start a trip</h2>
+      <div class="seg"><span class="on">Crossing</span><span>Just tracking</span></div>
+      <div class="where">
+        <div class="t"><span class="lbl">Where to</span><b>Green Turtle Cay</b><span class="small">From Palm Beach Inlet · 168 nm · about 6 h 10 at 28 kt</span></div>
+        <span class="chev">›</span>
+      </div>
+      <div class="big">Start trip</div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:16px">Today's call</h2>
+      <div class="small">GO window 6:30 to 9:00 AM · seas 2 to 3 ft in the Stream</div>
+    </div>
+  </div>
+  <div class="bar"><span class="on">Live</span><span>Plan</span><span>Family</span><span>Menu</span></div>
+</div>
+<p class="cap"><span class="num">1</span><b>One row, one tap.</b> The whole "Where to" row is the button (no small "Change" link). It shows where, from where, how far and about how long. It looks the same in Setup and in Trip tools.</p>
+</div>
+
+<!-- 2. The Where to sheet -->
+<div class="step">
+<div class="phone">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="scroll">
+    <div class="sheetHead"><h2>Where to?</h2><span class="x">Cancel</span></div>
+    <div class="search">🔍 Search a place or a route</div>
+    <div class="from"><span>From <b>Palm Beach Inlet</b> (home port)</span><u>Change</u></div>
+
+    <div class="sec">Recent</div>
+    <div class="item"><div class="ico">↩︎</div><div class="t"><b>Home: Palm Beach Inlet</b><span class="small">From Green Turtle · Nov 30</span></div></div>
+    <div class="item"><div class="ico">⏱</div><div class="t"><b>Green Turtle Cay</b><span class="small">From Palm Beach Inlet · Nov 29</span></div></div>
+
+    <div class="sec">My routes</div>
+    <div class="item"><div class="ico">📍</div><div class="t"><b>Aug 14 Garmin line</b><span class="small">Loaded from a file · 412 points</span></div></div>
+
+    <div class="sec">Ready-made routes</div>
+    <div class="item"><div class="ico">⚓</div><div class="t"><b>West Palm → Abaco</b><span class="small">via Memory Rock and the Bank</span></div><span class="tag ok">Checked</span></div>
+    <div class="item"><div class="ico">⚓</div><div class="t"><b>Fort Lauderdale → Bimini</b><span class="small">Port Everglades · the Stream</span></div><span class="tag">Being checked</span></div>
+
+    <div class="acts">
+      <div><span>📂</span>Load a route file</div>
+      <div><span>✏️</span>Draw a new route</div>
+    </div>
+  </div>
+</div>
+<p class="cap"><span class="num">2</span><b>Everything in one sheet.</b> Search at the top, then the two things you probably want (recent trips, your own routes), then ready-made routes. "Load a route file" brings a route from your plotter or another app; in the App Store app it also works from the iPhone Share button ("Open in Crossing").</p>
+</div>
+
+<!-- 3. Search result from the leg network -->
+<div class="step">
+<div class="phone">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="scroll">
+    <div class="sheetHead"><h2>Where to?</h2><span class="x">Cancel</span></div>
+    <div class="search typed">🔍 Marath|</div>
+    <div class="from"><span>From <b>Palm Beach Inlet</b> (home port)</span><u>Change</u></div>
+
+    <div class="sec">Routes from the library</div>
+    <div class="item"><div class="ico">⚓</div><div class="t"><b><span class="hl">Marath</span>on (Boot Key Harbor)</b><span class="small">Outside, down the reef · 4 checked legs · 205 nm</span></div><span class="tag ok">Checked</span></div>
+    <div class="item"><div class="ico">⚓</div><div class="t"><b><span class="hl">Marath</span>on, via the ICW to Miami</b><span class="small">6 checked legs · 214 nm</span></div><span class="tag ok">Checked</span></div>
+
+    <div class="sec">Places</div>
+    <div class="item"><div class="ico">📌</div><div class="t"><b><span class="hl">Marath</span>on, Florida Keys</b><span class="small">No checked route yet: draw one or load a file</span></div></div>
+
+    <div class="note">How the library works: a route like this is joined together from legs someone has already checked against a chart (inlet to sea buoy, down the reef line, into Boot Key). The app never makes up a line of its own.</div>
+  </div>
+</div>
+<p class="cap"><span class="num">3</span><b>Type a place, get checked routes.</b> If no checked route exists yet, the place still shows, with the two ways to make your own.</p>
+</div>
+
+<!-- 4. Preview before using -->
+<div class="step">
+<div class="phone">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="map">
+    <svg viewBox="0 0 390 330" width="390" height="330" role="img" aria-label="Map preview of the route from Palm Beach Inlet to Green Turtle Cay">
+      <rect width="390" height="330" fill="#16324A"/>
+      <path d="M0 0 L58 0 L62 60 L70 130 L66 200 L60 260 L52 330 L0 330 Z" fill="#2B3F33"/>
+      <path d="M250 70 Q300 50 360 60 L390 70 L390 120 Q340 110 300 120 Q265 110 250 95 Z" fill="#2B3F33"/>
+      <path d="M215 150 Q300 130 390 140 L390 330 L210 330 Q190 240 215 150 Z" fill="#1d4660" opacity=".7"/>
+      <text x="300" y="250" fill="#7fa6bf" font-size="12">Little Bahama Bank</text>
+      <text x="96" y="300" fill="#7fa6bf" font-size="12">Gulf Stream</text>
+      <path d="M66 170 L96 168" stroke="#5CC3E6" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M96 168 L205 140" stroke="#F2B33D" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M205 140 Q260 118 300 108 Q330 100 352 92" stroke="#3FBF73" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="66" cy="170" r="9" fill="#EAF1F5" stroke="#0B1A26" stroke-width="3"/>
+      <circle cx="150" cy="154" r="6" fill="#0B1A26" stroke="#EAF1F5" stroke-width="3"/>
+      <circle cx="205" cy="140" r="6" fill="#0B1A26" stroke="#EAF1F5" stroke-width="3"/>
+      <circle cx="280" cy="113" r="6" fill="#0B1A26" stroke="#EAF1F5" stroke-width="3"/>
+      <rect x="345" y="85" width="15" height="15" rx="3" fill="#EAF1F5" stroke="#0B1A26" stroke-width="3"/>
+      <text x="20" y="160" fill="#EAF1F5" font-size="12" font-weight="700">Start</text>
+      <text x="318" y="78" fill="#EAF1F5" font-size="12" font-weight="700">Finish</text>
+    </svg>
+    <span style="position:absolute;top:12px;left:12px;background:#12283A;border-radius:10px;padding:6px 10px;font-weight:600">‹ Back</span>
+  </div>
+  <div class="scroll">
+    <div class="sum"><div><b>168 nm</b><span>distance</span></div><div><b>~6 h 10</b><span>at 28 kt</span></div><div><b>~190 gal</b><span>fuel, with reserve</span></div></div>
+    <div class="legs"><i style="background:#5CC3E6"></i>Inlet <i style="background:#F2B33D"></i>Gulf Stream <i style="background:#3FBF73"></i>The Bank · dots = where we check the weather</div>
+    <div class="big">Use this route</div>
+    <div class="big ghost">Make a copy to change</div>
+    <div class="aid">Planning aid, not for navigation. Your plotter and your judgement decide.</div>
+  </div>
+</div>
+<p class="cap"><span class="num">4</span><b>See it before you use it.</b> The line coloured by leg, a start and a finish mark, and a dot only where the app checks the weather (your idea). Distance, time and fuel at your own speed. Ready-made routes are never edited in place: "Make a copy" turns one into your own.</p>
+</div>
+
+</div>
+</body>
+</html>
