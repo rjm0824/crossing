@@ -307,7 +307,8 @@ test('a past trip keeps its route id and copy', () => {
   const { MT } = loadMyTrips({ 'cx:beta:trip': endedTrip({ routeId: 'test-boynton', routeCopy: copy }), 'cx:beta:trail': '[]' });
   MT.capture();
   const p = MT.loadPast()[0];
-  assert.strictEqual(p.route, 'test-boynton');
+  assert.strictEqual(p.routeId, 'test-boynton');
+  assert.strictEqual(p.route, 'abaco');      // review M1: My Trips and Share keep reading a known route
   assert.strictEqual(p.routeCopy.points.length, 3);
 });
 test('an old ended trip with no route id is still filed as Abaco', () => {
@@ -315,4 +316,18 @@ test('an old ended trip with no route id is still filed as Abaco', () => {
   MT.capture();
   assert.strictEqual(MT.loadPast()[0].route, 'abaco');
   assert.strictEqual(MT.loadPast()[0].routeCopy, null);
+  assert.strictEqual(MT.loadPast()[0].routeId, null);
+});
+test('a trip home copy comes back as run, not reversed twice (review C1)', () => {
+  const c = LV.copyOf(LV.forRoute(TEST, 'home', ABACO));
+  const back = LV.fromCopy(c);
+  assert.strictEqual(back.asRun, true);
+  const ctx = loadRoutes({});
+  assert.strictEqual(ctx.findRoute('test-boynton', null, c).asRun, true);
+});
+test('routes not marked ready never run on Live (review I4)', () => {
+  const ctx = loadRoutes({});
+  assert.strictEqual(ctx.findRoute('ftl-bimini', null, null), null);
+  assert.strictEqual(ctx.findRoute('mia-bimini', null, null), null);
+  assert.strictEqual(ctx.findRoute('abaco', null, null).id, 'abaco');
 });

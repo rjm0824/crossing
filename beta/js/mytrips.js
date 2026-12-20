@@ -135,7 +135,7 @@ var MyTrips = (function () {
     var match = load().find(function (x) { return x.date === date && x.home === home; }) || null;
     var s = summarize(trail);
     past.unshift({ id: id, startedAt: t.startedAt, endedAt: t.endedAt, endedHow: String(t.endedHow || ''), home: home,
-      route: t.routeId || (match ? match.route : 'abaco'), routeCopy: t.routeCopy || null, name: match ? match.name : '', followers: match ? match.followers : [],
+      route: match ? match.route : 'abaco', routeId: t.routeId || null, routeCopy: t.routeCopy || null, name: match ? match.name : '', followers: match ? match.followers : [],
       durationMin: Math.round((t.endedAt - t.startedAt) / 60e3), distanceNm: s.distanceNm, avgKt: s.avgKt, topKt: s.topKt,
       positions: s.positions, track: s.track, fuelGal: null });
     if (!savePast(past)) return false;

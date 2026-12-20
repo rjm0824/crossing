@@ -92,7 +92,7 @@ function testRouteOn() {
 // then the trip's own copy. null if none has it (the page then says so).
 function findRoute(id, saved, tripCopy) {
   const preset = ROUTES.find(r => r.id === id);
-  if (preset) return preset;
+  if (preset) return preset.ready ? preset : null;   // draft routes never run on Live (review I4)
   if (id === 'test-boynton') return testRouteOn() ? TEST_ROUTE : (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);
   const legacy = id === 'mine' ? myRouteFrom(saved) : null;
   return legacy || routeFromMyRoutes(id) || (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);

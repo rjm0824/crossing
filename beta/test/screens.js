@@ -251,6 +251,8 @@ async function openLive(browser, base, sizeName, opts) {
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ version: opts.su.v }) });
     }
     if (url.indexOf(base) === 0) return route.continue();
+    // A pick-up code (routes step 2 review): the tracker hands back opts.pickup as the trip's payload.
+    if (opts && opts.pickup && /workers\.dev\/v1\/pickup/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ payload: opts.pickup }) });
     // The whole-first-session check also opens Plan: the same stand-in forecast as openPlan.
     if (opts && opts.forecast) {
       var fj = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
@@ -5726,6 +5728,32 @@ SCENARIOS.push({ name: 'routes step 2: picking up a trip on a ready-made route k
   var r = await rsPickUp(page);
   ok(r.trip.routeId === 'test-boynton' && r.trip.routeCopy && r.trip.routeCopy.points.length === 3, 'trip: ' + JSON.stringify([r.trip.routeId, r.trip.routeCopy]));
   ok(!/other device|no longer saved/.test(r.started), 'started line: ' + r.started);
+} });
+
+// ---- Routes step 2: fixes from the final review ----
+function rsPayload(extra) { return decodeURIComponent(require('../js/trip-events.js').handoverHash(rsTrip(Object.assign({ tripKey: 'a'.repeat(32), familyKey: 'b'.repeat(32) }, extra))).slice(6)); }
+SCENARIOS.push({ name: 'routes step 2 review C1: a trip home from its copy runs as it ran, not reversed again', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1&trip=home', waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ dir: 'home', routeCopy: RS_COPY }) } }, run: async function (page) {
+  var names = await page.evaluate(function () { return RT.wp.map(function (p) { return p.name; }).join('|'); });
+  ok(names === 'Jupiter Inlet|St Lucie Inlet', 'route: ' + names);
+} });
+SCENARIOS.push({ name: 'routes step 2 review I1: picking up by code keeps the other phone\'s route, not this phone\'s', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1#pick=123456', pickup: rsPayload({ routeId: 'rk3x9ab' }), waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true } } }, run: async function (page) {
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t && t.routeOther === true && !t.routeId, 'trip: ' + JSON.stringify(t && [t.routeOther, t.routeId]));
+} });
+SCENARIOS.push({ name: 'routes step 2 review I2: a QR pick-up survives "remember Home"', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1#pick=123456', pickup: rsPayload({ dir: 'home' }), waitFor: '#live:not([hidden])', seed: { 'cx:beta:setup': { done: true, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t && t.tripKey === 'a'.repeat(32) && t.dir === 'home', 'trip: ' + JSON.stringify(t && [t.tripKey, t.dir]));
+} });
+SCENARIOS.push({ name: 'routes step 2 review I3: New trip after a lost route opens on the route chosen now', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#ended:not([hidden])', seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ status: 'ended', endedAt: Date.now() - 60e3, endedHow: 'arrived' }) } }, run: async function (page) {
+  await page.click('#newBtn');
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  await page.waitForTimeout(500);
+  var shown = await page.$eval('#rRoute', function (e) { return e.textContent; });
+  ok(!/no longer saved/.test(shown), 'route shown: ' + shown);
 } });
 
 // Plan page (routes step 2, task 5): a My routes route draws its own curvy line.

@@ -48,9 +48,12 @@
   var ROUTE = typeof findRoute === 'function' ? findRoute(ROUTE_ID, SETUP0, TRIP0 && TRIP0.routeCopy) : null;
   // Only a trip can lose its route: with no trip, a missing Setup route means Abaco (as on the Plan page).
   var ROUTE_MISSING = !!((TRIP0 || HAND0) && !ROUTE && ROUTE_ID !== 'abaco');
+  // True when this page was built for a trip's route, not the one Setup picks now.
+  function routeStale() { return LR.id !== pickedRouteId() || ROUTE_MISSING || ROUTE_OTHER || !!(ROUTE && ROUTE.asRun); }
   var NO_ROUTE_TEXT = 'This trip\'s route is no longer saved';
   var ABACO_G = { WP: WP, TRACK: TRACK, DEST: DEST, DIRS: DIRS };
-  var LR = LiveRoute.forRoute(ROUTE_MISSING ? null : ROUTE, DIR, ABACO_G);
+  var LR = LiveRoute.forRoute(ROUTE_MISSING ? null : ROUTE, ROUTE && ROUTE.asRun ? 'over' : DIR, ABACO_G);
+  LR.dir = DIR;
   // The Route weather view and the forecast read RT (as on the Plan page).
   window.RT = { id: LR.id, abaco: LR.abaco, wp: LR.points.map(function (p) {
     return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, ocean: !!(p.stream || p.ocean) };
@@ -171,7 +174,7 @@
   if (handIn && trip && trip.status === 'underway') handIn = null;     // a trip is already running here
   if (trip && trip.dir && trip.dir !== DIR) { location.replace(linkWith(trip.dir)); return; }
   // No trip and no direction in the address: the direction last picked (setup.route.dir).
-  if (!trip && !handIn && !params.has('trip') && SETUP0 && SETUP0.route && SETUP0.route.dir === 'home') { location.replace(linkWith('home') + location.hash); return; }
+  if (!trip && !handIn && !params.has('trip') && SETUP0 && SETUP0.route && SETUP0.route.dir === 'home') { location.replace(linkWith('home') + (pickFromQr ? '#pick=' + pickFromQr : location.hash)); return; }
 
   var map = null;
   function boatIcon() {
@@ -1360,6 +1363,12 @@
         try { sessionStorage.setItem('cx:beta:pickGo', '1'); } catch (e) {}
         location.href = linkWith(c.dir) + hash; return;
       }
+      // This page was built for its own route: if the trip's route differs, open it afresh with the trip (review I1).
+      var want = c.routeIdOwn ? 'other' : (c.routeId || 'abaco'), have = ROUTE_OTHER ? 'other' : LR.id;
+      if (c.type !== 'track' && (want !== have || ROUTE_MISSING)) {
+        try { sessionStorage.setItem('cx:beta:pickGo', '1'); history.replaceState(null, '', linkWith(c.dir) + hash); } catch (e) {}
+        location.reload(); return;
+      }
       setResult($('pickResult'), '');
       handIn = c; showReady(); $('contInYes').click();
     });
@@ -1403,7 +1412,7 @@
   function finishHandover() {
     store.remove('trip'); store.remove('trail'); Queue.clear();
     // The page was showing the old trip's route: open fresh on the route chosen now.
-    if (LR.id !== pickedRouteId() || ROUTE_MISSING) { location.reload(); return; }
+    if (routeStale()) { location.reload(); return; }
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false; movingNow = false;
     if (map) map.clearBoat();
     show('contBox', false); show('contBtn', true);
@@ -1582,6 +1591,8 @@
       store.set('prevTrip', { tripKey: trip.tripKey, endedAt: trip.endedAt });
     }
     store.remove('trip'); store.remove('trail'); Queue.clear();
+    // The page was showing the old trip's route: open fresh on the route chosen now (review I3).
+    if (routeStale()) { location.reload(); return; }
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false; movingNow = false;
     if (map) map.clearBoat();
     showReady();

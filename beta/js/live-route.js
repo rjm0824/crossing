@@ -47,7 +47,8 @@ var LiveRoute = (function () {
   // Back to the routes.js shape; use it with dir 'over' (the copy is already as run).
   function fromCopy(copy) {
     return { id: copy.id, name: copy.name, points: copy.points.slice(),
-             track: (copy.line || []).map(function (p) { return { lat: p[0], lon: p[1] }; }) };
+             track: (copy.line || []).map(function (p) { return { lat: p[0], lon: p[1] }; }),
+             asRun: true };   // already in the trip's direction: read it back with dir 'over' (review C1)
   }
 
   // Hide my home: drop check points and line points within radiusNm of any centre.
