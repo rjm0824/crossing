@@ -30,3 +30,34 @@ test('encode and decode round-trip at 5 decimals', () => {
 test('dedupe drops bad and repeated points', () => {
   assert.deepStrictEqual(RL.dedupe([[26, -80], [26, -80], [91, 0], [NaN, 1], [26.1, -80]]), [[26, -80], [26.1, -80]]);
 });
+
+test('stream box', () => {
+  assert.strictEqual(RL.inStreamBox(26.8, -79.8), true);
+  assert.strictEqual(RL.inStreamBox(26.8, -80.2), false);
+  assert.strictEqual(RL.inStreamBox(28.1, -79.8), false);
+});
+test('no names: start, finish and evenly spaced Mile points', () => {
+  const line = [[26.77, -80.03], [26.77, -77.33]];           // about 145 nm east
+  const pts = RL.pickCheckPoints(line, []);
+  assert.strictEqual(pts[0].name, 'Start');
+  assert.strictEqual(pts[pts.length - 1].name, 'Finish');
+  assert.strictEqual(pts.length, 2 + Math.min(8, Math.max(1, Math.ceil(RL.lengthNm(line) / 15))));
+  assert.match(pts[1].name, /^Mile \d+$/);
+  assert.strictEqual(pts[1].stream, RL.inStreamBox(pts[1].lat, pts[1].lon));
+});
+test('170 nm route never exceeds 10 auto points', () => {
+  const pts = RL.pickCheckPoints([[26.77, -80.03], [27.5, -77.2]], []);
+  assert.ok(pts.length <= 10);
+});
+test('captain names are all kept, in order, up to 30', () => {
+  const line = Array.from({ length: 40 }, (_, i) => [26.7, -80 + i * 0.05]);
+  const named = line.map((p, i) => ({ name: 'P' + i, lat: p[0], lon: p[1] }));
+  const pts = RL.pickCheckPoints(line, named);
+  assert.strictEqual(pts.length, 30);
+  assert.strictEqual(pts[0].name, 'P0');
+  assert.strictEqual(pts[29].name, 'P39');
+});
+test('names are cut to 30 characters', () => {
+  const pts = RL.pickCheckPoints([[26, -80], [26.5, -79.5]], [{ name: 'x'.repeat(50), lat: 26, lon: -80 }]);
+  assert.strictEqual(pts[0].name.length, 30);
+});

@@ -107,6 +107,88 @@ var RouteLine = (function () {
     return line;
   }
 
-  return { lengthNm: lengthNm, distNm: distNm, dedupe: dedupe, thin: thin, encode: encode, decode: decode };
+
+  // ---------- Gulf Stream box and check points ----------
+  var NEAR_END_NM = 0.25;       // a named point this close to an end names that end
+  var MAX_POINTS = 30, NAME_MAX = 30, EVERY_NM = 15, MIN_AUTO = 1, MAX_AUTO = 8;
+
+  function inStreamBox(lat, lon) { return lon >= -80.1 && lon <= -79.3 && lat < 28; }
+
+  // How far along the line (nm) the nearest spot to p is, and how far off it p sits.
+  function along(line, p) {
+    var best = { off: Infinity, at: 0 }, run = 0;
+    for (var i = 1; i < line.length; i++) {
+      var a = line[i - 1], b = line[i], seg = distNm(a, b);
+      var k = Math.cos(rad(a[0]));
+      var bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (p[1] - a[1]) * k, py = p[0] - a[0];
+      var len2 = bx * bx + by * by;
+      var t = len2 ? Math.max(0, Math.min(1, (px * bx + py * by) / len2)) : 0;
+      var off = distNm(p, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+      if (off < best.off) best = { off: off, at: run + t * seg };
+      run += seg;
+    }
+    return best;
+  }
+
+  // The spot `nm` along the line.
+  function pointAt(line, nm) {
+    var run = 0;
+    for (var i = 1; i < line.length; i++) {
+      var seg = distNm(line[i - 1], line[i]);
+      if (run + seg >= nm && seg > 0) {
+        var t = (nm - run) / seg, a = line[i - 1], b = line[i];
+        return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+      }
+      run += seg;
+    }
+    return line[line.length - 1];
+  }
+
+  function cp(name, lat, lon, stream) {
+    return { name: String(name).slice(0, NAME_MAX), lat: lat, lon: lon,
+             stream: typeof stream === 'boolean' ? stream : inStreamBox(lat, lon) };
+  }
+
+  // Start and finish always; the captain's named points in order along the line
+  // (28 evenly spaced ones if there are more); with none, "Mile N" points every
+  // 15 nm (1 to 8). 2 to 30 points in all.
+  function pickCheckPoints(line, named) {
+    var total = lengthNm(line), first = line[0], last = line[line.length - 1];
+    var list = (named || []).filter(function (n) { return n && valid([n.lat, n.lon]) && n.name; })
+      .map(function (n) { return { n: n, at: along(line, [n.lat, n.lon]).at }; });
+    function nearest(end) {
+      var best = null, bd = NEAR_END_NM;
+      list.forEach(function (x) { var d = distNm(end, [x.n.lat, x.n.lon]); if (d <= bd) { bd = d; best = x; } });
+      return best;
+    }
+    var s = nearest(first);
+    if (s) list = list.filter(function (x) { return x !== s; });
+    var f = nearest(last);
+    if (f) list = list.filter(function (x) { return x !== f; });
+    var start = s ? cp(s.n.name, first[0], first[1], s.n.stream) : cp('Start', first[0], first[1]);
+    var finish = f ? cp(f.n.name, last[0], last[1], f.n.stream) : cp('Finish', last[0], last[1]);
+    list.sort(function (a, b) { return a.at - b.at; });
+    var mid;
+    if (list.length) {
+      var room = MAX_POINTS - 2;
+      if (list.length > room) {
+        var picked = [];
+        for (var i = 0; i < room; i++) picked.push(list[Math.round(i * (list.length - 1) / (room - 1))]);
+        list = picked;
+      }
+      mid = list.map(function (x) { return cp(x.n.name, x.n.lat, x.n.lon, x.n.stream); });
+    } else {
+      var n = Math.min(MAX_AUTO, Math.max(MIN_AUTO, Math.ceil(total / EVERY_NM)));
+      mid = [];
+      for (var j = 1; j <= n; j++) {
+        var nm = total * j / (n + 1), p = pointAt(line, nm);
+        mid.push(cp('Mile ' + Math.round(nm), p[0], p[1]));
+      }
+    }
+    return [start].concat(mid, [finish]);
+  }
+
+  return { inStreamBox: inStreamBox, pickCheckPoints: pickCheckPoints, along: along,
+           lengthNm: lengthNm, distNm: distNm, dedupe: dedupe, thin: thin, encode: encode, decode: decode };
 })();
 if (typeof module !== 'undefined') module.exports = RouteLine;
