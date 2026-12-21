@@ -6172,6 +6172,44 @@ PLAN_SCENARIOS.push({ name: 'Map: the Plan map marks the start (round) and the f
   ok(await page.$$eval('.rd-finish', function (a) { return a.length; }) === 1, 'one finish mark');
 } });
 
+// ---- Routes step 4b, Task 7: Share and Back up carry the route's check points ----
+SCENARIOS.push({ name: 'Share: a My route travels as its check points; opening it saves a shared My route', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn', seed: { 'cx:beta:routes': WT_ROUTES,
+    'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'rbimini', dir: 'over' } } } }, run: async function (page) {
+  await page.click('#shareBtn'); await page.waitForSelector('#linkText');
+  var link = await page.inputValue('#linkText');
+  var d = await page.evaluate(function (l) { return window.CXShare.decode(l.split('#s=')[1]); }, link);
+  ok(d.route && d.route.id === 'mine' && d.myRoute && d.myRoute.name === 'Bimini run' && d.myRoute.points.length === 2, 'sent: ' + JSON.stringify({ r: d.route, m: d.myRoute && d.myRoute.name }));
+  ok(/Bimini run \(2 check points\)/.test(await page.textContent('#linkList')), 'review row');
+  await page.evaluate(function () { localStorage.removeItem('cx:beta:routes'); localStorage.removeItem('cx:beta:setup'); });
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  var got = await page.evaluate(function () { return [JSON.parse(localStorage.getItem('cx:beta:routes')).routes, JSON.parse(localStorage.getItem('cx:beta:setup')).route]; });
+  ok(got[0].length === 1 && got[0][0].source === 'shared' && got[0][0].name === 'Bimini run', 'saved: ' + JSON.stringify(got[0].map(function (r) { return [r.source, r.name]; })));
+  ok(got[1].id === got[0][0].id, 'setup route: ' + JSON.stringify(got[1]));
+  ok(/Shared as check points\. Load the route file for the full line\./.test(await page.textContent('#openMsg')), 'note: ' + await page.textContent('#openMsg'));
+} });
+SCENARIOS.push({ name: 'Share: a ready-made route goes by its id only', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn', seed: { 'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {
+  await page.click('#shareBtn'); await page.waitForSelector('#linkText');
+  var d = await page.evaluate(function () { return window.CXShare.decode(document.getElementById('linkText').value.split('#s=')[1]); });
+  ok(d.route && d.route.id === 'abaco' && !d.myRoute, 'sent: ' + JSON.stringify({ r: d.route, m: !!d.myRoute }));
+} });
+SCENARIOS.push({ name: 'Back up: a trip on a route not saved here is kept and says so in My Trips', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn' }, run: async function (page) {
+  var link = await page.evaluate(function () {
+    var day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    return location.href.split('#')[0] + '#b=' + window.CXShare.encode({ v: 1, k: 'b', boat: { cruiseKt: 28 },
+      trips: [{ id: 'trip0001', name: 'Bimini weekend', route: 'rgone12', home: false, date: day, followers: [] }] });
+  });
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  ok(!/Some trips/.test(await page.textContent('#openDropped')), 'not dropped: ' + await page.textContent('#openDropped'));
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  await page.goto(page.url().replace(/[^\/]*$/, 'mytrips.html'), { waitUntil: 'load' });
+  await page.waitForSelector('.card.trip');
+  ok(/This trip\u2019s route is no longer saved\./.test(await page.textContent('main')), 'My Trips says the route is gone');
+} });
+
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };

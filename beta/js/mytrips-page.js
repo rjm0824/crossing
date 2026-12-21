@@ -86,6 +86,10 @@
     closeForm(); render();
   };
 
+  function routeGone(t) {
+    var id = t.route;
+    return !!id && id !== 'mine' && !ROUTES.some(function (r) { return r.id === id; }) && !(typeof routeFromMyRoutes === 'function' && routeFromMyRoutes(id));
+  }
   // ---------- The lists ----------
   function card(t, past) {
     var r = MyTrips.route(t, setup), st = MyTrips.stage(t), n = MyTrips.daysOut(t.date);
@@ -106,6 +110,8 @@
       h('div', { class: 'twhen', text: when }),
       t.name ? h('div', { class: 'troute', text: dirLabel(r, t.home) }) : null,
       t.followers.length ? h('div', { class: 'troute', text: 'Followers: ' + t.followers.join(', ') }) : null,
+      // A trip from a backup whose route isn't on this phone (routes step 4b) says so, not Abaco quietly.
+      routeGone(t) ? h('div', { class: 'troute', text: 'This trip\u2019s route is no longer saved.' }) : null,
       status,
       h('div', { class: 'track', style: 'margin-top:10px' }, buttons)
     ]);
