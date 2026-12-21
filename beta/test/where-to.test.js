@@ -16,7 +16,7 @@ const pt = (name, lat, lon, stream) => ({ name, lat, lon, stream: !!stream });
 const route = (id, name, points, extra) => Object.assign({ id, name, points, track: points.map(p => ({ lat: p.lat, lon: p.lon })), ready: true }, extra || {});
 const ABACO = route('abaco', 'West Palm → Abaco via Green Turtle',
   [pt('Palm Beach Inlet', 26.7722, -80.0301, true), pt('Whale Cay Passage', 26.74, -77.19), pt('Green Turtle Cay', 26.77, -77.33)],
-  { aka: ['GTC', 'Green Turtle'], checked: { by: 'RJ', date: '2026-08-14', chart: 'his own Garmin track' } });
+  { aka: ['GTC', 'Green Turtle'], checked: { by: 'captain', how: 'run on a real crossing', date: '2026-08-14' } });
 const BIMINI = route('r1', 'Bimini run', [pt('Government Cut', 25.7625, -80.1265), pt('Alice Town', 25.726, -79.298)],
   { mine: true, source: 'file', file: 'bimini.gpx', createdAt: Date.UTC(2026, 11, 20, 15) });
 
@@ -96,7 +96,7 @@ test('sourceText words', () => {
 });
 
 test('checkText: ready-made with a stamp, and your own route', () => {
-  assert.strictEqual(WT.checkText(ABACO), 'Checked by RJ against his own Garmin track, Aug 14, 2026');
+  assert.strictEqual(WT.checkText(ABACO), 'Captain-checked: run on a real crossing, Aug 14, 2026');
   assert.strictEqual(WT.checkText(BIMINI), 'Your route. Not checked by Crossing.');
 });
 
@@ -137,7 +137,7 @@ test('every ready route has a checked stamp; Abaco answers to GTC', () => {
   const ctx = loadRoutes();
   const routes = vm.runInContext('ROUTES', ctx);
   routes.filter(r => r.ready).forEach(r => {
-    assert.ok(r.checked && r.checked.by && r.checked.date && r.checked.chart, r.id + ' needs a checked stamp');
+    assert.ok(r.checked && r.checked.by && r.checked.date && r.checked.how, r.id + ' needs a checked stamp');
   });
   const abaco = routes.find(r => r.id === 'abaco');
   assert.ok(abaco.aka.indexOf('GTC') !== -1);

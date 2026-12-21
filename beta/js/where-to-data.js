@@ -89,7 +89,8 @@ var WhereTo = (function () {
   }
   function checkText(route) {
     var c = route && !route.mine && route.checked;
-    return c ? 'Checked by ' + c.by + ' against ' + c.chart + ', ' + longDate(c.date) : YOURS_TEXT;
+    // "Captain-checked" (RJ, Dec 21): says where a ready-made route came from; it is not a promise about the route.
+    return c ? 'Captain-checked: ' + (c.how || 'run on a real crossing') + ', ' + longDate(c.date) : YOURS_TEXT;
   }
 
   // ---- Saving the choice: setup.route = { id, dir }, then Recent ----

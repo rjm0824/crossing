@@ -27,7 +27,7 @@ const ROUTES = (function () {
     ready: true,
     // Where to (routes step 4): other names it answers to, and who checked it against what.
     aka: ['GTC', 'Green Turtle', 'Abaco', 'PBI'],
-    checked: { by: 'RJ', date: '2026-08-14', chart: 'his own Garmin track' },
+    checked: { by: 'captain', how: 'run on a real crossing', date: '2026-08-14' },   // RJ, Dec 21: "Captain-checked"
     points: WP_OUT.map(fromWP),          // from settings.js, read only
     track: TRACK_OUT,                    // RJ's own Aug 14 Garmin line
     arriveYards: 500,

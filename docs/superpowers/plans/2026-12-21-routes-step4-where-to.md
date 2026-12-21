@@ -19,7 +19,7 @@
 - All work in `beta/`. Never touch `index.html`, `original/`, `next/` or `tracker/Code.gs`.
 - "Planning aid, not for navigation" is visible on the sheet, the preview and every map.
 - No bearings, headings or course-to-steer. No wording that promises safety, no "recommended" or "best route" (pr-check flags that word in any added line, docs included).
-- Ready-made routes say "Checked by RJ against [chart], [date]" (from the route's `checked` stamp). Loaded, drawn and shared routes say "Your route. Not checked by Crossing."
+- Ready-made routes say "Captain-checked: [how], [date]" (RJ, Dec 21) (from the route's `checked` stamp). Loaded, drawn and shared routes say "Your route. Not checked by Crossing."
 - Search only looks at what is on the phone. Nothing about routes is sent anywhere in step 4, so privacy.html is unchanged in 4a. 4b's tide station list is bundled; the phone asks NOAA for one station's tides as today, so privacy.html only gets "the tide station nearest your start" added to its NOAA line.
 - My routes: up to 50 (`MyRoutes.MAX`), names up to 30 characters, 2 to 30 check points, line up to 1,000 points.
 - Drawing limit rises from 12 to 30 points in `routes.js`, `onboard.js` and `share.js` together.
@@ -59,7 +59,7 @@
   - `nearFrom(route, homePort) -> bool`: first point within 15 nm; with no home port, true.
   - `sections({ query, homePort, store }) -> { recent:[], mine:[], ready:[], empty: bool }`: when `query` is set, `recent` is empty and `empty` is true if nothing matched.
   - `sourceText(saved) -> string`: `"Loaded Dec 20 from a GPX file"` / `"Loaded Dec 20 from [file]"` when `file` is set / `"Drawn on the map"` / `"A copy of [name]"` / `"Shared as check points"`.
-  - `checkText(route) -> string`: ready-made with `checked` → `"Checked by RJ against [chart], [date]"`; else `"Your route. Not checked by Crossing."`.
+  - `checkText(route) -> string`: ready-made with `checked` → `"Captain-checked: [how], [date]"`; else `"Your route. Not checked by Crossing."`.
   - `useRoute(id, dir, now, store) -> { ok, message? }`: writes `cx:beta:setup` `route = { id, dir }` (keeps every other setup field), then `addRecent`. If there is no setup yet, it creates `{ route }` only.
 
 - [ ] **Step 1: Write the failing tests** in `beta/test/where-to.test.js` with a fake store (`{ getItem, setItem }` over a Map). Names and key assertions:

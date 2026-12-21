@@ -5868,7 +5868,7 @@ function wtText(page) { return page.$eval('#wtIn', function (e) { return e.inner
     var t = await wtText(page);
     ok(/Guana Cay to Palm Beach Inlet/.test(t), 'Recent shows the trip home: ' + t);
     ok(/Loaded Dec 20 from bimini\.gpx/.test(t), 'My route says where it came from');
-    ok(/Checked by RJ against his own Garmin track, Aug 14, 2026/.test(t), 'Abaco shows its check');
+    ok(/Captain-checked: run on a real crossing, Aug 14, 2026/.test(t), 'Abaco shows its check');
     ok(/Planning aid, not for navigation\./.test(t), 'planning-aid line');
     var small = await page.$$eval('#whereSheet button', function (a) { return a.filter(function (b) { var r = b.getBoundingClientRect(); return r.width && r.height < 44; }).map(function (b) { return b.id || b.textContent; }); });
     ok(!small.length, 'buttons under 44 px: ' + small.join(', '));
@@ -5891,7 +5891,7 @@ SCENARIOS.push({ name: 'Where to: preview shows distance, time, the check text a
   if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-preview-phone.png') }); }
   var st = await page.textContent('#wtStats');
   ok(/^\d+ nm · about \d+ h \d\d at 28 kt · about \d+ gal$/.test(st), 'stats: ' + st);
-  ok(/Checked by RJ/.test(await page.textContent('#wtCheck')), 'check text');
+  ok(/Captain-checked/.test(await page.textContent('#wtCheck')), 'check text');
   ok(/Planning aid, not for navigation\./.test(await wtText(page)), 'planning-aid line on the preview');
   await page.click('#wtHome');
   await page.click('#wtUse');
