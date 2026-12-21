@@ -274,7 +274,9 @@ async function openLive(browser, base, sizeName, opts) {
     if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
       familyReads++;
       if (opts.familyOffline && familyReads > 1) return route.abort();   // her phone loses signal after the first read (Batch 13)
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts, familyReads)) });
+      var fb = {}; try { fb = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+      FAMILY_BODIES.push(fb);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(withLine(familyAnswer(opts, familyReads), opts, familyReads, fb)) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
@@ -6329,4 +6331,72 @@ SCENARIOS.push({ name: 'routes step 5: after 5 route changes the sixth is refuse
   await page.evaluate(function () { document.getElementById('destBtn').click(); document.getElementById('destRouteBtn').click(); });
   var r = await page.$eval('#destSaveResult', function (e) { return e.textContent; });
   ok(/changed the route 5 times/.test(r), 'result: ' + r);
+} });
+
+// ---- Routes step 5, Task 4: the family page draws the curvy line and route changes ----
+var FAMILY_BODIES = [];
+// A curvy line along the test route (Palm Beach Inlet, Memory Rock, Green Turtle Cay), 80 points.
+function curvy(a, b, n, bend) {
+  var out = [];
+  for (var i = 0; i < n; i++) { var f = i / (n - 1); out.push([+(a[0] + (b[0] - a[0]) * f + Math.sin(f * Math.PI) * bend).toFixed(5), +(a[1] + (b[1] - a[1]) * f).toFixed(5)]); }
+  return out;
+}
+var FAM_LINE = curvy([26.772, -80.034], [26.95, -79.12], 40, 0.05).concat(curvy([26.95, -79.12], [26.77, -77.33], 40, 0.08).slice(1));
+var FAM_LINE2 = curvy([26.87, -79.55], [26.62, -78.98], 40, 0.03);
+// opts.familyLine: the trip has a line (version 1). opts.familyRouteChange: from the second read the
+// captain is on a new route (version 2, to West End), changed 2 minutes ago. The line is left out
+// when the page says it holds that version, as the tracker does.
+function withLine(ans, opts, reads, body) {
+  if (!opts || !(opts.familyLine || opts.familyRouteChange) || ans.status !== 'underway') return ans;
+  var v = opts.familyRouteChange && reads > 1 ? 2 : 1;
+  if (v === 2) {
+    ans.route = { name: 'Trip', dest: 'West End', cruiseKt: 22, points: [{ name: 'Route changed here', lat: 26.87, lon: -79.55 }, { name: 'West End', lat: 26.62, lon: -78.98 }] };
+    ans.routeT = Date.now() - 120e3;
+  }
+  ans.routeV = v;
+  if (body.haveRoute !== v) ans.route.line = v === 2 ? FAM_LINE2 : FAM_LINE;
+  return ans;
+}
+function famOpts(extra) {
+  return Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, extra);
+}
+async function famRouteVertices(page) {
+  return page.evaluate(function () {
+    var best = 0;
+    document.querySelectorAll('#map path.leaflet-interactive').forEach(function (p) { var d = p.getAttribute('d') || ''; var n = (d.match(/L/g) || []).length; if (p.getAttribute('stroke') === '#5cc8ff' && n > best) best = n; });
+    return best;
+  });
+}
+SCENARIOS.push({ name: 'routes step 5: family page draws the curvy line', size: 'phone', opts: famOpts({ familyLine: true }), run: async function (page) {
+  await page.waitForTimeout(500);
+  var n = await famRouteVertices(page);
+  ok(n > 2, 'route vertices (Leaflet thins at this zoom; 3 points would give 2): ' + n);
+  var rc = await page.$eval('#routeChanged', function (e) { return e.hidden; });
+  ok(rc, 'no "Route changed" on a first route');
+} });
+SCENARIOS.push({ name: 'routes step 5: family page asks with haveRoute and keeps its line', size: 'phone', opts: famOpts({ familyLine: true }), run: async function (page) {
+  FAMILY_BODIES.length = 0;
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return true; });
+  await page.waitForTimeout(31000);   // the next read (pollSeconds 30)
+  ok(FAMILY_BODIES.some(function (b) { return b.haveRoute === 1; }), 'bodies: ' + JSON.stringify(FAMILY_BODIES));
+  var n = await famRouteVertices(page);
+  ok(n > 2, 'line kept: ' + n);
+} });
+async function famRouteD(page) {
+  return page.evaluate(function () { var d = ''; document.querySelectorAll('#map path.leaflet-interactive').forEach(function (p) { if (p.getAttribute('stroke') === '#5cc8ff') d += p.getAttribute('d'); }); return d; });
+}
+SCENARIOS.push({ name: 'routes step 5: family page shows a route change', size: 'phone', opts: famOpts({ familyRouteChange: true }), run: async function (page) {
+  var d0 = await famRouteD(page);
+  await page.waitForFunction(function () { var e = document.getElementById('routeChanged'); return e && !e.hidden; }, null, { timeout: 40000 });
+  var t = await page.$eval('#routeChanged', function (e) { return e.textContent; });
+  ok(/^Route changed at \d{1,2}:\d\d [AP]M/.test(t), 'text: ' + t);
+  var d1 = await famRouteD(page);
+  ok(d0 && d1 && d1 !== d0, 'the route was redrawn');
+} });
+SCENARIOS.push({ name: 'routes step 5: family page with an older trip (no line) draws as before', size: 'phone', opts: famOpts({}), run: async function (page) {
+  var n = await famRouteVertices(page);
+  ok(n === 2, 'route vertices (3 points): ' + n);
+  var rc = await page.$eval('#routeChanged', function (e) { return e.hidden; });
+  ok(rc, 'no "Route changed"');
 } });
