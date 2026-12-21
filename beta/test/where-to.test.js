@@ -1,0 +1,155 @@
+// Where to logic (routes step 4). Run: node --test beta/test/where-to.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const WT = require('../js/where-to-data.js');
+const MR = require('../js/my-routes.js');
+const RL = require('../js/route-line.js');
+
+function fakeStore(seed) {
+  const m = new Map(Object.entries(seed || {}));
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, _m: m };
+}
+const pt = (name, lat, lon, stream) => ({ name, lat, lon, stream: !!stream });
+const route = (id, name, points, extra) => Object.assign({ id, name, points, track: points.map(p => ({ lat: p.lat, lon: p.lon })), ready: true }, extra || {});
+const ABACO = route('abaco', 'West Palm → Abaco via Green Turtle',
+  [pt('Palm Beach Inlet', 26.7722, -80.0301, true), pt('Whale Cay Passage', 26.74, -77.19), pt('Green Turtle Cay', 26.77, -77.33)],
+  { aka: ['GTC', 'Green Turtle'], checked: { by: 'RJ', date: '2026-08-14', chart: 'his own Garmin track' } });
+const BIMINI = route('r1', 'Bimini run', [pt('Government Cut', 25.7625, -80.1265), pt('Alice Town', 25.726, -79.298)],
+  { mine: true, source: 'file', file: 'bimini.gpx', createdAt: Date.UTC(2026, 11, 20, 15) });
+
+test('addRecent keeps 5, newest first, one per id and direction', () => {
+  const s = fakeStore();
+  ['a', 'b', 'c', 'd', 'e', 'f'].forEach((id, i) => WT.addRecent(id, 'over', 1000 + i, s));
+  let r = JSON.parse(s.getItem('cx:beta:recent'));
+  assert.strictEqual(r.length, 5);
+  assert.strictEqual(r[0].id, 'f');
+  WT.addRecent('c', 'over', 2000, s);
+  r = JSON.parse(s.getItem('cx:beta:recent'));
+  assert.deepStrictEqual(r.map(x => x.id), ['c', 'f', 'e', 'd', 'b']);
+  WT.addRecent('c', 'home', 3000, s);
+  r = JSON.parse(s.getItem('cx:beta:recent'));
+  assert.deepStrictEqual(r.slice(0, 2).map(x => x.id + '/' + x.dir), ['c/home', 'c/over']);
+});
+
+test('recentList drops a route that no longer resolves', () => {
+  const s = fakeStore();
+  WT.addRecent('abaco', 'over', 1, s);
+  WT.addRecent('gone', 'over', 2, s);
+  const list = WT.recentList(id => (id === 'abaco' ? ABACO : null), s);
+  assert.deepStrictEqual(list.map(x => x.id), ['abaco']);
+  assert.strictEqual(list[0].route.name, ABACO.name);
+});
+
+test('recentList reads a broken store as empty', () => {
+  assert.deepStrictEqual(WT.recentList(() => ABACO, fakeStore({ 'cx:beta:recent': '{nope' })), []);
+});
+
+test('search matches names, check points and aka', () => {
+  const all = [ABACO, BIMINI];
+  assert.deepStrictEqual(WT.search('gtc', all).map(r => r.id), ['abaco']);
+  assert.deepStrictEqual(WT.search('WHALE', all).map(r => r.id), ['abaco']);
+  assert.deepStrictEqual(WT.search('alice', all).map(r => r.id), ['r1']);
+  assert.deepStrictEqual(WT.search('zzz', all), []);
+  assert.strictEqual(WT.search('  ', all).length, 2);
+});
+
+test('nearFrom uses 15 nm', () => {
+  const home = { lat: 26.7722, lon: -80.0301 };
+  const at = nm => route('x', 'x', [pt('S', 26.7722 + nm / 60, -80.0301), pt('F', 25, -79)]);
+  assert.strictEqual(WT.nearFrom(at(14), home), true);
+  assert.strictEqual(WT.nearFrom(at(16), home), false);
+  assert.strictEqual(WT.nearFrom(at(16), null), true);
+});
+
+test('sections: Recent, My routes and Ready-made; a search with no match says empty', () => {
+  const s = fakeStore();
+  WT.addRecent('abaco', 'home', 5, s);
+  const resolve = id => [ABACO, BIMINI].find(r => r.id === id) || null;
+  const sec = WT.sections({ query: '', homePort: null, ready: [ABACO], mine: [BIMINI], resolve, store: s });
+  assert.deepStrictEqual(sec.recent.map(x => x.id + '/' + x.dir), ['abaco/home']);
+  assert.deepStrictEqual(sec.mine.map(r => r.id), ['r1']);
+  assert.deepStrictEqual(sec.ready.map(r => r.id), ['abaco']);
+  assert.strictEqual(sec.empty, false);
+  const none = WT.sections({ query: 'zzz', homePort: null, ready: [ABACO], mine: [BIMINI], resolve, store: s });
+  assert.strictEqual(none.empty, true);
+  assert.strictEqual(none.recent.length, 0);
+  assert.strictEqual(WT.EMPTY_TEXT, 'No ready-made route to there yet. Load a route file or draw one.');
+});
+
+test('sections: ready-made routes far from the home port are left out', () => {
+  const far = { lat: 30, lon: -81 };
+  const sec = WT.sections({ query: '', homePort: far, ready: [ABACO], mine: [BIMINI], resolve: () => null, store: fakeStore() });
+  assert.strictEqual(sec.ready.length, 0);
+  assert.strictEqual(sec.mine.length, 1);   // My routes always show
+});
+
+test('sourceText words', () => {
+  const t = Date.UTC(2026, 11, 20, 15);
+  assert.strictEqual(WT.sourceText({ source: 'file', file: null, createdAt: t }), 'Loaded Dec 20 from a GPX file');
+  assert.strictEqual(WT.sourceText({ source: 'file', file: 'bimini.gpx', createdAt: t }), 'Loaded Dec 20 from bimini.gpx');
+  assert.strictEqual(WT.sourceText({ source: 'drawn', createdAt: t }), 'Drawn on the map');
+  assert.strictEqual(WT.sourceText({ source: 'copy', copyOf: 'West Palm → Abaco', createdAt: t }), 'A copy of West Palm → Abaco');
+  assert.strictEqual(WT.sourceText({ source: 'shared', createdAt: t }), 'Shared as check points');
+});
+
+test('checkText: ready-made with a stamp, and your own route', () => {
+  assert.strictEqual(WT.checkText(ABACO), 'Checked by RJ against his own Garmin track, Aug 14, 2026');
+  assert.strictEqual(WT.checkText(BIMINI), 'Your route. Not checked by Crossing.');
+});
+
+test('useRoute keeps the rest of the setup and adds to Recent', () => {
+  const s = fakeStore({ 'cx:beta:setup': JSON.stringify({ boat: { name: 'Goof' }, route: { id: 'abaco' } }) });
+  const r = WT.useRoute('r1', 'home', 9, s);
+  assert.strictEqual(r.ok, true);
+  const su = JSON.parse(s.getItem('cx:beta:setup'));
+  assert.deepStrictEqual(su.boat, { name: 'Goof' });
+  assert.deepStrictEqual(su.route, { id: 'r1', dir: 'home' });
+  assert.strictEqual(JSON.parse(s.getItem('cx:beta:recent'))[0].id, 'r1');
+});
+
+test('useRoute with no setup yet saves only the route; a failed write says so', () => {
+  const s = fakeStore();
+  assert.strictEqual(WT.useRoute('abaco', 'over', 1, s).ok, true);
+  assert.deepStrictEqual(JSON.parse(s.getItem('cx:beta:setup')), { route: { id: 'abaco', dir: 'over' } });
+  const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+  const r = WT.useRoute('abaco', 'over', 1, full);
+  assert.strictEqual(r.ok, false);
+  assert.match(r.message, /storage for this app is full/);
+});
+
+// ---- routes.js: ready routes carry a checked stamp (spec, "Ready-made routes") ----
+function loadRoutes() {
+  const ctx = {
+    WP_OUT: [{ id: 'inlet', name: 'Palm Beach Inlet', lat: 26.7722, lon: -80.0301, ocean: false }, { id: 'gtc', name: 'Green Turtle Cay', lat: 26.77, lon: -77.33, ocean: false }],
+    TRACK_OUT: [{ lat: 26.7722, lon: -80.0301 }, { lat: 26.77, lon: -77.33 }], NOAA_TIDE_STATION: '8722670',
+    MyRoutes: { get: () => null, lineOf: MR.lineOf }, RouteLine: RL, location: { search: '' }, URLSearchParams
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'routes.js'), 'utf8'), ctx);
+  return ctx;
+}
+test('every ready route has a checked stamp; Abaco answers to GTC', () => {
+  const ctx = loadRoutes();
+  const routes = vm.runInContext('ROUTES', ctx);
+  routes.filter(r => r.ready).forEach(r => {
+    assert.ok(r.checked && r.checked.by && r.checked.date && r.checked.chart, r.id + ' needs a checked stamp');
+  });
+  const abaco = routes.find(r => r.id === 'abaco');
+  assert.ok(abaco.aka.indexOf('GTC') !== -1);
+});
+test('a My routes entry keeps where it came from', () => {
+  const s = fakeStore();
+  const id = MR.save({ name: 'Copy', source: 'copy', copyOf: 'West Palm → Abaco', line: [[26, -80], [26.5, -79.5]],
+    points: [pt('A', 26, -80), pt('B', 26.5, -79.5)] }, s).id;
+  const saved = MR.get(id, s);
+  assert.strictEqual(saved.copyOf, 'West Palm → Abaco');
+  const ctx = loadRoutes();
+  ctx.MyRoutes = { get: () => saved, lineOf: MR.lineOf };
+  const r = ctx.routeFromMyRoutes(id);
+  assert.strictEqual(r.source, 'copy');
+  assert.strictEqual(r.copyOf, 'West Palm → Abaco');
+  assert.strictEqual(typeof r.createdAt, 'number');
+});

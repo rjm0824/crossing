@@ -69,7 +69,7 @@ var MyRoutes = (function () {
     var line = RL.thin(RL.dedupe(route.line || []), LINE_MAX);
     return add(data, {
       id: newId(data.routes), name: cleanName(route.name, 'My route'), source: route.source || 'file',
-      file: route.file || null, createdAt: Date.now(), line: RL.encode(line), points: cleanPoints(route.points)
+      file: route.file || null, copyOf: route.copyOf ? String(route.copyOf).trim().slice(0, 60) : null, createdAt: Date.now(), line: RL.encode(line), points: cleanPoints(route.points)
     }, store);
   }
 

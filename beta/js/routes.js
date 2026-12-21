@@ -25,6 +25,9 @@ const ROUTES = (function () {
     name: 'West Palm → Abaco via Green Turtle',
     sub: 'Palm Beach Inlet · Memory Rock · the Bank · Green Turtle Cay',
     ready: true,
+    // Where to (routes step 4): other names it answers to, and who checked it against what.
+    aka: ['GTC', 'Green Turtle', 'Abaco', 'PBI'],
+    checked: { by: 'RJ', date: '2026-08-14', chart: 'his own Garmin track' },
     points: WP_OUT.map(fromWP),          // from settings.js, read only
     track: TRACK_OUT,                    // RJ's own Aug 14 Garmin line
     arriveYards: 500,
@@ -74,6 +77,7 @@ function routeFromMyRoutes(id) {
   const points = s.points.map((p, i) => ({ id: 'p' + (i + 1), name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }));
   const line = MyRoutes.lineOf(s);
   return { id: s.id, name: s.name, sub: points[0].name + ' \u2192 ' + points[points.length - 1].name, ready: true, mine: true,
+    source: s.source || 'file', file: s.file || null, copyOf: s.copyOf || null, createdAt: s.createdAt || 0,
     points, track: (line.length >= 2 ? line.map(p => ({ lat: p[0], lon: p[1] })) : points.map(p => ({ lat: p.lat, lon: p.lon }))),
     arriveYards: 500, tide: { noaa: null, note: 'not set' }, home: { from: null, points: [] } };
 }
