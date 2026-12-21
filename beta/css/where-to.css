@@ -42,3 +42,13 @@ dialog.wt::backdrop{background:rgba(14,36,51,.45)}
 .whereBtn .wchev{font-size:26px;color:var(--accent)}
 .whereBtn:disabled{border-color:var(--line);cursor:default}
 .whereBtn:disabled .wchev{display:none}
+/* One look for routes on a map (route-draw.js, routes step 4b): line, Stream stretches, start, finish, dots. */
+.rd-line{stroke:var(--accent)}
+.rd-stream{stroke:var(--stream,var(--maybe))}
+.rd-dot{stroke:var(--panel);stroke-width:2;fill:var(--ink);fill-opacity:1}
+.rd-start{stroke:var(--ink);stroke-width:3;fill:var(--panel);fill-opacity:1}
+.rd-finish{background:var(--panel);border:3px solid var(--ink);border-radius:3px;box-sizing:border-box}
+.wt-key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--soft);margin:0 2px 6px}
+.wt-key i{display:inline-block;width:16px;height:5px;border-radius:3px;vertical-align:middle;margin-right:5px}
+.wt-key .k-line{background:var(--accent)}
+.wt-key .k-stream{background:var(--stream,var(--maybe))}

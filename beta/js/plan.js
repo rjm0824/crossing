@@ -238,15 +238,30 @@ async function renderTFF(o){
   let tideTxt='–',tideNote='',nowPB='';
   const dep=o?o.dep.getTime():null,arrMs=arr?arr.getTime():null,nowMs=Date.now(),isToday=etDate(new Date())===DAY,nowMark=isToday?{ms:nowMs,cls:'now',dash:true}:null;
   const nowTxt=(level,ft)=>{if(!isToday)return '';const a=level(nowMs),b=level(nowMs+10*60e3);if(a==null)return '';return 'Now '+fmtT(new Date(nowMs))+(ft?' · '+a.toFixed(1)+' ft':'')+(b==null?'':b>a?' · rising':' · falling');};
-  // Palm Beach (NOAA Lake Worth Pier): the Abaco route only. Other routes show the destination's model tide.
-  if(!RT.abaco){$('tidePB').innerHTML='';$('tidePB').style.display='none';}
+  // Palm Beach (NOAA Lake Worth Pier): the Abaco route. Other routes (routes step 4b): the start's tide from
+  // the nearest NOAA station within 10 nm, else the ocean model at the start, else it says so.
+  let startLine='';
+  if(!RT.abaco){
+    const s0=RT.wp[0],sev=[nowMark,dep&&{ms:dep,cls:'lv',label:'leave'}];
+    const st=typeof TideStations!=='undefined'?TideStations.nearest(s0.lat,s0.lon):null;
+    const hiLo=ev=>{const d0=etTime(DAY,0).getTime(),d1=etTime(DAY,24).getTime();return ev.filter(e=>e.ms>=d0&&e.ms<d1).map(x=>`${x.type==='H'?'High':'Low'} ${fmtT(new Date(x.ms))}`).join(' · ');};
+    $('tidePB').style.display='';
+    let done=false;
+    if(st){try{const ev=await noaaTides(DAY,st.id);const w=TideStations.startText(s0.name,{station:st}),lv=cosLevel(ev);
+      if(drawTideCurve($('tidePB'),w.title,lv,ev,DAY,sev)){const t=hiLo(ev);startLine=w.line+(t?': '+t:'');nowPB=nowTxt(lv,true);
+        tideNote='Start tide: NOAA '+st.name+' ('+st.id+'). ';done=true;}}catch(e){}}
+    if(!done){const mpt=FC.route[0],mlv=mpt?modelLevel(mpt):()=>null,w=TideStations.startText(s0.name,{model:true});
+      if(mpt&&drawTideCurve($('tidePB'),w.title,mlv,modelEvents(mpt,DAY),DAY,sev)){const t=tideAt(mpt,DAY);startLine=w.line+(t&&t!=='–'?': '+t:'');nowPB=nowTxt(mlv,false);done=true;}}
+    if(!done){$('tidePB').innerHTML='';startLine=TideStations.startText(s0.name,{}).line;}
+    $('tidePB').setAttribute('aria-label',done?s0.name+' tide curve':startLine);
+  }
   else try{const ev=await noaaTides(DAY);const d0=etTime(DAY,0).getTime(),d1=etTime(DAY,24).getTime();
     tideTxt=ev.filter(e=>e.ms>=d0&&e.ms<d1).map(x=>`${x.type==='H'?'High':'Low'} ${fmtT(new Date(x.ms))}`).join(' · ');
     tideNote='Palm Beach tides: NOAA Lake Worth Pier (8722670). ';
     const lv=cosLevel(ev);drawTideCurve($('tidePB'),'PALM BEACH INLET TIDE',lv,ev,DAY,[nowMark,HOME?(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'}):(dep&&{ms:dep,cls:'lv',label:'leave'})]);nowPB=nowTxt(lv,true);}
   catch(e){tideTxt='Tide service didn\'t load';$('tidePB').innerHTML='';}
   // The "now" reading (today only) goes on its own line under the chart, so it never sits on the chart's title.
-  tideLine($('tidePBTxt'),RT.abaco?(tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:''):'Tide: not set for this route',nowPB);
+  tideLine($('tidePBTxt'),RT.abaco?(tideTxt&&tideTxt!=='–'?'Palm Beach: '+tideTxt:''):startLine,nowPB);
   const gpt=FC.route[RT.abaco?GTI:FC.route.length-1];
   const glv=modelLevel(gpt);
   if(!drawTideCurve($('tideGT'),RT.abaco?'GREEN TURTLE TIDE (MODEL)':RT.dest.toUpperCase()+' TIDE (MODEL)',glv,modelEvents(gpt,DAY),DAY,[nowMark,HOME&&RT.abaco?(dep&&{ms:dep,cls:'lv',label:'leave'}):(arrMs&&{ms:arrMs,cls:'arr',label:'arrive'})]))$('tideGT').innerHTML='';
@@ -262,7 +277,7 @@ async function renderTFF(o){
     ${RT.abaco&&tideTxt?`<div><span>Palm Beach tides</span><b style="font-size:14px">${tideTxt}</b></div>`:''}
     <div style="grid-column:1/-1"><span>${RT.abaco?'Green Turtle':esc(RT.dest)} tide (model, rough)</span><b style="font-size:14px">${gt}</b></div>`;
   $('tideNote').textContent=RT.abaco?tideNote+'Green Turtle tide is from an ocean model, fine for timing but not for depth. Check your tide tables for skinny water.'
-    :RT.dest+' tide is from an ocean model, fine for timing but not for depth. Check your tide tables, especially at the inlets and in skinny water.';
+    :tideNote+RT.dest+' tide is from an ocean model, fine for timing but not for depth. Check your tide tables, especially at the inlets and in skinny water.';
 }
 
 // Link to the float plan page (row 13) with the chosen departure, arrival and fuel.

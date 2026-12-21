@@ -86,6 +86,10 @@
     closeForm(); render();
   };
 
+  function routeGone(t) {
+    var id = t.route;
+    return !!id && id !== 'mine' && !ROUTES.some(function (r) { return r.id === id; }) && !(typeof routeFromMyRoutes === 'function' && routeFromMyRoutes(id));
+  }
   // ---------- The lists ----------
   function card(t, past) {
     var r = MyTrips.route(t, setup), st = MyTrips.stage(t), n = MyTrips.daysOut(t.date);
@@ -95,7 +99,9 @@
     else if (st === 'past') status.textContent = 'This date has passed.';
     else status.textContent = 'Loading the forecast…';
     var buttons = [];
-    if (st === 'full') buttons.push(h('a', { class: 'btn primary', href: MyTrips.planHref(t), text: 'Plan this trip' }));
+    var gone = routeGone(t);
+    if (gone) status.textContent = '';   // no Abaco forecast for a trip whose route isn't here (review 4b #4)
+    if (st === 'full' && !gone) buttons.push(h('a', { class: 'btn primary', href: MyTrips.planHref(t), text: 'Plan this trip' }));
     if (!past) buttons.push(h('button', { type: 'button', class: 'btn', text: 'Add to calendar', onclick: function () { addToCalendar(t, r); } }));
     buttons.push(h('button', { type: 'button', class: 'btn', text: past ? 'Delete' : 'Edit', onclick: function () {
       if (!past) { openForm(t); return; }
@@ -104,8 +110,10 @@
     return h('section', { class: 'card trip' + (past ? ' past' : '') }, [
       h('div', { class: 'thead' }, [h('b', { text: t.name || dirLabel(r, t.home) }), h('span', { class: 'tdir', text: (t.home ? 'Crossing home' : 'Crossing over') })]),
       h('div', { class: 'twhen', text: when }),
-      t.name ? h('div', { class: 'troute', text: dirLabel(r, t.home) }) : null,
+      t.name && !gone ? h('div', { class: 'troute', text: dirLabel(r, t.home) }) : null,
       t.followers.length ? h('div', { class: 'troute', text: 'Followers: ' + t.followers.join(', ') }) : null,
+      // A trip from a backup whose route isn't on this phone (routes step 4b) says so, not Abaco quietly.
+      gone ? h('div', { class: 'troute', text: 'This trip\u2019s route is no longer saved.' }) : null,
       status,
       h('div', { class: 'track', style: 'margin-top:10px' }, buttons)
     ]);
@@ -152,7 +160,7 @@
     return [Math.min.apply(null, vals), Math.max.apply(null, vals)];
   }
   function loadOutlooks(trips) {
-    trips.forEach(function (t) {
+    trips.filter(function (t) { return !routeGone(t); }).forEach(function (t) {
       var r = MyTrips.route(t, setup), el = $('st_' + t.id);
       fetchRoute(r, t.home).then(function (d) {
         if (!el.isConnected) return;

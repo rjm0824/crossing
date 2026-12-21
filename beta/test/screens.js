@@ -5774,14 +5774,30 @@ function rsCurvedRoutes() {
   var pts = [{ name: 'North Dock', lat: line[0][0], lon: line[0][1], stream: false }, { name: 'South Dock', lat: line[49][0], lon: line[49][1], stream: false }];
   return { v: 1, moved: true, routes: [{ id: 'rcurve1', name: 'Curvy test', source: 'gpx', file: 'curvy.gpx', createdAt: Date.now(), line: RLn.encode(line), points: pts }] };
 }
-PLAN_SCENARIOS.push({ name: 'routes step 2: Plan draws a My routes route\'s own line, tide not set', size: 'phone',
+PLAN_SCENARIOS.push({ name: 'routes step 2: Plan draws a My routes route\'s own line; Plan: a non-Abaco route shows a start tide and names its source', size: 'phone',
   opts: { seedExtra: { 'cx:beta:routes': rsCurvedRoutes(), 'cx:beta:setup': { boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'rcurve1', dir: 'over' }, followers: [] } } }, run: async function (h) {
   var page = h.page;
   await page.waitForFunction(function () { return typeof RT !== 'undefined' && RT.id === 'rcurve1'; }, null, { timeout: 10000 });
   var r = await page.evaluate(function () { return { n: RT.track.length, cum: RT.cum.slice(), total: RT.totalNm, wp: RT.wp.length }; });
   ok(r.n >= 45, 'line points: ' + r.n);
   ok(r.wp === 2 && r.cum[0] === 0 && Math.abs(r.cum[1] - r.total) < 0.01, 'cum: ' + JSON.stringify(r));
-  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Tide: not set for this route/.test(e.textContent); }, null, { timeout: 15000 });
+  // Routes step 4b: the start tide comes from the nearest NOAA station (Port of Palm Beach, about 1 nm).
+  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Port of Palm Beach tide \(NOAA station, \d+ nm away\)/.test(e.textContent); }, null, { timeout: 15000 });
+  ok(/PORT OF PALM BEACH TIDE/.test(await page.textContent('#tidePB')), 'chart title');
+  if (SHOTS) { await page.locator('#tidePB').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(SHOTS, 'plan-start-tide-phone.png') }); }
+  ok(!/not set/.test(await page.textContent('main')), 'no "not set" line');
+} });
+function rsOffshoreRoutes() {
+  var RLn = require('../js/route-line.js'), line = [[26.70, -79.72], [26.70, -79.40]];
+  var pts = [{ name: 'Mid Stream', lat: 26.70, lon: -79.72, stream: true }, { name: 'Far East', lat: 26.70, lon: -79.40, stream: false }];
+  return { v: 1, moved: true, routes: [{ id: 'roff1', name: 'Offshore test', source: 'gpx', file: 'off.gpx', createdAt: Date.now(), line: RLn.encode(line), points: pts }] };
+}
+PLAN_SCENARIOS.push({ name: 'Plan: a non-Abaco route with no station near its start shows the model estimate and says so', size: 'phone',
+  opts: { seedExtra: { 'cx:beta:routes': rsOffshoreRoutes(), 'cx:beta:setup': { boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'roff1', dir: 'over' }, followers: [] } } }, run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Mid Stream \(model estimate\)|Tide not available for Mid Stream/.test(e.textContent); }, null, { timeout: 15000 });
+  var t = await page.textContent('#tidePBTxt');
+  ok(/Mid Stream \(model estimate\)/.test(t), 'model words: ' + t);
 } });
 
 async function main() {
@@ -6139,6 +6155,100 @@ SCENARIOS.push({ name: 'Setup: Change points on the Setup route keeps its id (re
   ok(r.length === 1 && r[0].id === 'rdrawn' && r[0].points.length === 3, 'routes: ' + JSON.stringify(r.map(function (x) { return [x.id, x.points.length]; })));
 } });
 
+
+// ---- Routes step 4b, Task 6: one look for routes on every map ----
+SCENARIOS.push({ name: 'Map: preview shows a start mark, a finish mark and one dot per check point', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.waitForSelector('#wtMap .rd-start', { timeout: 10000 });
+  var n = await page.evaluate(function () {
+    var q = function (c) { return document.querySelectorAll('#wtMap .' + c).length; };
+    return { start: q('rd-start'), finish: q('rd-finish'), dots: q('rd-dot'), pts: (typeof ROUTES !== 'undefined' ? ROUTES[0].points.length : -1) };
+  });
+  ok(n.start === 1 && n.finish === 1, 'marks: ' + JSON.stringify(n));
+  ok(n.pts > 2 && n.dots === n.pts - 2, 'one dot per check point between: ' + JSON.stringify(n));
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-map-phone.png') }); }
+} });
+SCENARIOS.push({ name: 'Map: Stream stretch uses the Stream colour', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.waitForSelector('#wtMap .rd-stream', { timeout: 10000 });
+  var c = await page.evaluate(function () {
+    var a = getComputedStyle(document.querySelector('#wtMap .rd-stream')).stroke;
+    var b = getComputedStyle(document.querySelector('#wtMap .rd-line:not(.rd-stream)')).stroke;
+    return [a, b];
+  });
+  ok(c[0] && c[0] !== c[1], 'Stream and plain line differ: ' + JSON.stringify(c));
+  ok(await page.$('#wtKey') !== null && /Gulf Stream/.test(await page.textContent('#wtKey')), 'key names the Gulf Stream');
+} });
+PLAN_SCENARIOS.push({ name: 'Map: the Plan map marks the start (round) and the finish (square)', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.waitForSelector('.rd-start', { timeout: 15000 });
+  ok(await page.$$eval('.rd-start', function (a) { return a.length; }) === 1, 'one start mark');
+  ok(await page.$$eval('.rd-finish', function (a) { return a.length; }) === 1, 'one finish mark');
+} });
+
+// ---- Routes step 4b, Task 7: Share and Back up carry the route's check points ----
+SCENARIOS.push({ name: 'Share: a My route travels as its check points; opening it saves a shared My route', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn', seed: { 'cx:beta:routes': WT_ROUTES,
+    'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'rbimini', dir: 'over' } } } }, run: async function (page) {
+  await page.click('#shareBtn'); await page.waitForSelector('#linkText');
+  var link = await page.inputValue('#linkText');
+  var d = await page.evaluate(function (l) { return window.CXShare.decode(l.split('#s=')[1]); }, link);
+  ok(d.route && d.route.id === 'mine' && d.myRoute && d.myRoute.name === 'Bimini run' && d.myRoute.points.length === 2, 'sent: ' + JSON.stringify({ r: d.route, m: d.myRoute && d.myRoute.name }));
+  ok(/Bimini run \(2 check points\)/.test(await page.textContent('#linkList')), 'review row');
+  await page.evaluate(function () { localStorage.removeItem('cx:beta:routes'); localStorage.removeItem('cx:beta:setup'); });
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  var got = await page.evaluate(function () { return [JSON.parse(localStorage.getItem('cx:beta:routes')).routes, JSON.parse(localStorage.getItem('cx:beta:setup')).route]; });
+  ok(got[0].length === 1 && got[0][0].source === 'shared' && got[0][0].name === 'Bimini run', 'saved: ' + JSON.stringify(got[0].map(function (r) { return [r.source, r.name]; })));
+  ok(got[1].id === got[0][0].id, 'setup route: ' + JSON.stringify(got[1]));
+  ok(/Shared as check points\. Load the route file for the full line\./.test(await page.textContent('#openMsg')), 'note: ' + await page.textContent('#openMsg'));
+  // Review 4b #1 and #3: opening the link again reuses the route, and Setup adds no second copy.
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  await page.goto(page.url().replace(/[^\/]*$/, 'setup.html').replace(/#.*$/, ''), { waitUntil: 'load' });
+  await page.waitForTimeout(500);
+  var all = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.map(function (r) { return r.source + ':' + r.name; }); });
+  ok(all.length === 1, 'one saved route after opening twice and Setup: ' + JSON.stringify(all));
+} });
+SCENARIOS.push({ name: 'Back up: the route in use comes back with its trips still on it, and the way it goes (review 4b #2, #7)', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#backupBtn', seed: { 'cx:beta:routes': WT_ROUTES,
+    'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'rbimini', dir: 'home' } } } }, run: async function (page) {
+  await page.evaluate(function () {
+    var day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    localStorage.setItem('cx:beta:trips', JSON.stringify([]));
+    MyTrips.upsert({ name: 'Bimini Saturday', route: 'rbimini', home: false, date: day, followers: [] });
+  });
+  await page.click('#backupBtn'); await page.waitForSelector('#linkText');
+  var link = await page.inputValue('#linkText');
+  await page.evaluate(function () { localStorage.clear(); });
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  var got = await page.evaluate(function () { return { routes: JSON.parse(localStorage.getItem('cx:beta:routes')).routes, setup: JSON.parse(localStorage.getItem('cx:beta:setup')).route, trips: MyTrips.upcoming() }; });
+  ok(got.routes.length === 1 && got.setup.id === got.routes[0].id && got.setup.dir === 'home', 'setup route: ' + JSON.stringify(got.setup));
+  ok(got.trips.length === 1 && got.trips[0].route === got.routes[0].id, 'trip route: ' + JSON.stringify(got.trips.map(function (t) { return t.route; })));
+} });
+SCENARIOS.push({ name: 'Share: a ready-made route goes by its id only', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn', seed: { 'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {
+  await page.click('#shareBtn'); await page.waitForSelector('#linkText');
+  var d = await page.evaluate(function () { return window.CXShare.decode(document.getElementById('linkText').value.split('#s=')[1]); });
+  ok(d.route && d.route.id === 'abaco' && !d.myRoute, 'sent: ' + JSON.stringify({ r: d.route, m: !!d.myRoute }));
+} });
+SCENARIOS.push({ name: 'Back up: a trip on a route not saved here is kept and says so in My Trips', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn' }, run: async function (page) {
+  var link = await page.evaluate(function () {
+    var day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    return location.href.split('#')[0] + '#b=' + window.CXShare.encode({ v: 1, k: 'b', boat: { cruiseKt: 28 },
+      trips: [{ id: 'trip0001', name: 'Bimini weekend', route: 'rgone12', home: false, date: day, followers: [] }] });
+  });
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  ok(!/Some trips/.test(await page.textContent('#openDropped')), 'not dropped: ' + await page.textContent('#openDropped'));
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  await page.goto(page.url().replace(/[^\/]*$/, 'mytrips.html'), { waitUntil: 'load' });
+  await page.waitForSelector('.card.trip');
+  ok(/This trip\u2019s route is no longer saved\./.test(await page.textContent('main')), 'My Trips says the route is gone');
+} });
 
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
