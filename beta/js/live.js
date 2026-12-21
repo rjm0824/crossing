@@ -539,14 +539,17 @@
       if (rule.kind === 'home') rule.r = TripEvents.ydToNm(circle());
       // Hide my home (routes step 2): check points near where the phone is now and
       // near the home port are left out before anything is sent.
-      var sendPoints = RULES.points;
+      var sendPoints = LiveRoute.pointsForSend(LR.points), sendLine = LR.line;
       if (hideStart) {
         var centres = [{ lat: reading.lat, lon: reading.lon }], hp = homePort();
         if (hp) centres.push(hp);
         var cut = LiveRoute.cutNearHome(LR.points, LR.line, centres, TripEvents.ydToNm(circle()));
         if (!cut) { startFail('This route is all inside your Hide my home circle. No trip was started.'); return; }
-        sendPoints = cut.points.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon }; });
+        sendPoints = LiveRoute.pointsForSend(cut.points);
+        sendLine = cut.line;
       }
+      // The curvy line (routes step 5): family draw the same line the captain sees.
+      var linePairs = LiveRoute.lineForSend(sendLine);
       var body = {
         invite: invite,
         boat: (PRACTICE_URL ? 'Practice run' : boatName()), captain: captainName(),
@@ -555,6 +558,7 @@
         route: { name: RULES.name, points: sendPoints, dest: rule.kind === 'home' ? 'Home' : RULES.dest, cruiseKt: CRUISE },
         plannedArrival: planned, overdueAt: overdue
       };
+      if (linePairs.length >= 2) body.route.line = linePairs;
       if (leftAt) body.leftAt = leftAt;
       body.endRule = rule;                    // kept on this device; removed before sending
       tryStart(body, reading, hideStart, 1);

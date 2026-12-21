@@ -331,3 +331,21 @@ test('routes not marked ready never run on Live (review I4)', () => {
   assert.strictEqual(ctx.findRoute('mia-bimini', null, null), null);
   assert.strictEqual(ctx.findRoute('abaco', null, null).id, 'abaco');
 });
+
+// Routes step 5, Task 1: what Start sends.
+test('lineForSend thins a 1,000-point line to 300 and keeps the ends', () => {
+  const line = []; for (let i = 0; i < 1000; i++) line.push({ lat: 26.5 + i * 0.001 + Math.sin(i) * 0.0003, lon: -80 + i * 0.001 });
+  const out = LV.lineForSend(line);
+  assert.ok(out.length <= 300 && out.length >= 2);
+  assert.deepStrictEqual(out[0], [26.5, -80]);
+  const e = line[999]; assert.deepStrictEqual(out[out.length - 1], [Math.round(e.lat * 1e5) / 1e5, Math.round(e.lon * 1e5) / 1e5]);
+});
+test('lineForSend rounds to 5 decimals', () => {
+  const out = LV.lineForSend([{ lat: 26.7654321, lon: -80.0512349 }, { lat: 26.8, lon: -79.9 }]);
+  assert.deepStrictEqual(out[0], [26.76543, -80.05123]);
+});
+test('pointsForSend keeps stream ticks and drops other fields', () => {
+  const out = LV.pointsForSend([{ id: 'p1', name: 'GS in', lat: 26.7, lon: -79.8, stream: true, extra: 1 }, { name: 'B', lat: 26.8, lon: -79.5, stream: false }]);
+  assert.deepStrictEqual(out[0], { name: 'GS in', lat: 26.7, lon: -79.8, stream: true });
+  assert.deepStrictEqual(out[1], { name: 'B', lat: 26.8, lon: -79.5 });
+});

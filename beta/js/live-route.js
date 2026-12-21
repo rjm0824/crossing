@@ -68,6 +68,24 @@ var LiveRoute = (function () {
     return { points: pts, line: l };
   }
 
-  return { forRoute: forRoute, copyOf: copyOf, fromCopy: fromCopy, cutNearHome: cutNearHome };
+  // What the tracker gets (routes step 5): the line as [lat, lon] pairs, 5 decimals,
+  // at most `max` (300, the tracker's limit) with the ends kept; check points with
+  // only name, place and a Gulf Stream tick.
+  function r5(x) { return Math.round(x * 1e5) / 1e5; }
+  function lineForSend(line, max) {
+    var pairs = (line || []).map(function (p) { return [r5(p.lat), r5(p.lon)]; });
+    pairs = RL.thin(pairs, max || COPY_MAX);
+    return pairs.map(function (q) { return [r5(q[0]), r5(q[1])]; });
+  }
+  function pointsForSend(points) {
+    return (points || []).map(function (p) {
+      var o = { name: p.name, lat: p.lat, lon: p.lon };
+      if (p.stream) o.stream = true;
+      return o;
+    });
+  }
+
+  return { forRoute: forRoute, copyOf: copyOf, fromCopy: fromCopy, cutNearHome: cutNearHome,
+           lineForSend: lineForSend, pointsForSend: pointsForSend };
 })();
 if (typeof module !== 'undefined') module.exports = LiveRoute;

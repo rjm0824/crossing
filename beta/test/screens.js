@@ -6253,3 +6253,18 @@ SCENARIOS.push({ name: 'Back up: a trip on a route not saved here is kept and sa
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };
+
+// ---- Routes step 5, Task 1: Start sends the curvy line ----
+SCENARIOS.push({ name: 'routes step 5: Start sends the route line', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  var r = await rsStart(page, false);
+  var l = r.sent.route.line;
+  ok(Array.isArray(l) && l.length >= 2 && l.length <= 300, 'line: ' + JSON.stringify(l && l.length));
+  ok(l[0][0] === 26.7665 || Math.abs(l[0][0] - 26.7665) < 0.01, 'first: ' + JSON.stringify(l[0]));
+} });
+SCENARIOS.push({ name: 'routes step 5: Start with Hide my home sends no line point near the start', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  var r = await rsStart(page, true);
+  var l = r.sent.route.line || [];
+  ok(l.length >= 2, 'line: ' + l.length);
+  var near = l.filter(function (q) { return Math.abs(q[0] - 26.7665) < 0.003 && Math.abs(q[1] + 80.0335) < 0.003; });
+  ok(!near.length, 'line near the start: ' + JSON.stringify(near));
+} });
