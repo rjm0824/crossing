@@ -1,0 +1,82 @@
+# Real trips as routes (draft for RJ)
+
+Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** Nothing is built. Next: RJ reads it and answers the questions at the end, then the fresh-reviewer review (`/egm:egm-review`), then a build plan.
+
+Planning aid, not for navigation. The captain decides.
+
+## What this is
+
+After a real trip, the captain can turn the track the boat actually ran into a route with one tap, then use it next time from the Where to sheet. This is the "our captains' real trips" source RJ called a must (Dec 20). A run you've made is the best route you have, and it costs nothing to collect.
+
+There are two parts, and only the first is proposed for building now:
+
+1. **Save my trip as a route (on this phone only).** Nothing new leaves the phone.
+2. **Later: share a trip's route with Crossing (opt-in).** This would be a source of ready-made routes for other captains. It needs a privacy and legal review (Joey) and its own design.
+
+## What the app already has
+
+- **My Trips keeps finished trips.** When a real trip ends (not a practice run), My Trips saves a summary and a simplified track of the positions that were shared, on the phone only (`beta/js/mytrips.js`, `capture()`): up to 400 points, 4 decimals (about 10 m). The past trip's "View track" button draws it.
+- **My routes stores routes** (`beta/js/my-routes.js`): up to 50 routes, each with a line of up to 1,000 points and up to 30 check points. It already makes check points from a loaded `.gpx` track (`RouteLine.pickCheckPoints`: named ends, then about every 15 nm, Gulf Stream ticks).
+- **Hide my home:** a trip with Hide my home on never recorded positions inside the circle round the start and the home port. So the saved track already starts and ends outside that circle.
+
+## Part 1: "Save as a route"
+
+**Where:** My Trips → a past trip → a new button, **Save as a route**, next to "View track".
+
+**What happens:**
+1. The app takes the past trip's track. Bad fixes were already dropped when the trip was saved.
+2. It cleans it up:
+   - removes points closer than about 20 yards to the previous one (time stopped at the fuel dock or the sandbar);
+   - removes any loop back on itself shorter than about 0.5 nm, for example circling while waiting for a bridge;
+   - thins it to at most 1,000 points.
+3. It picks check points the same way as a loaded route file: the start and finish, then about every 15 nm, plus Gulf Stream ticks.
+4. It names the ends:
+   - the start gets the trip's start name if the trip used a route (for example "Palm Beach Inlet");
+   - otherwise "Start" and "Finish";
+   - **the nearest ready-made point within 1 nm** (for example "Green Turtle Cay") if there is one.
+5. It shows the same preview as Where to: the map, distance, time at cruise speed, and the check points. The captain names it; the default is "[Start] to [Finish], [date]".
+6. **Save** adds it to My routes with `source: 'trip'`. Under it the sheet says **"Your route, from your trip on [date]. Not checked by Crossing."**
+
+**Hide my home:** if the trip had it on, the line already starts and ends outside the circle. The route then starts a little way out, and the preview says: "Starts and ends outside your Hide my home circle, as the trip was shared." If it was off, the line goes all the way to the dock. That's fine, because it stays on the phone.
+
+**Storage:** about 15 KB per route, so 50 routes is about 750 KB. That is inside the 1.2 MB routes budget measured on RJ's iPhone (Dec 20).
+
+**Privacy:** nothing new is collected or sent; the track is already on the phone. `privacy.html` gets one sentence: "You can save a past trip's track as a route in My routes, on your device only." Share my setup already sends a route's check points only if you share it, as today.
+
+### Options for the button
+
+| Option | What it is | For | Against |
+|---|---|---|---|
+| **A. A button on each past trip (recommended)** | "Save as a route" in My Trips | You choose; no surprise routes | One tap more |
+| B. Ask at the end of every trip | "Save this run as a route?" on the Ended screen | You don't forget | Another question at the dock, every time, on every fishing trip |
+| C. Save every trip automatically | Each real trip becomes a route | No taps | Fills My routes (50 max) with fishing runs |
+
+**Recommendation: A**, plus a one-line hint on the Ended screen for crossings only: "You can save this run as a route from My Trips."
+
+## Part 2 (later, own design): sharing real trips with Crossing
+
+The idea: a captain opts in to send a finished crossing's cleaned route to Crossing, where it waits in `docs/route-review/` until RJ checks it. Then it can become a ready-made route stamped "Captain-checked: run on a real crossing, [date]", like Abaco.
+
+This needs, before any design:
+- **Joey (legal):** consent wording, who owns a shared route, and whether we can use it in a paid version;
+- a clear opt-in that is off by default, with the start and end trimmed (always, whatever the Hide my home setting);
+- a way to remove a shared route later;
+- the tracker (or a separate inbox) to receive it, with an RJ-approved cost.
+
+None of that is in Part 1.
+
+## Questions for RJ
+
+1. **Button:** A (a button on each past trip, plus the hint after a crossing), B or C?
+2. **Clean-up:** drop stops and short loops as above, or keep the track exactly as run?
+3. **Names:** use the nearest ready-made point's name within 1 nm, or always "Start" and "Finish" until you rename?
+4. **Just tracking trips** (fishing, short runs) too, or crossings only?
+5. **Part 2:** park it until after the App Store version, or ask Joey now?
+
+## Build size (Part 1)
+
+About one evening of building and one pull request in beta:
+- a pure function `tripToRoute(pastTrip, options)` with unit tests;
+- the button and preview, reusing the Where to preview;
+- screen tests at phone and iPad sizes and on a page that already ran and ended a trip;
+- `privacy.html`, the version bump and a fresh review.
