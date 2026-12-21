@@ -25,6 +25,9 @@ const ROUTES = (function () {
     name: 'West Palm → Abaco via Green Turtle',
     sub: 'Palm Beach Inlet · Memory Rock · the Bank · Green Turtle Cay',
     ready: true,
+    // Where to (routes step 4): other names it answers to, and who checked it against what.
+    aka: ['GTC', 'Green Turtle', 'Abaco', 'PBI'],
+    checked: { by: 'captain', how: 'run on a real crossing', date: '2026-08-14' },   // RJ, Dec 21: "Captain-checked"
     points: WP_OUT.map(fromWP),          // from settings.js, read only
     track: TRACK_OUT,                    // RJ's own Aug 14 Garmin line
     arriveYards: 500,
@@ -49,8 +52,8 @@ const ROUTES = (function () {
 })();
 
 // The captain's own route, tapped on the map in Setup and saved in the setup
-// as myRoute = { name, points: [ { name, lat, lon, stream } ] }. 2 to 12 points.
-const MY_ROUTE_MAX = 12;
+// as myRoute = { name, points: [ { name, lat, lon, stream } ] }. 2 to 30 points.
+const MY_ROUTE_MAX = 30;   // routes step 4 (was 12)
 function myRouteFrom(saved) {
   const m = saved && saved.myRoute;
   if (!m || !Array.isArray(m.points)) return null;
@@ -74,6 +77,7 @@ function routeFromMyRoutes(id) {
   const points = s.points.map((p, i) => ({ id: 'p' + (i + 1), name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }));
   const line = MyRoutes.lineOf(s);
   return { id: s.id, name: s.name, sub: points[0].name + ' \u2192 ' + points[points.length - 1].name, ready: true, mine: true,
+    source: s.source || 'file', file: s.file || null, copyOf: s.copyOf || null, createdAt: s.createdAt || 0,
     points, track: (line.length >= 2 ? line.map(p => ({ lat: p[0], lon: p[1] })) : points.map(p => ({ lat: p.lat, lon: p.lon }))),
     arriveYards: 500, tide: { noaa: null, note: 'not set' }, home: { from: null, points: [] } };
 }
@@ -98,6 +102,14 @@ function findRoute(id, saved, tripCopy) {
   return legacy || routeFromMyRoutes(id) || (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);
 }
 // The route for a saved id (the Plan page's choice); anything unknown or not ready falls back to Abaco.
+// The route the captain last picked (routes step 4): the setup's { id, dir }, or, on a phone with
+// no setup yet, cx:beta:pick (so picking a route never creates a setup and skips the setup offer).
+const PICK_KEY = 'cx:beta:pick';
+function routeChoice(setup, store) {
+  if (setup && setup.route && setup.route.id) return setup.route;
+  try { const st = store || localStorage; const p = JSON.parse(st.getItem(PICK_KEY) || 'null'); if (p && typeof p.id === 'string') return { id: p.id, dir: p.dir === 'home' ? 'home' : 'over' }; } catch (e) {}
+  return null;
+}
 function routeById(id, saved) { return readyRoutes(saved).find(r => r.id === id) || routeFromMyRoutes(id) || ROUTES[0]; }
 // Length along the route's line, in nautical miles.
 function routeNm(r) {

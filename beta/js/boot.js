@@ -121,8 +121,27 @@ window.addEventListener('hashchange',()=>location.reload());
   const other=HOME?location.pathname+h:location.pathname+'?trip=home'+h;
   // Route line with a ⇄ button to flip direction (mockup: route label and flip).
   const label=!RT.abaco?esc(RT.orig)+' → '+esc(RT.dest):HOME?'Guana Cay → Palm Beach':'Palm Beach → Green Turtle';
-  $('dirBar').innerHTML='<div class="rt"><small>'+(HOME?'Crossing home':'Crossing over')+(TRIP_PLAN&&TRIP_PLAN.name?' \u00b7 '+esc(TRIP_PLAN.name):'')+'</small>'+label+'</div>'
-    +'<a class="flip" href="'+other+'" aria-label="'+(HOME?'Switch to the crossing over':'Switch to the crossing home')+'">⇄ '+(HOME?'Crossing over':'Crossing home')+'</a>';
+  // Routes step 4: the route itself is a button that opens the Where to sheet (not for a saved trip, ?t=).
+  const sheet=!TRIP_PLAN&&typeof WhereToSheet!=='undefined';
+  const inner='<small>'+(HOME?'Crossing home':'Crossing over')+(TRIP_PLAN&&TRIP_PLAN.name?' \u00b7 '+esc(TRIP_PLAN.name):'')+'</small>'+label;
+  $('dirBar').innerHTML=(sheet?'<button type="button" class="rt rtBtn" id="routeBtn" aria-haspopup="dialog">'+inner+'<span class="wchev" aria-hidden="true">\u203a</span></button>':'<div class="rt">'+inner+'</div>')
+    +'<a class="flip" id="flipBtn" href="'+other+'" aria-label="'+(HOME?'Switch to the crossing over':'Switch to the crossing home')+'">⇄ '+(HOME?'Crossing over':'Crossing home')+'</a>';
+  // The flip is remembered with the route, so the Plan page and Live open the same way next time.
+  // No setup yet: the way is kept with the pick (cx:beta:pick), never by making a setup (review #4).
+  // If storage is full the address says the way instead (?trip=over), so the saved way can't send it back (#5).
+  $('flipBtn').addEventListener('click',function(ev){
+    const to=HOME?'over':'home';
+    try{const su=JSON.parse(localStorage.getItem('cx:beta:setup')||'null');
+      if(su&&typeof su==='object'){su.route=Object.assign({id:RT.id||'abaco'},su.route||{},{dir:to});localStorage.setItem('cx:beta:setup',JSON.stringify(su));}
+      else localStorage.setItem('cx:beta:pick',JSON.stringify({id:RT.id||'abaco',dir:to}));
+    }catch(e){if(to==='over'){ev.preventDefault();location.href=location.pathname+'?trip=over'+h;}}
+  });
+  if(sheet)$('routeBtn').onclick=function(){
+    WhereToSheet.open({from:'plan',current:{id:RT.id,dir:HOME?'home':'over'},
+      onUse:function(id,dir){const q=new URLSearchParams(location.search);if(dir==='home')q.set('trip','home');else q.delete('trip');const qs=q.toString();const url=location.pathname+(qs?'?'+qs:'')+location.hash;
+        // Same address (same way, #captain): the browser would only jump to the hash, so reload (review #1).
+        if(url===location.pathname+location.search+location.hash)location.reload();else location.href=url;}});
+  };
   if(!RT.abaco){$('depFrom').textContent='Departure options from '+RT.orig+'.';}
   else if(HOME){
     $('depFrom').textContent='Departure options from Guana Cay (via Whale Cay and Green Turtle).';

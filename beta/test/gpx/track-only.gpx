@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<gpx version="1.1" creator="test">
+<trk><name>Morning run</name><trkseg>
+<trkpt lat="26.7722" lon="-80.0301"/>
+<trkpt lat="26.7700" lon="-79.9000"/>
+<trkpt lat="26.7600" lon="-79.6000"/>
+</trkseg></trk>
+</gpx>

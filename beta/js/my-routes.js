@@ -69,7 +69,7 @@ var MyRoutes = (function () {
     var line = RL.thin(RL.dedupe(route.line || []), LINE_MAX);
     return add(data, {
       id: newId(data.routes), name: cleanName(route.name, 'My route'), source: route.source || 'file',
-      file: route.file || null, createdAt: Date.now(), line: RL.encode(line), points: cleanPoints(route.points)
+      file: route.file || null, copyOf: route.copyOf ? String(route.copyOf).trim().slice(0, 60) : null, createdAt: Date.now(), line: RL.encode(line), points: cleanPoints(route.points)
     }, store);
   }
 
@@ -86,6 +86,20 @@ var MyRoutes = (function () {
         found(); return Object.assign({}, r, { name: cleanName(name, r.name), edited: true });
       });
     }, store);
+  }
+
+  // Change points (routes step 4, review #2): new points and line under the same id, so the
+  // setup, Recent and trips that name it keep working, and the 50-route limit doesn't apply.
+  function update(id, route, store) {
+    var line = RL.thin(RL.dedupe(route.line || []), LINE_MAX);
+    var ok = change(id, function (routes, found) {
+      return routes.map(function (r) {
+        if (r.id !== id) return r;
+        found();
+        return Object.assign({}, r, { name: cleanName(route.name, r.name), line: RL.encode(line), points: cleanPoints(route.points), edited: true });
+      });
+    }, store);
+    return ok ? { ok: true, id: id } : { ok: false, reason: 'full', message: MSG_FULL };
   }
 
   function remove(id, store) {
@@ -121,7 +135,7 @@ var MyRoutes = (function () {
     return r.ok;
   }
 
-  return { KEY: KEY, MAX: MAX, list: list, get: get, lineOf: lineOf, save: save,
+  return { KEY: KEY, MAX: MAX, list: list, get: get, lineOf: lineOf, save: save, update: update,
            rename: rename, remove: remove, moveOldRoute: moveOldRoute };
 })();
 // On each page that loads this file: move the old drawn route in, once.

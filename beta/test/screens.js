@@ -218,7 +218,7 @@ function seedScript(opts) {
   // the look that matches the phone setting it opens with (as before Night came). opts.look 'auto': nothing saved.
   var look = lookFor(opts);
   if (look && !opts.family) data['cx:beta:look'] = look;
-  for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
+  for (var xk in (opts.seed || {})) { if (opts.seed[xk] === null) delete data[xk]; else data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]); }
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
   // window.__cxWakeHeld says whether the page holds it now (Batch 15: Keep screen on).
@@ -1299,8 +1299,9 @@ SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Who
   opts: { noTrip: true, file: 'setup.html', seed: MYROUTE, waitFor: '#obStart' }, run: async function (page) {
   // Setup as one page (Batch 7b): the route card opens the map straight from the page.
   await page.click('#obStart');
-  await page.waitForSelector('#rtMine');
-  await page.click('#rtMine');
+  await page.waitForSelector('#rtWhere');
+  // Routes step 4: the drawn route is in My routes; Change points opens it on the map.
+  await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="mine"]'); await page.click('#wtChange');
   await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
   if (SHOTS) await page.locator('#obMap').screenshot({ path: path.join(SHOTS, 'onboard-route-map.png') });
   await checkMapButtons(page, '#obMap', ['Chart', 'Satellite', 'Whole route']);
@@ -1312,6 +1313,11 @@ SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Who
 // RJ's bugs: the page jumped to the bottom after each answer; "31 feet, 215 gallons" landed in one box.
 async function scrollYNow(page) { return page.evaluate(function () { return window.scrollY; }); }
 // Do one thing and check the page did not move by itself.
+// Routes step 4: Setup's route is one Where to row; Draw a new route is in the sheet.
+async function obDraw(page) {
+  await page.click('#rtWhere'); await page.waitForSelector('#whereSheet[open] #wtDraw');
+  await page.click('#wtDraw'); await page.waitForSelector('#obMap');
+}
 async function still(page, what, sel, act) {
   // In the middle of the screen, so the sticky Save bar never covers it (the test tool would scroll to reach it).
   await page.locator(sel).first().evaluate(function (e) { e.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(120);
@@ -1349,7 +1355,9 @@ async function savedSetup(page) { return page.evaluate(function () { return JSON
     await still(page, 'tapping More seas', '#more_seasFt', function () { return page.click('#more_seasFt'); });
     ok((await page.textContent('#v_seasFt')).trim() === '4 ft', 'stepper: ' + await page.textContent('#v_seasFt'));
     await still(page, 'tapping the north-wind switch', '#obNorth', function () { return page.click('#obNorth'); });
-    await still(page, 'picking a route', '#rt_abaco', function () { return page.click('#rt_abaco'); });
+    await still(page, 'picking a route', '#rtWhere', async function () {
+      await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="abaco"]'); await page.click('#wtUse');
+    });
     await still(page, 'adding a follower', '#obAdd', function () { return page.click('#obAdd'); });
     var f1 = await page.evaluate(function () { return document.activeElement.id; });
     ok(/^fn_/.test(f1), 'the new follower box is not ready to type in: ' + f1);
@@ -1439,9 +1447,9 @@ SCENARIOS.push({ name: 'Setup page: a friend\u2019s setup is pre-filled and mark
   ok(await page.locator('#hLimits .ftag.friend').count() === 1 && await page.locator('#hRoute .ftag.friend').count() === 1, 'limits and route not marked');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'setup7b-friend.png') });
   await typeIn(page, 'f_name', 'Keep me');
-  await page.locator('#rtMine').scrollIntoViewIfNeeded();
+  await page.locator('#rtWhere').scrollIntoViewIfNeeded();
   var y0 = await scrollYNow(page);
-  await page.click('#rtMine'); await page.waitForSelector('#obMap');
+  await obDraw(page);
   await page.click('.ob-back'); await page.waitForSelector('#f_name');
   ok(await page.inputValue('#f_name') === 'Keep me', 'the map lost the boat name');
   ok(Math.abs(await scrollYNow(page) - y0) <= 2, 'did not come back to the same place');
@@ -1562,9 +1570,9 @@ SCENARIOS.push({ name: 'Setup page: a friend\u2019s link marks only what it carr
   await page.click('#obSave'); await page.waitForTimeout(300);
   ok(await page.locator('#e_name .bang[aria-hidden=true]').count() === 1, 'the ! is read aloud');
   await typeIn(page, 'f_name', 'Friend boat');
-  await page.click('#rtMine'); await page.waitForSelector('#obNext');
-  await page.click('#obNext'); await page.waitForSelector('#f_name');
-  ok(await page.getAttribute('#rt_mine', 'aria-pressed') === 'true', 'my route not picked on the page');
+  // Routes step 4: the friend's route is in My routes (moved there as "mine"); picking it waits for Save.
+  await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="mine"]'); await page.click('#wtUse');
+  await page.waitForFunction(function () { return /My route/.test(document.getElementById('rtWhere').textContent); });
   var s = await savedSetup(page);
   ok(s.route.id === 'abaco', 'Use my route saved before Save: ' + JSON.stringify(s.route));
   ok(await page.inputValue('#f_name') === 'Friend boat', 'the map lost the name');
@@ -3230,15 +3238,18 @@ SCENARIOS.push({ name: 'Night coverage: the one Setup page shows only reds (fiel
   // Batch 7b: the question steps are gone; the one page, its problems and the map are scanned instead.
   await page.click('#obStart'); await page.waitForSelector('#f_name'); await page.waitForTimeout(250);
   await nightOk(page, 'Setup page');
-  await page.click('#obEstimate'); await page.click('#rt_mine'); await page.click('#obAdd');
-  await nightOk(page, 'Setup page with an estimate, own route and a new follower');
+  await page.click('#obEstimate'); await page.click('#obAdd');
+  await nightOk(page, 'Setup page with an estimate and a new follower');
+  await page.click('#rtWhere'); await page.waitForSelector('#whereSheet[open]'); await page.waitForTimeout(200);
+  await nightOk(page, 'the Where to sheet');
+  await page.keyboard.press('Escape');
   await typeIn(page, 'f_name', ' '); await page.keyboard.press('Backspace');
   await typeIn(page, 'f_length', '31 feet, 215 gallons');
   await page.click('#obSave'); await page.waitForTimeout(300);
   ok(await page.isVisible('#e_name') && await page.isVisible('#e_length'), 'no problems shown');
   await nshot(page, 'night-setup-errors');
   await nightOk(page, 'Setup page with problems shown');
-  await page.click('#rtMine');
+  await obDraw(page);
   await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
   await nightOk(page, 'Setup route map');
 } });
@@ -5839,6 +5850,295 @@ async function main() {
   console.log(passes + ' passed, ' + fails + ' failed' + (SHOTS ? '; screenshots in ' + SHOTS : ''));
   process.exit(fails ? 1 : 0);
 }
+
+// ---- Routes step 4: the Where to sheet (beta/test/where-to-page.html) ----
+var WT_ROUTES = { v: 1, routes: [{ id: 'rbimini', name: 'Bimini run', source: 'file', file: 'bimini.gpx', copyOf: null, createdAt: Date.UTC(2026, 11, 20, 15),
+  line: 'svf|Cru`hNrkCshrAnvAoomA', points: [{ name: 'Government Cut', lat: 25.7625, lon: -80.1265, stream: false }, { name: 'Alice Town', lat: 25.726, lon: -79.298, stream: false }] }] };
+var WT_SEED = { 'cx:beta:routes': WT_ROUTES, 'cx:beta:recent': [{ id: 'abaco', dir: 'home', t: 1 }],
+  'cx:beta:setup': { done: true, boat: { cruiseKt: 28, burnGph: 30 }, route: { id: 'abaco', dir: 'over' } } };
+function wtOpts(extra) { return Object.assign({ noTrip: true, file: 'test/where-to-page.html', waitFor: '#opener', seed: WT_SEED }, extra || {}); }
+async function wtOpen(page) { await page.click('#opener'); await page.waitForSelector('#whereSheet[open] #wtSearch'); }
+function wtText(page) { return page.$eval('#wtIn', function (e) { return e.innerText; }); }
+['phone', 'ipad'].forEach(function (sz) {
+  SCENARIOS.push({ name: 'Where to: sections show Recent, My routes, Ready-made in that order (' + sz + ')', size: sz, opts: wtOpts(), run: async function (page) {
+    await wtOpen(page);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'where-to-list-' + sz + '.png') });
+    var secs = await page.$$eval('.wt-sec', function (a) { return a.map(function (e) { return e.textContent; }); });
+    ok(JSON.stringify(secs) === JSON.stringify(['Recent', 'My routes', 'Ready-made routes']), 'sections: ' + JSON.stringify(secs));
+    var t = await wtText(page);
+    ok(/Guana Cay to Palm Beach Inlet/.test(t), 'Recent shows the trip home: ' + t);
+    ok(/Loaded Dec 20 from bimini\.gpx/.test(t), 'My route says where it came from');
+    ok(/Captain-checked: run on a real crossing, Aug 14, 2026/.test(t), 'Abaco shows its check');
+    ok(/Planning aid, not for navigation\./.test(t), 'planning-aid line');
+    var small = await page.$$eval('#whereSheet button', function (a) { return a.filter(function (b) { var r = b.getBoundingClientRect(); return r.width && r.height < 44; }).map(function (b) { return b.id || b.textContent; }); });
+    ok(!small.length, 'buttons under 44 px: ' + small.join(', '));
+    var over = await page.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; });
+    ok(over <= 1, 'wider than the screen by ' + over);
+  } });
+});
+SCENARIOS.push({ name: 'Where to: search "gtc" leaves only Abaco; "zzz" shows the empty words', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.fill('#wtSearch', 'gtc');
+  var rows = await page.$$eval('.wt-row', function (a) { return a.map(function (e) { return e.getAttribute('data-id'); }); });
+  ok(JSON.stringify(rows) === '["abaco"]', 'gtc rows: ' + JSON.stringify(rows));
+  await page.fill('#wtSearch', 'zzz');
+  ok(/No ready-made route to there yet\. Load a route file or draw one\./.test(await wtText(page)), 'empty words');
+} });
+SCENARIOS.push({ name: 'Where to: preview shows distance, time, the check text and Use this route; reversed saves home', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.waitForSelector('#wtUse');
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-preview-phone.png') }); }
+  var st = await page.textContent('#wtStats');
+  ok(/^\d+ nm · about \d+ h \d\d at 28 kt · about \d+ gal$/.test(st), 'stats: ' + st);
+  ok(/Captain-checked/.test(await page.textContent('#wtCheck')), 'check text');
+  ok(/Planning aid, not for navigation\./.test(await wtText(page)), 'planning-aid line on the preview');
+  await page.click('#wtHome');
+  await page.click('#wtUse');
+  var used = await page.evaluate(function () { return window.__used; });
+  ok(used && used.id === 'abaco' && used.dir === 'home', 'onUse: ' + JSON.stringify(used));
+  var su = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:setup')); });
+  ok(su.route.id === 'abaco' && su.route.dir === 'home' && su.boat.cruiseKt === 28, 'setup: ' + JSON.stringify(su));
+  ok(!(await page.$('#whereSheet[open]')), 'sheet closed');
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'opener'; }), 'focus back on the opener');
+} });
+SCENARIOS.push({ name: 'Where to: Rename, Save a copy and Delete on a My route', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="mine"]');
+  await page.waitForSelector('#wtRename');
+  ok(/Your route\. Not checked by Crossing\./.test(await page.textContent('#wtCheck')), 'your-route words');
+  await page.click('#wtRename'); await page.fill('#wtNewName', 'Bimini Saturday'); await page.click('#wtRenameOk');
+  await page.waitForFunction(function () { var h = document.getElementById('wtTitle'); return h && h.textContent === 'Bimini Saturday'; });
+  var dl = page.waitForEvent('download');
+  await page.click('#wtSaveCopy');
+  var d = await dl;
+  ok(d.suggestedFilename() === 'Bimini-Saturday.gpx', 'file name: ' + d.suggestedFilename());
+  await page.click('#wtDelete'); await page.click('#wtDelOk');
+  await page.waitForSelector('#wtSearch');
+  ok(!(await page.$('.wt-row[data-sec="mine"]')), 'row gone after Delete');
+} });
+SCENARIOS.push({ name: 'Where to: Escape closes and focus returns; Make a copy opens drawing on a copy', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(function () { return !document.getElementById('whereSheet').open; });
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'opener'; }), 'focus back');
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.click('#wtCopy');
+  var drawn = await page.evaluate(function () { return window.__drawn; });
+  var saved = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.filter(function (r) { return r.source === 'copy'; }); });
+  ok(saved.length === 1 && saved[0].id === drawn && saved[0].copyOf === 'West Palm → Abaco via Green Turtle', 'copy: ' + JSON.stringify(saved.map(function (r) { return [r.id, r.copyOf]; })) + ' drawn ' + drawn);
+} });
+
+function wtGpx(f) { return path.join(__dirname, 'gpx', f); }
+SCENARIOS.push({ name: 'Load a route file: one route goes to the preview and saves', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.setInputFiles('#wtFile', wtGpx('rj-garmin-abaco.gpx'));
+  await page.waitForSelector('#wtSave');
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-load-phone.png') }); }
+  ok(/^1\d\d nm/.test(await page.textContent('#wtStats')), 'stats ' + await page.textContent('#wtStats'));
+  await page.fill('#wtName', 'My Abaco line');
+  await page.click('#wtSave');
+  await page.waitForSelector('#wtUse');
+  ok(await page.textContent('#wtTitle') === 'My Abaco line', 'title after save');
+  ok(/Loaded \w+ \d+ from rj-garmin-abaco\.gpx/.test(await page.textContent('#wtCheck')), 'source words: ' + await page.textContent('#wtCheck'));
+  var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.length; });
+  ok(n === 2, 'saved: ' + n);
+} });
+SCENARIOS.push({ name: 'Load a route file: twelve routes show a pick list', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.setInputFiles('#wtFile', wtGpx('many-routes.gpx'));
+  await page.waitForSelector('.wt-row[data-i="11"]');
+  ok((await page.$$('.wt-row[data-i]')).length === 12, '12 rows');
+  await page.click('.wt-row[data-i="2"]');
+  await page.waitForSelector('#wtSave');
+  ok(await page.inputValue('#wtName') === 'Route C', 'name from the file');
+} });
+SCENARIOS.push({ name: 'Load a route file: not a GPX shows "This doesn\'t look like a route file."', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.setInputFiles('#wtFile', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await page.waitForFunction(function () { var m = document.getElementById('wtMsg'); return m && !m.hidden; });
+  ok(/This doesn't look like a route file\./.test(await page.textContent('#wtMsg')), 'message: ' + await page.textContent('#wtMsg'));
+} });
+(function () {
+  var many = { v: 1, routes: [] };
+  for (var i = 0; i < 50; i++) many.routes.push({ id: 'r' + i, name: 'Route ' + i, source: 'drawn', file: null, copyOf: null, createdAt: 1000 + i, line: WT_ROUTES.routes[0].line, points: WT_ROUTES.routes[0].points });
+  SCENARIOS.push({ name: 'Load a route file: the 51st save shows the limit message and keeps the 50', size: 'phone',
+    opts: wtOpts({ seed: Object.assign({}, WT_SEED, { 'cx:beta:routes': many }) }), run: async function (page) {
+    await wtOpen(page);
+    await page.setInputFiles('#wtFile', wtGpx('rj-garmin-abaco.gpx'));
+    await page.waitForSelector('#wtSave');
+    await page.click('#wtSave');
+    await page.waitForFunction(function () { var m = document.getElementById('wtMsg'); return m && !m.hidden; });
+    ok(/You have 50 saved routes\. Delete one to save this\./.test(await page.textContent('#wtMsg')), 'limit message');
+    var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.length; });
+    ok(n === 50, 'kept ' + n);
+  } });
+})();
+
+// ---- Routes step 4, Task 4: Where to on Live and the Plan page ----
+SCENARIOS.push({ name: 'Live: the Where to row opens the sheet; picking a My route and Use reloads on it', size: 'phone',
+  opts: { noTrip: true, waitFor: '#whereBtn', seed: { 'cx:beta:routes': WT_ROUTES } }, run: async function (page) {
+  await page.waitForSelector('#ready:not([hidden])');
+  ok(/Green Turtle/.test(await page.textContent('#whereVal')), 'starts on Abaco');
+  await page.click('#whereBtn');
+  await page.waitForSelector('#whereSheet[open]');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'where-to-live-phone.png') });
+  await page.click('.wt-row[data-id="rbimini"]');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { var e = document.getElementById('whereVal'); return e && /Alice Town/.test(e.textContent); }, null, { timeout: 10000 });
+  var su = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:setup')).route; });
+  ok(su.id === 'rbimini' && su.dir === 'over', 'setup route ' + JSON.stringify(su));
+} });
+SCENARIOS.push({ name: 'Live: during a trip the Where to row is not on screen', size: 'phone', opts: {}, run: async function (page) {
+  ok(!(await page.isVisible('#whereBtn')), 'Where to row visible during a trip');
+} });
+SCENARIOS.push({ name: 'Live: setup route { abaco, home } with no ?trip opens the crossing home', size: 'phone',
+  opts: { noTrip: true, waitFor: '#whereBtn', seed: { 'cx:beta:setup': { done: true, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {
+  await page.waitForFunction(function () { return /trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForSelector('#ready:not([hidden])');
+  ok(/Palm Beach/.test(await page.textContent('#whereVal')), 'where: ' + await page.textContent('#whereVal'));
+} });
+SCENARIOS.push({ name: 'Live: Just tracking still opens Back by from the row', size: 'phone', opts: { noTrip: true, waitFor: '#whereBtn' }, run: async function (page) {
+  await page.waitForSelector('#ready:not([hidden])');
+  await page.click('#typeTrack');
+  await page.click('#whereBtn');
+  ok(!(await page.$('#whereSheet[open]')), 'sheet opened for Just tracking');
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'bbPlus'; }), 'focus on Back by');
+} });
+PLAN_SCENARIOS.push({ name: 'Plan: the route bar opens the sheet; Use reloads the Plan page on that way', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.click('#routeBtn');
+  await page.waitForSelector('#whereSheet[open]');
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.click('#wtHome');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { return /trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForSelector('#routeBtn');
+  ok(/Crossing home/i.test(await page.textContent('#routeBtn')), 'bar: ' + await page.textContent('#routeBtn'));
+} });
+PLAN_SCENARIOS.push({ name: 'Plan: the flip is remembered, so the page opens that way next time', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.click('#flipBtn');
+  await page.waitForFunction(function () { return /trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForSelector('#flipBtn');
+  await page.click('#flipBtn');
+  await page.waitForFunction(function () { return !/trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForTimeout(800);
+  ok(!/trip=home/.test(await page.evaluate(function () { return location.search; })), 'flipped back to over and stayed');
+} });
+
+PLAN_SCENARIOS.push({ name: 'Plan: picking a route the same way (#captain) still reloads the page on it (review 4a #1)', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.evaluate(function () { window.__before = 1; });
+  await page.click('#routeBtn');
+  await page.waitForSelector('#whereSheet[open]');
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { return window.__before === undefined; }, null, { timeout: 10000 });
+  ok(/#captain/.test(await page.evaluate(function () { return location.hash; })), 'still #captain');
+} });
+
+// ---- Review fixes (4a) ----
+SCENARIOS.push({ name: 'Where to: with no setup, Use keeps the pick on its own and makes no setup (review 4a #4)', size: 'phone',
+  opts: wtOpts({ seed: { 'cx:beta:routes': WT_ROUTES, 'cx:beta:setup': null } }), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="mine"]'); await page.click('#wtUse');
+  var got = await page.evaluate(function () { return [localStorage.getItem('cx:beta:setup'), JSON.parse(localStorage.getItem('cx:beta:pick'))]; });
+  ok(got[0] === null, 'no setup made: ' + got[0]);
+  ok(got[1] && got[1].id === 'rbimini', 'pick: ' + JSON.stringify(got[1]));
+} });
+SCENARIOS.push({ name: 'Where to: deleting the Setup route warns first (review 4a #7)', size: 'phone',
+  opts: wtOpts({ seed: Object.assign({}, WT_SEED, { 'cx:beta:setup': { done: true, boat: { cruiseKt: 28 }, route: { id: 'rbimini', dir: 'over' } } }) }), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="mine"]'); await page.click('#wtDelete');
+  ok(/This is your Setup route/.test(await page.textContent('#wtDelQ')), 'warning: ' + await page.textContent('#wtDelQ'));
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'wtDelNo'; }), 'focus on Keep it');
+} });
+SCENARIOS.push({ name: 'Where to: a route name with HTML shows as text and runs nothing; screen changes focus the heading', size: 'phone',
+  opts: wtOpts({ seed: Object.assign({}, WT_SEED, { 'cx:beta:routes': { v: 1, routes: [Object.assign({}, WT_ROUTES.routes[0], { name: '<img src=x onerror="window.__x=1">' })] } }) }), run: async function (page) {
+  await wtOpen(page);
+  ok(/<img src=x/.test(await wtText(page)), 'name shown as text');
+  await page.click('.wt-row[data-sec="mine"]'); await page.waitForSelector('#wtUse');
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'wtTitle'; }), 'focus on the preview heading');
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(function () { return window.__x === undefined; }), 'nothing ran');
+} });
+// ---- Routes step 4, Task 5: Setup uses Where to; drawing allows 30 points ----
+function T5_SETUP_DRAWN() {
+  var su = JSON.parse(JSON.stringify(T5_SETUP)); su['cx:beta:setup'].route = { id: 'rdrawn', dir: 'over' };
+  su['cx:beta:routes'] = { v: 1, routes: [{ id: 'rdrawn', name: 'Drawn run', source: 'drawn', copyOf: null, createdAt: 1, line: WT_ROUTES.routes[0].line, points: WT_ROUTES.routes[0].points }] };
+  return su;
+}
+var T5_SETUP = { 'cx:beta:setup': { v: 1, boat: { name: 'Goof', length: '31', cruiseKt: 28, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] } };
+SCENARIOS.push({ name: 'Setup: the route step shows one Where to row and opens the sheet; the choice waits for Save', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: Object.assign({ 'cx:beta:routes': WT_ROUTES }, T5_SETUP) }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  ok(/West Palm → Abaco/.test(await page.textContent('#rtWhere')), 'row: ' + await page.textContent('#rtWhere'));
+  await page.click('#rtWhere'); await page.waitForSelector('#whereSheet[open]');
+  await page.click('#whereSheet .wt-row[data-id="rbimini"]'); await page.click('#wtHome'); await page.click('#wtUse');
+  await page.waitForFunction(function () { return /Bimini run/.test(document.getElementById('rtWhere').textContent); });
+  ok(/Alice Town to Government Cut/.test(await page.textContent('#rtWhere')), 'reversed: ' + await page.textContent('#rtWhere'));
+  var s = await savedSetup(page);
+  ok(s.route.id === 'abaco', 'saved before Save: ' + JSON.stringify(s.route));
+  if (SHOTS) await page.locator('#secRoute').screenshot({ path: path.join(SHOTS, 'where-to-setup-row.png') });
+  await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
+  s = await savedSetup(page);
+  ok(s.route.id === 'rbimini' && s.route.dir === 'home', 'after Save: ' + JSON.stringify(s.route));
+} });
+SCENARIOS.push({ name: 'Setup: Draw a new route allows 30 points and saves to My routes', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: T5_SETUP }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  await obDraw(page);
+  await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 });
+  await page.waitForFunction(function () { return !document.getElementById('obAddPt').disabled; });
+  for (var i = 0; i < 30; i++) {
+    await page.evaluate(function (i) { var m = document.getElementById('obMap')._leaflet_map; }, i);
+    await page.click('#obAddPt');
+  }
+  ok(await page.isDisabled('#obAddPt') && (await page.textContent('#obAddPt')) === '30 points is the most', 'button: ' + await page.textContent('#obAddPt'));
+  await page.fill('#obRouteName', 'Tapped route');
+  await page.click('#obNext'); await page.waitForSelector('#rtWhere');
+  ok(/Tapped route/.test(await page.textContent('#rtWhere')), 'row: ' + await page.textContent('#rtWhere'));
+  var saved = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.filter(function (r) { return r.source === 'drawn'; }); });
+  ok(saved.length === 1 && saved[0].points.length === 30 && saved[0].name === 'Tapped route', 'saved: ' + JSON.stringify(saved.map(function (r) { return [r.name, r.points.length]; })));
+} });
+SCENARIOS.push({ name: 'Setup: Make a copy to change opens the drawing tool on a copy; Abaco is unchanged', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: T5_SETUP }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="abaco"]'); await page.click('#wtCopy');
+  await page.waitForSelector('#obMap');
+  var n = await page.$$eval('#obPts li', function (l) { return l.length; });
+  ok(n >= 5, 'copy has the Abaco points: ' + n);
+  await page.click('#obNext'); await page.waitForSelector('#rtWhere');
+  var r = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes; });
+  ok(r.length === 1 && r[0].source === 'copy' && r[0].copyOf === 'West Palm → Abaco via Green Turtle', 'copies: ' + JSON.stringify(r.map(function (x) { return [x.source, x.copyOf]; })));
+  ok(r[0].line.length > 40, 'an unchanged copy keeps its full line');
+  ok(/Green Turtle/.test(await page.textContent('#rtWhere')), 'row: ' + await page.textContent('#rtWhere'));
+} });
+SCENARIOS.push({ name: 'Setup: setup.html#draw (from Live or Plan) opens the drawing tool', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', query: '#draw', waitFor: '#obMap', seed: T5_SETUP }, run: async function (page) {
+  ok(await page.$$eval('#obPts li', function (l) { return l.length; }) === 0, 'starts empty');
+  ok(await page.evaluate(function () { return location.hash; }) === '', 'hash cleared');
+} });
+SCENARIOS.push({ name: 'Setup: a page that already ran and ended a trip still opens Setup and the Plan route bar', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: Object.assign({ 'cx:beta:trip': { tripKey: 'old', familyKey: 'oldf', dir: 'over', startedAt: 1, status: 'ended', endedAt: 2, endedHow: 'arrived', boat: 'Goof' } }, T5_SETUP) }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  await page.goto(page.url().replace(/setup\.html.*$/, 'index.html#captain'));
+  await page.waitForSelector('#routeBtn', { timeout: 10000 });
+  await page.click('#routeBtn'); await page.waitForSelector('#whereSheet[open]');
+} });
+
+SCENARIOS.push({ name: 'Setup: Change points on the Setup route keeps its id (review 4a #2)', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', query: '#draw=rdrawn', waitFor: '#obMap', seed: Object.assign({}, T5_SETUP_DRAWN()) }, run: async function (page) {
+  await page.waitForFunction(function () { return !document.getElementById('obAddPt').disabled; });
+  ok(await page.$$eval('#obPts li', function (l) { return l.length; }) === 2, 'starts with its 2 points');
+  await page.click('#obAddPt');
+  await page.click('#obNext'); await page.waitForSelector('#rtWhere');
+  var r = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes; });
+  ok(r.length === 1 && r[0].id === 'rdrawn' && r[0].points.length === 3, 'routes: ' + JSON.stringify(r.map(function (x) { return [x.id, x.points.length]; })));
+} });
+
 
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();

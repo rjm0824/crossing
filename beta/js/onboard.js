@@ -37,9 +37,10 @@
   // or when the captain chooses to leave without saving.
   var DRAFT = 'cx:beta:setupDraft';
   // type, engines, filled and describe: "Describe your boat" (Batch 14).
-  var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'followers', 'myRoute',
+  var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'routeDir', 'followers', 'myRoute',
     'type', 'engines', 'filled', 'describe', 'typePicked'];
   function pick(v) { var o = {}; DRAFT_KEYS.forEach(function (k) { o[k] = v[k] === undefined ? null : v[k]; }); return o; }
+  function routeKey() { var c = typeof routeChoice === 'function' ? routeChoice(S.load()) : null; return c ? c.id + '/' + (c.dir || 'over') : ''; }
   function baseOf() { var s = S.load(); return (s && s.savedAt) || 0; }
   function readDraft() {
     try {
@@ -134,7 +135,12 @@
     v.filled = []; v.describe = '';
     var start = JSON.stringify(pick(v));
     var draft = readDraft(), restored = false;
-    if (draft) { Object.assign(v, JSON.parse(JSON.stringify(draft.v))); restored = JSON.stringify(pick(v)) !== start; }
+    var savedRoute = { routeId: v.routeId, routeDir: v.routeDir };
+    if (draft) {
+      Object.assign(v, JSON.parse(JSON.stringify(draft.v)));
+      // The route was picked again on Live or the Plan page since this draft: that pick wins (review #3).
+      if (draft.route !== routeKey()) Object.assign(v, savedRoute);
+      restored = JSON.stringify(pick(v)) !== start; }
     if (!Array.isArray(v.filled)) v.filled = [];
     if (typeof v.describe !== 'string') v.describe = '';
     v.type = v.type || ''; v.engines = v.engines || '';
@@ -144,7 +150,7 @@
     function saveDraft() {
       if (st.formEl !== page) return;   // saved (or left) since
       try {
-        if (st.dirty()) sessionStorage.setItem(DRAFT, JSON.stringify({ base: baseOf(), at: Date.now(), v: pick(v) }));
+        if (st.dirty()) sessionStorage.setItem(DRAFT, JSON.stringify({ base: baseOf(), route: routeKey(), at: Date.now(), v: pick(v) }));
         else sessionStorage.removeItem(DRAFT);
       } catch (e) {}
     }
@@ -393,33 +399,34 @@
     var routeBox = h('div', { class: 'routes' });
     // A route tapped on the map waits on the page until Save (v.myRoute).
     function withMine() { var s = S.load() || {}; return v.myRoute ? Object.assign({}, s, { myRoute: v.myRoute }) : s; }
+    // Routes step 4: one Where to row; the sheet (where-to.js) picks, loads or draws the route.
     function drawRoutes() {
-      var list = readyRoutes(withMine());
-      if (!list.some(function (r) { return r.id === v.routeId; })) v.routeId = routeById(v.routeId, withMine()).id;
-      var focused = document.activeElement && routeBox.contains(document.activeElement) ? document.activeElement.id : null;
-      var cards = list.map(function (r) {
-        var on = v.routeId === r.id;
-        return h('button', { type: 'button', class: 'routecard' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', id: 'rt_' + r.id,
-          onclick: function () { v.routeId = r.id; drawRoutes(); } }, [
+      var saved = withMine();
+      var r = (typeof findRoute === 'function' && findRoute(v.routeId, saved, null)) || routeById(v.routeId, saved);
+      if (r.id !== v.routeId) v.routeId = r.id;
+      var dir = v.routeDir === 'home' ? 'home' : 'over', ends = WhereTo.ends(r, dir);
+      var btn = h('button', { type: 'button', class: 'whereBtn', id: 'rtWhere', 'aria-haspopup': 'dialog', onclick: openSheet }, [
+        h('span', { class: 't' }, [
+          h('span', { class: 'lbl', text: dir === 'home' ? 'Your route, the trip home' : 'Your route' }),
           h('b', { text: r.name }),
-          h('small', { text: 'About ' + Math.round(routeNm(r)) + ' nm \u00b7 ' + r.sub }),
-          on ? h('ol', { class: 'ptlist' }, r.points.map(function (p) { return h('li', {}, [p.name, p.stream ? h('span', { class: 'stag', text: 'Stream' }) : null]); })) : null,
-          on ? h('small', { text: r.home.from ? 'Crossing home: the same route reversed, starting at ' + r.home.from + '.' : 'Crossing home: the same route reversed.' }) : null
-        ]);
-      });
-      var hasMine = list.some(function (r) { return r.mine; });
-      cards.push(h('button', { type: 'button', class: 'routecard add', id: 'rtMine', onclick: openMap }, [
-        h('b', { text: hasMine ? 'Change my own route' : 'Tap my own points on the map' }),
-        h('small', { text: 'Anywhere. Name each point and mark which are in the Gulf Stream.' })
-      ]));
-      routeBox.replaceChildren.apply(routeBox, cards);
-      if (focused && document.getElementById(focused)) document.getElementById(focused).focus({ preventScroll: true });
+          h('small', { text: ends.from + ' to ' + ends.to + ' \u00b7 about ' + Math.round(WhereTo.lengthNm(r)) + ' nm' }),
+          h('small', { text: WhereTo.checkText(r) })
+        ]),
+        h('span', { class: 'wchev', 'aria-hidden': 'true', text: '\u203a' })
+      ]);
+      var pts = h('ol', { class: 'ptlist', id: 'rtPoints' }, r.points.map(function (p) { return h('li', {}, [p.name, p.stream ? h('span', { class: 'stag', text: 'Stream' }) : null]); }));
+      routeBox.replaceChildren(btn, pts);
+    }
+    function openSheet() {
+      WhereToSheet.open({ from: 'setup', current: { id: v.routeId, dir: v.routeDir },
+        onUse: function (id, dir) { v.routeId = id; v.routeDir = dir; drawRoutes(); if (st.saveDraft) st.saveDraft(); var b = document.getElementById('rtWhere'); if (b) b.focus(); },
+        onDraw: function (copyId) { st.drawFrom = copyId || ''; openMap(); } });
     }
     st.drawRoutes = drawRoutes;
     drawRoutes();
     var routeSec = h('section', { class: 'ob-sec', id: 'secRoute', 'aria-labelledby': 'hRoute' }, [
       h('h2', { id: 'hRoute' }, ['Your route', friendHas('route') ? tag('From your friend', 'friend') : null]),
-      h('p', { class: 'ob-help', text: 'Pick your usual crossing. The crossing home flips it. \u201cStream\u201d marks where the no-north-wind rule applies.' }),
+      h('p', { class: 'ob-help', text: 'Pick where you usually go: a ready-made route, one loaded from your plotter, or one you draw. \u201cStream\u201d marks where the no-north-wind rule applies.' }),
       routeBox
     ]);
 
@@ -487,6 +494,8 @@
       var ok = S.save(parts);
       if (!ok) { msg.textContent = 'Couldn’t save on this device. Check that private browsing is off.'; return; }
       clearDraft();
+      // Recent gets the Setup route once it is saved (review #9), not when it was only picked.
+      if (typeof WhereTo !== 'undefined') WhereTo.addRecent(v.routeId, v.routeDir, Date.now());
       st.formEl = null;
       go('done');
     }
@@ -622,10 +631,15 @@
     var x = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.pow(Math.sin(dLon / 2), 2);
     return 2 * R * Math.asin(Math.sqrt(x));
   }
+  var MAX_PTS = 30;   // routes step 4 (was 12)
   function mymap() {
-    var saved = (st.v && st.v.myRoute) || (S.load() || {}).myRoute || {};
-    if (!st.myPts) st.myPts = Array.isArray(saved.points) ? saved.points.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }) : [];
+    // Routes step 4: Draw a new route starts empty (drawFrom ''); Make a copy to change and Change
+    // points start from that My routes entry (drawFrom = its id), which the result then replaces.
+    var copyOf = st.drawFrom && typeof MyRoutes !== 'undefined' ? MyRoutes.get(st.drawFrom) : null;
+    var saved = copyOf || (st.drawFrom === '' ? {} : (st.v && st.v.myRoute) || (S.load() || {}).myRoute || {});
+    if (!st.myPts) st.myPts = Array.isArray(saved.points) ? saved.points.slice(0, MAX_PTS).map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }) : [];
     if (st.myName == null) st.myName = saved.name || 'My route';
+    var startPts = JSON.stringify(st.myPts);
     var pts = st.myPts, msg = h('div', { class: 'obresult', 'aria-live': 'polite' });
     var mapEl = h('div', { class: 'mymap', id: 'obMap', 'aria-label': 'Map for placing your route points' });
     var wrap = h('div', { class: 'mapwrap' }, [mapEl, h('div', { class: 'xhair', 'aria-hidden': 'true' })]);
@@ -657,21 +671,21 @@
           h('button', { type: 'button', class: 'rm', 'aria-label': 'Remove point ' + (i + 1), text: '\u00d7', onclick: function () { pts.splice(i, 1); drawList(); drawMap(); } })
         ]);
       }));
-      addBtn.disabled = !map || pts.length >= 12;
-      addBtn.textContent = pts.length >= 12 ? '12 points is the most' : 'Add point here';
+      addBtn.disabled = !map || pts.length >= MAX_PTS;
+      addBtn.textContent = pts.length >= MAX_PTS ? MAX_PTS + ' points is the most' : 'Add point here';
     }
     addBtn.addEventListener('click', function () {
-      if (!map || pts.length >= 12) return;
+      if (!map || pts.length >= MAX_PTS) return;
       var c = map.getCenter(), r5 = function (v) { return Math.round(v * 1e5) / 1e5; };
       pts.push({ name: 'Point ' + (pts.length + 1), lat: r5(c.lat), lon: r5(((c.lng + 540) % 360) - 180), stream: false });
       msg.textContent = '';
       drawList(); drawMap();
     });
 
-    var nameIn = h('input', { type: 'text', id: 'obRouteName', value: st.myName, maxlength: '40', autocomplete: 'off' });
+    var nameIn = h('input', { type: 'text', id: 'obRouteName', value: st.myName, maxlength: '30', autocomplete: 'off' });
     nameIn.addEventListener('input', function () { st.myName = nameIn.value; });
 
-    var screen = frame('Your own route', function () { st.myPts = null; st.myName = null; backToForm(); }, [
+    var screen = frame('Your own route', function () { st.myPts = null; st.myName = null; st.drawFrom = undefined; backToForm(); }, [
       h('p', { class: 'ob-lede', text: 'Move the map until the crosshair is on a point, then tap Add point here. Start to finish, in order.' }),
       wrap, mapNote, addBtn, total, listEl,
       h('label', { class: 'obfield' }, [h('span', { text: 'Route name' }), nameIn]),
@@ -679,9 +693,14 @@
     ], h('div', {}, [msg, h('button', { type: 'button', class: 'ob-next', id: 'obNext', text: 'Use my route', onclick: function () {
       if (pts.length < 2) { msg.textContent = 'Add at least 2 points: a start and a finish.'; return; }
       var out = pts.map(function (p, i) { return { name: clip(p.name, 30) || 'Point ' + (i + 1), lat: p.lat, lon: p.lon, stream: !!p.stream }; });
-      // Held on the page with everything else until Save my setup.
-      st.v.myRoute = { name: clip(st.myName, 40) || 'My route', points: out };
-      st.v.routeId = 'mine'; st.myPts = null; st.myName = null;
+      // Saved in My routes now (a route library, like loading a file); the setup's choice of it
+      // still waits for Save my setup. A copy left unchanged keeps its full line.
+      var same = copyOf && JSON.stringify(pts) === startPts;
+      var mine = { name: clip(st.myName, 30) || 'My route', line: same ? MyRoutes.lineOf(copyOf) : out.map(function (p) { return [p.lat, p.lon]; }), points: out };
+      // Changing a saved route keeps its id (review #2); a new drawing is a new saved route.
+      var res = copyOf ? MyRoutes.update(copyOf.id, mine) : MyRoutes.save(Object.assign({ source: 'drawn' }, mine));
+      if (!res.ok) { msg.textContent = res.message; return; }
+      st.v.routeId = res.id; st.v.routeDir = 'over'; st.myPts = null; st.myName = null; st.drawFrom = undefined;
       backToForm();
       if (st.saveDraft) st.saveDraft();
     } })]));
@@ -774,5 +793,13 @@
     else app.replaceChildren(SCREENS[st.screen]());
     if (st.screen === 'welcome') document.title = (location.pathname.indexOf('/beta/') !== -1 ? 'BETA · ' : '') + 'Setup · Crossing';
   }
-  render();
+  // setup.html#draw (Draw a new route) or #draw=<id> (Make a copy to change), from the Where to sheet on
+  // Live or the Plan page: open the drawing tool over the Setup page (routes step 4).
+  var drawHash = /^#draw(?:=([^&]+))?$/.exec(location.hash || '');
+  if (drawHash) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    st.screen = 'form'; render();
+    st.drawFrom = drawHash[1] ? decodeURIComponent(drawHash[1]) : '';
+    openMap();
+  } else render();
 })();

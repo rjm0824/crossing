@@ -60,7 +60,7 @@
     if (p.route && ROUTE_IDS.indexOf(p.route.id) !== -1) out.route = { id: p.route.id };
     else if (p.route) dropped.push('Route');
     if (p.myRoute && Array.isArray(p.myRoute.points)) {
-      var pts = p.myRoute.points.slice(0, 12).map(function (q) {
+      var pts = p.myRoute.points.slice(0, 30).map(function (q) {
         var lat = num(q.lat, -90, 90), lon = num(q.lon, -180, 180), name = txt(q.name, 40);
         return lat == null || lon == null ? null : { name: name || 'Point', lat: lat, lon: lon, stream: !!q.stream };
       });

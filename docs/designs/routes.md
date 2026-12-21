@@ -168,7 +168,7 @@ gone (decision 9) and the Plan page is a fourth place it opens from.
 4.  **My routes:** loaded and drawn routes, each with where it came from
     ("Loaded Dec 20 from a GPX file", "Drawn on the map").
 5.  **Ready-made routes:** checked routes starting near From, each stamped
-    "Checked by RJ against [chart], [date]".
+    "Captain-checked: [how], [date]" (RJ, Dec 21).
 6.  Two buttons: **Load a route file** and **Draw a new route** (today's
     drawing tool in `onboard.js`, with a 30-point limit).
 
@@ -481,7 +481,7 @@ Safari counts two bytes per character; step 1 measures it on RJ's iPhone):
 *   "Planning aid, not for navigation" on the sheet, the preview and every
     map.
 *   No bearings, headings or course-to-steer anywhere.
-*   Ready-made routes: "Checked by RJ against [chart], [date]". Loaded and
+*   Ready-made routes: "Captain-checked: [how], [date]" (RJ, Dec 21), which says where the route came from and promises nothing about it. Loaded and
     drawn routes: "Your route. Not checked by Crossing."
 *   No wording that promises safety, and no "recommended" or "best route". The sheet says "Ready-made
     routes".

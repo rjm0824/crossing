@@ -37,7 +37,8 @@
   var TRIP0 = store.get('trip');
   function pickedRouteId() {
     if (params.get('testroute') === '1') return 'test-boynton';
-    return (SETUP0 && SETUP0.route && SETUP0.route.id) || 'abaco';
+    var c = typeof routeChoice === 'function' ? routeChoice(SETUP0) : null;
+    return (c && c.id) || 'abaco';
   }
   // A hand-over link names its trip's route (routes step 2). A My routes id means
   // nothing here, so that trip shows "Route from the other device" for now.
@@ -174,7 +175,7 @@
   if (handIn && trip && trip.status === 'underway') handIn = null;     // a trip is already running here
   if (trip && trip.dir && trip.dir !== DIR) { location.replace(linkWith(trip.dir)); return; }
   // No trip and no direction in the address: the direction last picked (setup.route.dir).
-  if (!trip && !handIn && !params.has('trip') && SETUP0 && SETUP0.route && SETUP0.route.dir === 'home') { location.replace(linkWith('home') + (pickFromQr ? '#pick=' + pickFromQr : location.hash)); return; }
+  if (!trip && !handIn && !params.has('trip') && typeof routeChoice === 'function' && (routeChoice(SETUP0) || {}).dir === 'home') { location.replace(linkWith('home') + (pickFromQr ? '#pick=' + pickFromQr : location.hash)); return; }
 
   var map = null;
   function boatIcon() {
@@ -256,10 +257,7 @@
     text('whereVal', tr ? t(p) : LR.dest);
     text('whereSub', tr ? (homePort() ? 'Ends by itself back at your home port.' : 'Ends at your home port: set it below.')
       : 'from ' + ORIG + ' \u00b7 about ' + t(p).replace(' ', '\u00a0') + dayWord(p));
-    if (tr) { $('whereChange').removeAttribute('aria-expanded'); $('whereChange').removeAttribute('aria-controls'); show('dirBox', false); }
-    else { $('whereChange').setAttribute('aria-controls', 'dirBox'); $('whereChange').setAttribute('aria-expanded', String(!$('dirBox').hidden)); }
-    $('dirOver').setAttribute('aria-pressed', String(DIR === 'over'));
-    $('dirHome').setAttribute('aria-pressed', String(DIR === 'home'));
+    if (tr) $('whereBtn').removeAttribute('aria-haspopup'); else $('whereBtn').setAttribute('aria-haspopup', 'dialog');
     text('adjSum', TripEvents.adjustSummary({ overdueMs: o, leftAtMs: la, homePort: homePort(), hideHome: $('hideStart').checked }));
   }
   // " tomorrow" or " Sat" after a time that is not today (Batch 13).
@@ -316,25 +314,13 @@
   $('adjDone').onclick = function () { setAdj(false); $('adjBtn').focus(); };
   // Change: Crossing picks the direction (the page opens on that route);
   // Just tracking opens the options at Back by.
-  function dirName(d) { return LR.abaco ? DIRS[d].name : LiveRoute.forRoute(ROUTE, d, ABACO_G).name; }
-  text('dirOver', dirName('over'));
-  text('dirHome', dirName('home'));
-  $('whereChange').onclick = function () {
+  // Where to (routes step 4): the whole row opens the Where to sheet. Just tracking opens the options at Back by.
+  $('whereBtn').onclick = function () {
     if (TYPE === 'track') { setAdj(true); $('bbPlus').focus(); return; }
-    show('dirBox', $('dirBox').hidden);
-    $('whereChange').setAttribute('aria-expanded', String(!$('dirBox').hidden));
+    if (typeof WhereToSheet === 'undefined') return;
+    WhereToSheet.open({ from: 'live', current: { id: ROUTE_ID, dir: DIR },
+      onUse: function (id, dir) { location.href = linkWith(dir); } });
   };
-  function pickDir(d) {
-    if (d === DIR) { show('dirBox', false); $('whereChange').setAttribute('aria-expanded', 'false'); return; }
-    // Remembered in the setup (routes step 2: route = { id, dir }) for the next visit.
-    try {
-      var su = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null');
-      if (su) { su.route = su.route || { id: 'abaco' }; su.route.dir = d; localStorage.setItem('cx:beta:setup', JSON.stringify(su)); }
-    } catch (e) { /* the address still carries the direction */ }
-    location.href = linkWith(d);
-  }
-  $('dirOver').onclick = function () { pickDir('over'); };
-  $('dirHome').onclick = function () { pickDir('home'); };
   function showReady() {
     show('ready', true); show('live', false); show('ended', false);
     tripScreen(false);
@@ -348,7 +334,6 @@
     $('hideStart').checked = false;         // off by default (RJ, Dec 16); not remembered between trips
     odSteps = 0; laSteps = 0;
     show('inviteBox', !store.get('invite') && !PRACTICE_URL);
-    show('dirBox', false);
     setAdj(false);
     placeFirst();
     renderReady();

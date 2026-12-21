@@ -6,6 +6,16 @@
 // A saved trip opened from My Trips (row 14a): index.html?t=<id> plans that
 // trip's route and followers. mytrips.js is loaded only on pages that use it.
 const TRIP_PLAN = (typeof MyTrips !== 'undefined') ? MyTrips.get(new URLSearchParams(location.search).get('t') || '') : null;
+// The Plan page opens the way the Where to sheet saved (setup route = { id, dir }, routes step 4),
+// unless the address says (?trip=home) or a saved trip is open (?t=).
+(function () {
+  if (!document.getElementById('dirBar') || TRIP_PLAN) return;
+  const q = new URLSearchParams(location.search);
+  if (q.has('trip')) return;
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) {}
+  if (typeof routeChoice === 'function' && (routeChoice(s) || {}).dir === 'home') { q.set('trip', 'home'); location.replace(location.pathname + '?' + q.toString() + location.hash); }
+})();
 function readMySetup() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) {}
@@ -24,7 +34,7 @@ function readMySetup() {
     windRule: !!L,                                    // any wind over the max is CROSSABLE, once limits are saved
     // The chosen route (routes.js; row 9). Only Abaco is ready, so the Plan page's
     // points don't change yet; switching them comes with the Bimini presets.
-    route: (typeof routeById === 'function') ? routeById(TRIP_PLAN ? TRIP_PLAN.route : (s && s.route && s.route.id), s) : null,
+    route: (typeof routeById === 'function') ? routeById(TRIP_PLAN ? TRIP_PLAN.route : ((typeof routeChoice === 'function' ? routeChoice(s) : null) || {}).id, s) : null,
     // Plan page part A (row 11): the boat's name, the followers' first names
     // and the link to the captain's own papers folder (My Boat; https only).
     boatName: (typeof b.name === 'string' && b.name.trim()) ? b.name.trim().slice(0, 40) : 'My boat',
