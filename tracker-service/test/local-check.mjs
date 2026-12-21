@@ -214,5 +214,53 @@ check('trips already running are not affected by the cap', r.status === 200, r);
 await call('/v1/delete', { tripKey: c.tripKey });
 sql('DELETE FROM counters');
 
+// Routes step 3: the line, a whole-route change, and the line only when needed.
+{
+  const line = [[26.77, -80.03], [26.9, -79.5], [26.76, -77.33]];
+  let s3 = await call('/v1/start', startBody({ route: { ...route, line, points: [route.points[0], { ...route.points[1], stream: true }] } }));
+  check('start with a line is accepted', s3.status === 200, s3);
+  const k = s3.json;
+  r = await call('/v1/read', { familyKey: k.familyKey });
+  check('first read carries the line, routeV 1, the Gulf Stream tick', r.json.route.line?.length === 3 && r.json.routeV === 1
+    && r.json.routeT === 0 && r.json.route.points[1].stream === true, r.json);
+  r = await call('/v1/read', { familyKey: k.familyKey, haveRoute: 1 });
+  check('a follower holding version 1 gets no line', r.status === 200 && !('line' in r.json.route), r.json);
+  r = await call('/v1/read', { familyKey: k.familyKey, haveRoute: 'x' });
+  check('a bad haveRoute gets 400', r.status === 400, r);
+  const now3 = Date.now();
+  const newRoute = { name: 'West Palm to Stuart', dest: 'St Lucie Inlet', points: [route.points[0], { name: 'St Lucie Inlet', lat: 27.166, lon: -80.15 }],
+    line: [[26.77, -80.03], [27.0, -80.05], [27.166, -80.15]] };
+  const rc = { tripKey: k.tripKey, id: 'rc1', t: now3, route: newRoute, plannedArrival: now3 + 2 * HOUR, overdueAt: now3 + 3 * HOUR };
+  r = await call('/v1/route', rc);
+  check('a route change answers routeV 2', r.status === 200 && r.json.routeV === 2, r);
+  r = await call('/v1/route', rc);
+  check('the same route change again changes nothing', r.status === 200 && r.json.routeV === 2, r);
+  r = await call('/v1/read', { familyKey: k.familyKey, haveRoute: 1 });
+  check('a follower on version 1 gets the new route and its line', r.json.routeV === 2 && r.json.routeT === now3
+    && r.json.route.dest === 'St Lucie Inlet' && r.json.route.line.length === 3 && r.json.plannedArrival === now3 + 2 * HOUR, r.json);
+  // Review 1: a newer overdue time and destination, then an older route change arriving late.
+  await call('/v1/add', { tripKey: k.tripKey, items: [{ id: 'odn', t: now3 + 500, kind: 'overdue', value: now3 + 9 * HOUR },
+    { id: 'dn', t: now3 + 500, kind: 'dest', lat: 27.2, lon: -80.2, label: 'Newer spot' }] });
+  r = await call('/v1/route', { ...rc, id: 'rc-late', t: now3 + 1 });
+  check('the late change is stored (routeV 3)', r.status === 200 && r.json.routeV === 3, r);
+  r = await call('/v1/read', { familyKey: k.familyKey });
+  check('a late, older route change keeps the newer overdue time and destination', r.json.overdueAt === now3 + 9 * HOUR
+    && r.json.newDest?.name === 'Newer spot', r.json);
+  for (let i = 2; i <= 5; i++) await call('/v1/route', { ...rc, id: 'rc' + i, t: now3 + i });
+  r = await call('/v1/route', { ...rc, id: 'rc6', t: now3 + 6 });
+  check('the sixth route change gets 400 too_many', r.status === 400 && r.json.error === 'too_many', r);
+  r = await call('/v1/route', { ...rc, tripKey: 'f'.repeat(32), id: 'rc7' });
+  check('a route change for an unknown trip gets 404', r.status === 404, r);
+  await call('/v1/add', { tripKey: k.tripKey, items: [{ id: 'e3', t: Date.now(), kind: 'ended', value: 'arrived' }] });
+  r = await call('/v1/route', { ...rc, id: 'rc4', t: now3 + 4 });
+  check('a retry of the last stored change after the end is still answered as stored', r.status === 200, r);
+  r = await call('/v1/route', { ...rc, id: 'rc8', t: now3 + 8 });
+  check('a route change after the end gets 409 not_underway', r.status === 409 && r.json.error === 'not_underway', r);
+  r = await call('/v1/read', { familyKey: k.familyKey });
+  check('the arrived answer carries the line', r.json.status === 'arrived' && r.json.line?.length === 3, r.json);
+  await call('/v1/delete', { tripKey: k.tripKey });
+  sql('DELETE FROM counters');
+}
+
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);
