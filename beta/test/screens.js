@@ -6425,3 +6425,46 @@ SCENARIOS.push({ name: 'routes step 5: hand-over with no signal keeps "Route fro
   var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
   ok(t.routeOther === true, 'still waiting for the route');
 } });
+
+// ---- Routes step 5, gap tests (midnight run, Dec 21) ----
+// A spot picked on the map, about 3 nm off the route: one dashed "Direct line, not a route" leg.
+// overdueTest parks the practice boat halfway along Jupiter to Stuart, so the spot ahead is still ahead.
+SCENARIOS.push({ name: 'routes step 5: a map spot near the route gets one direct leg', size: 'phone', opts: rcOpts({ overdueTest: true }), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await page.waitForFunction(function () { return !!document.getElementById('destBtn'); });
+  await page.waitForTimeout(1500);    // a practice position first
+  await page.evaluate(function () { window.__maps = []; L.Map.addInitHook(function () { window.__maps.push(this); }); });
+  await page.evaluate(function () { document.getElementById('destBtn').click(); document.getElementById('destMapBtn').click(); });
+  await page.waitForFunction(function () { return window.__maps.length > 0; });
+  await page.waitForTimeout(300);
+  await page.evaluate(function () { var i = document.getElementById('destName'); i.value = 'Peck Lake'; i.dispatchEvent(new Event('input')); });
+  await page.evaluate(function () { window.__maps[window.__maps.length - 1].setView([27.12, -80.07], 11, { animate: false }); });
+  await page.waitForFunction(function () { return !document.getElementById('destSave').disabled; });
+  await page.waitForTimeout(200);
+  await page.click('#destSave');
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /Now heading to Peck Lake/.test(r.textContent); }, null, { timeout: 15000 });
+  ok(ROUTE_CALLS.length === 1, 'route calls: ' + ROUTE_CALLS.length);
+  var names = ROUTE_CALLS[0].route.points.map(function (p) { return p.name; });
+  ok(names[names.length - 1] === 'Peck Lake' && names[names.length - 2] === 'Direct line, not a route', 'points: ' + names.join('|'));
+  var last = ROUTE_CALLS[0].route.line[ROUTE_CALLS[0].route.line.length - 1];
+  ok(Math.abs(last[0] - 27.12) < 0.001 && Math.abs(last[1] + 80.07) < 0.001, 'line ends at the spot: ' + JSON.stringify(last));
+} });
+// The Abaco route, mid-crossing, changed to its other direction: the new route runs from the boat back to Palm Beach Inlet.
+SCENARIOS.push({ name: 'routes step 5: Abaco in the other direction mid-trip heads home from the boat', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])',
+    seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 20 } }, 'cx:beta:trip': rsTrip({ routeId: 'abaco', startedAt: Date.now() - 3 * 60e3 }) } }, run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await page.waitForFunction(function () { return !!document.getElementById('destBtn'); });
+  await page.waitForTimeout(1500);
+  await page.evaluate(function () { document.getElementById('destBtn').click(); document.getElementById('destRouteBtn').click(); });
+  await page.waitForSelector('#whereSheet .wt-row[data-id="abaco"]', { timeout: 5000 });
+  await page.click('#whereSheet .wt-row[data-id="abaco"]');
+  await page.click('#wtHome');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /Now heading to Palm Beach Inlet/.test(r.textContent); }, null, { timeout: 15000 });
+  ok(ROUTE_CALLS.length === 1, 'route calls: ' + ROUTE_CALLS.length);
+  var pts = ROUTE_CALLS[0].route.points, names = pts.map(function (p) { return p.name; });
+  ok(names[0] === 'Route changed here' && names[names.length - 1] === 'Palm Beach Inlet', 'points: ' + names.join('|'));
+  ok(names.indexOf('Green Turtle Cay') < 0 && names.indexOf('Guana Cay') < 0, 'nothing behind the boat: ' + names.join('|'));
+  ok(pts[0].lon > -79.9 && pts[0].lon < -77.4, 'starts out on the crossing at the boat: ' + pts[0].lon);
+} });

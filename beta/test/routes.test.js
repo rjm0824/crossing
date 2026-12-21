@@ -465,3 +465,19 @@ test('pointsForSend and copyOf keep the Abaco Gulf Stream marks (ocean)', () => 
   const cp = LV.copyOf({ id: 'a', name: 'A', points: [{ id: 'p1', name: 'GS', lat: 26.8, lon: -79.7, ocean: true }, { id: 'p2', name: 'B', lat: 26.9, lon: -79 }], line: [{ lat: 26.8, lon: -79.7 }, { lat: 26.9, lon: -79 }] });
   assert.strictEqual(cp.points[0].stream, true);
 });
+
+// Routes step 6, Task 1: a ready-made route is offered only with a captain's check stamp.
+test('every ready route carries a check stamp', () => {
+  const ctx = loadRoutes({});
+  const routes = vm.runInContext('ROUTES', ctx);
+  routes.filter(r => r.ready).forEach(r => {
+    assert.ok(r.checked && typeof r.checked.how === 'string' && r.checked.how.trim(), r.id + ': checked.how');
+    assert.match(String(r.checked.date), /^\d{4}-\d{2}-\d{2}$/, r.id + ': checked.date');
+  });
+});
+test('draft routes are never offered', () => {
+  const ctx = loadRoutes({});
+  const offered = vm.runInContext('readyRoutes(null)', ctx);
+  assert.ok(offered.every(r => r.ready), JSON.stringify(offered.map(r => [r.id, r.ready])));
+  assert.ok(!offered.some(r => r.id === 'ftl-bimini' || r.id === 'mia-bimini'), 'Bimini is not ready yet');
+});
