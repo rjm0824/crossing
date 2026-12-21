@@ -5774,14 +5774,30 @@ function rsCurvedRoutes() {
   var pts = [{ name: 'North Dock', lat: line[0][0], lon: line[0][1], stream: false }, { name: 'South Dock', lat: line[49][0], lon: line[49][1], stream: false }];
   return { v: 1, moved: true, routes: [{ id: 'rcurve1', name: 'Curvy test', source: 'gpx', file: 'curvy.gpx', createdAt: Date.now(), line: RLn.encode(line), points: pts }] };
 }
-PLAN_SCENARIOS.push({ name: 'routes step 2: Plan draws a My routes route\'s own line, tide not set', size: 'phone',
+PLAN_SCENARIOS.push({ name: 'routes step 2: Plan draws a My routes route\'s own line; Plan: a non-Abaco route shows a start tide and names its source', size: 'phone',
   opts: { seedExtra: { 'cx:beta:routes': rsCurvedRoutes(), 'cx:beta:setup': { boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'rcurve1', dir: 'over' }, followers: [] } } }, run: async function (h) {
   var page = h.page;
   await page.waitForFunction(function () { return typeof RT !== 'undefined' && RT.id === 'rcurve1'; }, null, { timeout: 10000 });
   var r = await page.evaluate(function () { return { n: RT.track.length, cum: RT.cum.slice(), total: RT.totalNm, wp: RT.wp.length }; });
   ok(r.n >= 45, 'line points: ' + r.n);
   ok(r.wp === 2 && r.cum[0] === 0 && Math.abs(r.cum[1] - r.total) < 0.01, 'cum: ' + JSON.stringify(r));
-  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Tide: not set for this route/.test(e.textContent); }, null, { timeout: 15000 });
+  // Routes step 4b: the start tide comes from the nearest NOAA station (Port of Palm Beach, about 1 nm).
+  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Port of Palm Beach tide \(NOAA station, \d+ nm away\)/.test(e.textContent); }, null, { timeout: 15000 });
+  ok(/PORT OF PALM BEACH TIDE/.test(await page.textContent('#tidePB')), 'chart title');
+  if (SHOTS) { await page.locator('#tidePB').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(SHOTS, 'plan-start-tide-phone.png') }); }
+  ok(!/not set/.test(await page.textContent('main')), 'no "not set" line');
+} });
+function rsOffshoreRoutes() {
+  var RLn = require('../js/route-line.js'), line = [[26.70, -79.72], [26.70, -79.40]];
+  var pts = [{ name: 'Mid Stream', lat: 26.70, lon: -79.72, stream: true }, { name: 'Far East', lat: 26.70, lon: -79.40, stream: false }];
+  return { v: 1, moved: true, routes: [{ id: 'roff1', name: 'Offshore test', source: 'gpx', file: 'off.gpx', createdAt: Date.now(), line: RLn.encode(line), points: pts }] };
+}
+PLAN_SCENARIOS.push({ name: 'Plan: a non-Abaco route with no station near its start shows the model estimate and says so', size: 'phone',
+  opts: { seedExtra: { 'cx:beta:routes': rsOffshoreRoutes(), 'cx:beta:setup': { boat: { name: 'My boat', cruiseKt: 26, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'roff1', dir: 'over' }, followers: [] } } }, run: async function (h) {
+  var page = h.page;
+  await page.waitForFunction(function () { var e = document.getElementById('tidePBTxt'); return e && /Mid Stream \(model estimate\)|Tide not available for Mid Stream/.test(e.textContent); }, null, { timeout: 15000 });
+  var t = await page.textContent('#tidePBTxt');
+  ok(/Mid Stream \(model estimate\)/.test(t), 'model words: ' + t);
 } });
 
 async function main() {
