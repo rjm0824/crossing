@@ -17,7 +17,7 @@ function initMap(){
   // Gulf Stream (ocean) points dark with a white edge; the others white with a dark edge.
   // Routes step 4b: the start is a bigger round mark and the finish a square, as on the Where to preview.
   RT.wp.forEach((p,i)=>{const pop=`<b>${esc(p.name)}</b><br>${Math.round(RT.cum[i])} nm from ${RT.abaco?'the inlet':'the start'}`;
-    if(i===RT.wp.length-1&&i>0)return L.marker([p.lat,p.lon],{keyboard:false,icon:L.divIcon({className:'rd-finish',iconSize:[16,16]})}).addTo(map).bindPopup(pop);
+    if(i===RT.wp.length-1&&i>0)return L.marker([p.lat,p.lon],{icon:L.divIcon({className:'rd-finish',iconSize:[16,16]})}).addTo(map).bindPopup(pop);
     L.circleMarker([p.lat,p.lon],i===0?{radius:8,className:'rd-start'}:{radius:5,color:p.ocean?'#fff':'#0B1D2C',weight:2,fillColor:p.ocean?'#0B1D2C':'#fff',fillOpacity:1}).addTo(map).bindPopup(pop);});
   map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
   // Radar (Batch 10): off until its button is tapped; a time slider under the map (js/radar.js).

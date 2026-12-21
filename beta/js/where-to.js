@@ -137,7 +137,9 @@ var WhereToSheet = (function () {
     body(head(draft ? 'New route' : route.name, true) +
       (draft && draft.note ? '<p class="wt-note">' + esc(draft.note) + '</p>' : '') +
       '<div class="wt-map" id="wtMap" aria-label="Map of ' + esc(route.name) + '" role="img"></div>' +
-      ((route.points || []).some(function (p) { return p.stream; }) ? '<p class="wt-key" id="wtKey"><span><i class="k-line"></i>Route</span><span><i class="k-stream"></i>Gulf Stream</span><span>Dots: where the weather is checked</span></p>' : '') +
+      '<p class="wt-key" id="wtKey"><span><i class="k-line"></i>Route</span>' +
+        ((route.points || []).some(function (p) { return p.stream; }) ? '<span><i class="k-stream"></i>Gulf Stream</span>' : '') +
+        '<span>Round mark: start. Square: finish. Dots: where the weather is checked.</span></p>' +
       '<p class="wt-stats" id="wtStats">' + esc(stats(route)) + '</p>' +
       '<p class="wt-check" id="wtCheck">' + esc(mine ? W.checkText(route) + ' ' + W.sourceText(route) + '.' : W.checkText(route)) + '</p>' +
       '<p class="wt-msg" id="wtMsg" role="alert" hidden></p>' +

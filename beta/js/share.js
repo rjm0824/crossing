@@ -57,14 +57,18 @@
         seasFt: num(L.seasFt, 1, 8), windKt: num(L.windKt, 5, 30), noNorthInStream: L.noNorthInStream !== false };
       if (lim.seasFt == null || lim.windKt == null) dropped.push('Limits'); else out.limits = lim;
     }
-    if (p.route && ROUTE_IDS.indexOf(p.route.id) !== -1) out.route = { id: p.route.id };
+    if (p.route && ROUTE_IDS.indexOf(p.route.id) !== -1) { out.route = { id: p.route.id }; if (p.route.dir === 'home') out.route.dir = 'home'; }
     else if (p.route) dropped.push('Route');
     if (p.myRoute && Array.isArray(p.myRoute.points)) {
       var pts = p.myRoute.points.slice(0, 30).map(function (q) {
         var lat = num(q.lat, -90, 90), lon = num(q.lon, -180, 180), name = txt(q.name, 40);
         return lat == null || lon == null ? null : { name: name || 'Point', lat: lat, lon: lon, stream: !!q.stream };
       });
-      if (pts.length >= 2 && pts.every(Boolean)) out.myRoute = { name: txt(p.myRoute.name, 40) || 'My route', points: pts };
+      if (pts.length >= 2 && pts.every(Boolean)) {
+        out.myRoute = { name: txt(p.myRoute.name, 40) || 'My route', points: pts };
+        // The id it had on the sending phone (a backup's trips name it; routes step 4b).
+        if (p.k === 'b' && typeof p.myRoute.from === 'string' && /^[a-z0-9-]{1,30}$/.test(p.myRoute.from)) out.myRoute.from = p.myRoute.from;
+      }
       else dropped.push('Your own route points');
     }
     if (out.route && out.route.id === 'mine' && !out.myRoute) { delete out.route; dropped.push('Route'); }
@@ -98,15 +102,20 @@
     if (!c || !c.id || (c.id !== 'mine' && ROUTE_IDS.indexOf(c.id) !== -1)) return null;
     var r = c.id === 'mine' ? (typeof MyRoutes !== 'undefined' && MyRoutes.get('mine')) || s.myRoute : (typeof MyRoutes !== 'undefined' ? MyRoutes.get(c.id) : null);
     if (!r || !Array.isArray(r.points) || r.points.length < 2) return null;
-    return { name: r.name || 'My route', points: r.points.slice(0, 30).map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }) };
+    return { name: r.name || 'My route', from: c.id, points: r.points.slice(0, 30).map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }) };
   }
   // Receiving: the shared check points become a saved route (source 'shared') and the setup's route.
   // If My routes can't take it (50 routes, storage full), the older 'mine' route still carries it.
+  // The same link opened twice reuses the route it saved the first time (review 4b #3).
   function savedRoute(d) {
-    if (!d.myRoute || !d.route || d.route.id !== 'mine' || typeof MyRoutes === 'undefined') return d.route;
-    var res = MyRoutes.save({ name: d.myRoute.name, source: 'shared', points: d.myRoute.points,
+    if (!d.myRoute || !d.route || d.route.id !== 'mine' || typeof MyRoutes === 'undefined') return { route: d.route };
+    var key = function (pts) { return JSON.stringify((pts || []).map(function (p) { return [p.name, p.lat, p.lon, !!p.stream]; })); };
+    var same = MyRoutes.list().filter(function (r) { return r.source === 'shared' && r.name === d.myRoute.name && key(r.points) === key(d.myRoute.points); })[0];
+    var res = same ? { ok: true, id: same.id } : MyRoutes.save({ name: d.myRoute.name, source: 'shared', points: d.myRoute.points,
       line: d.myRoute.points.map(function (p) { return [p.lat, p.lon]; }) });
-    return res.ok ? { id: res.id } : d.route;
+    var route = res.ok ? { id: res.id } : { id: 'mine' };
+    if (d.route.dir === 'home') route.dir = 'home';
+    return { route: route, res: res };
   }
   function current() {
     var s = S.load() || {}, b = s.boat || {};
@@ -116,9 +125,12 @@
     // The route in use (routes step 4b): a ready-made route by its id; your own route
     // (My routes, or the older drawn one) as its check points, up to 30, with Stream ticks.
     var mine = myRouteOut(s);
-    if (mine) { share.route = { id: 'mine' }; share.myRoute = mine; }
-    else if (s.route && s.route.id && ROUTE_IDS.indexOf(s.route.id) !== -1) share.route = { id: s.route.id };
+    var choice = typeof routeChoice === 'function' ? routeChoice(s) : s.route;
+    if (mine) { share.route = { id: 'mine' }; share.myRoute = { name: mine.name, points: mine.points }; }
+    else if (choice && choice.id && ROUTE_IDS.indexOf(choice.id) !== -1) share.route = { id: choice.id };
+    if (share.route && choice && choice.dir === 'home') share.route.dir = 'home';   // the way goes too (review 4b #7)
     var backup = JSON.parse(JSON.stringify(share));
+    if (mine) backup.myRoute.from = mine.from;
     backup.k = 'b';
     Object.assign(backup.boat, pick(b, ['name', 'make', 'colour', 'marina', 'papers']));
     if (!mine && s.myRoute) backup.myRoute = s.myRoute;
@@ -209,22 +221,27 @@
         if (d.route) keys.push('route');
         var parts = { boat: d.boat, prefilled: 'friend', prefilledKeys: keys };
         if (d.limits) parts.limits = d.limits;
-        if (d.route) parts.route = savedRoute(d);
-        if (d.myRoute) parts.myRoute = d.myRoute;
+        var got = d.route ? savedRoute(d) : null;
+        if (got) parts.route = got.route;
+        // The older drawn-route place only when My routes couldn't take it (review 4b #1).
+        if (d.myRoute && got && got.route.id === 'mine') parts.myRoute = d.myRoute;
         ok = S.save(parts);
       } else {
         var old = (had && Array.isArray(had.followers)) ? had.followers : [];
         var phoneOf = function (n) { var f = old.find(function (x) { return x && x.name === n; }); return f && f.phone ? f.phone : ''; };
         var parts2 = { boat: d.boat };
         if (d.limits) parts2.limits = d.limits;
-        if (d.route) parts2.route = savedRoute(d);
-        if (d.myRoute) parts2.myRoute = d.myRoute;
+        var got = d.route ? savedRoute(d) : null;
+        if (got) parts2.route = got.route;
+        if (d.myRoute && got && got.route.id === 'mine') parts2.myRoute = d.myRoute;
         if (d.followers) parts2.followers = d.followers.map(function (n) { return { name: n, phone: phoneOf(n) }; });
         ok = S.save(parts2);
         if (ok && d.prefs && Object.keys(d.prefs).length) {
           try { var pr = JSON.parse(localStorage.getItem('cx:beta:prefs') || 'null') || {}; localStorage.setItem('cx:beta:prefs', JSON.stringify(Object.assign(pr, d.prefs, { savedAt: Date.now() }))); } catch (e) {}
         }
-        if (ok && d.trips) d.trips.forEach(function (t) { MyTrips.upsert(t); });
+        // Trips on the route that came across now name its id on this phone (review 4b #2).
+        var from = d.myRoute && d.myRoute.from, to = got && got.route.id;
+        if (ok && d.trips) d.trips.forEach(function (t) { MyTrips.upsert(from && to && t.route === from ? Object.assign({}, t, { route: to }) : t); });
       }
       if (!ok) { $('openMsg').textContent = 'Couldn’t save on this device. Check that private browsing is off.'; return; }
       history.replaceState(null, '', location.pathname);
@@ -235,7 +252,7 @@
       a.textContent = kind === 's' ? 'Continue in Setup' : 'Open my plan';
       var p = document.createElement('p'); p.className = 'note';
       p.textContent = (kind === 's' ? 'Saved on this device. To share trips with family you also need an invite code: ask RJ for an invite to share trips.' : 'Saved on this device.') +
-        (d.myRoute && d.route && d.route.id === 'mine' ? ' ' + SHARED_NOTE : '');
+        (got && got.res ? ' ' + (got.res.ok ? SHARED_NOTE : got.res.message + ' The route was kept in Setup instead.') : '');
       $('openMsg').append(p, a);
     };
     $('openCancel').onclick = function () { history.replaceState(null, '', location.pathname); location.reload(); };

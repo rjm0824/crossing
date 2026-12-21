@@ -2,10 +2,12 @@ const tideCache={};
 // station: a NOAA station id (routes step 4b: the start tide); Lake Worth Pier when left out.
 async function noaaTides(day,station){
   const sid=station||NOAA_TIDE_STATION,key=day+'/'+sid;
+  if(tideCache[key]===false)throw new Error('no tides');   // a failure is remembered for the day (review 4b #6)
   if(tideCache[key])return tideCache[key];
   const prev=etDate(new Date(etTime(day,12).getTime()-86400e3)).replace(/-/g,'');
   const u=`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&application=goofnoff_crossing&begin_date=${prev}&range=72&datum=MLLW&station=${encodeURIComponent(sid)}&time_zone=lst_ldt&units=english&interval=hilo&format=json`;
-  const j=await getJSON(u);if(!j.predictions)throw new Error('no tides');
+  let j=null;try{j=await getJSON(u);}catch(e){if(station)tideCache[key]=false;throw e;}
+  if(!j.predictions){if(station)tideCache[key]=false;throw new Error('no tides');}
   const ev=j.predictions.map(p=>{const [dd,tt]=p.t.split(' ');const [h,m]=tt.split(':').map(Number);return {type:p.type,ft:parseFloat(p.v),ms:etTime(dd,h+m/60).getTime()};}).sort((a,b)=>a.ms-b.ms);
   return tideCache[key]=ev;
 }

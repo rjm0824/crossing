@@ -6204,6 +6204,30 @@ SCENARIOS.push({ name: 'Share: a My route travels as its check points; opening i
   ok(got[0].length === 1 && got[0][0].source === 'shared' && got[0][0].name === 'Bimini run', 'saved: ' + JSON.stringify(got[0].map(function (r) { return [r.source, r.name]; })));
   ok(got[1].id === got[0][0].id, 'setup route: ' + JSON.stringify(got[1]));
   ok(/Shared as check points\. Load the route file for the full line\./.test(await page.textContent('#openMsg')), 'note: ' + await page.textContent('#openMsg'));
+  // Review 4b #1 and #3: opening the link again reuses the route, and Setup adds no second copy.
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  await page.goto(page.url().replace(/[^\/]*$/, 'setup.html').replace(/#.*$/, ''), { waitUntil: 'load' });
+  await page.waitForTimeout(500);
+  var all = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.map(function (r) { return r.source + ':' + r.name; }); });
+  ok(all.length === 1, 'one saved route after opening twice and Setup: ' + JSON.stringify(all));
+} });
+SCENARIOS.push({ name: 'Back up: the route in use comes back with its trips still on it, and the way it goes (review 4b #2, #7)', size: 'phone',
+  opts: { noTrip: true, file: 'share.html', waitFor: '#backupBtn', seed: { 'cx:beta:routes': WT_ROUTES,
+    'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'rbimini', dir: 'home' } } } }, run: async function (page) {
+  await page.evaluate(function () {
+    var day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    localStorage.setItem('cx:beta:trips', JSON.stringify([]));
+    MyTrips.upsert({ name: 'Bimini Saturday', route: 'rbimini', home: false, date: day, followers: [] });
+  });
+  await page.click('#backupBtn'); await page.waitForSelector('#linkText');
+  var link = await page.inputValue('#linkText');
+  await page.evaluate(function () { localStorage.clear(); });
+  await page.goto(link, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+  await page.click('#openUse'); await page.waitForTimeout(300);
+  var got = await page.evaluate(function () { return { routes: JSON.parse(localStorage.getItem('cx:beta:routes')).routes, setup: JSON.parse(localStorage.getItem('cx:beta:setup')).route, trips: MyTrips.upcoming() }; });
+  ok(got.routes.length === 1 && got.setup.id === got.routes[0].id && got.setup.dir === 'home', 'setup route: ' + JSON.stringify(got.setup));
+  ok(got.trips.length === 1 && got.trips[0].route === got.routes[0].id, 'trip route: ' + JSON.stringify(got.trips.map(function (t) { return t.route; })));
 } });
 SCENARIOS.push({ name: 'Share: a ready-made route goes by its id only', size: 'phone',
   opts: { noTrip: true, file: 'share.html', waitFor: '#shareBtn', seed: { 'cx:beta:setup': { v: 1, boat: { cruiseKt: 28 }, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {

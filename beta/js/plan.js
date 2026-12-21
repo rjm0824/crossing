@@ -253,7 +253,7 @@ async function renderTFF(o){
     if(!done){const mpt=FC.route[0],mlv=mpt?modelLevel(mpt):()=>null,w=TideStations.startText(s0.name,{model:true});
       if(mpt&&drawTideCurve($('tidePB'),w.title,mlv,modelEvents(mpt,DAY),DAY,sev)){const t=tideAt(mpt,DAY);startLine=w.line+(t&&t!=='–'?': '+t:'');nowPB=nowTxt(mlv,false);done=true;}}
     if(!done){$('tidePB').innerHTML='';startLine=TideStations.startText(s0.name,{}).line;}
-    $('tidePB').setAttribute('aria-label',s0.name+' tide curve');
+    $('tidePB').setAttribute('aria-label',done?s0.name+' tide curve':startLine);
   }
   else try{const ev=await noaaTides(DAY);const d0=etTime(DAY,0).getTime(),d1=etTime(DAY,24).getTime();
     tideTxt=ev.filter(e=>e.ms>=d0&&e.ms<d1).map(x=>`${x.type==='H'?'High':'Low'} ${fmtT(new Date(x.ms))}`).join(' · ');
