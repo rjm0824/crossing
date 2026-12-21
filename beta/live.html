@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/app.css?v=i12b">
 <link rel="stylesheet" href="css/tips.css?v=w6d">
 <link rel="stylesheet" href="css/views.css?v=i12b">
+<link rel="stylesheet" href="css/where-to.css?v=r3">
 <style>
 .tp .seg.segsm{flex:none}
 .tp .seg.segsm button{flex:none;min-height:44px;padding:0 10px;font-size:14px}
@@ -60,22 +61,15 @@
       <button type="button" id="typeCross" role="radio" aria-checked="true">Crossing</button>
       <button type="button" id="typeTrack" role="radio" aria-checked="false">Just tracking</button>
     </div>
-    <!-- Where to (Crossing) or Back by (Just tracking), with Change -->
-    <div class="where">
-      <div class="whereText">
-        <span class="whereLabel" id="whereLabel">Where to</span>
+    <!-- Where to (Crossing) or Back by (Just tracking): the whole row is the button (routes step 4) -->
+    <button type="button" class="where whereBtn" id="whereBtn" aria-haspopup="dialog">
+      <span class="whereText t">
+        <span class="whereLabel lbl" id="whereLabel">Where to</span>
         <b class="whereVal" id="whereVal"></b>
-        <span class="small" id="whereSub"></span>
-      </div>
-      <button type="button" class="linkbtn" id="whereChange" aria-describedby="whereLabel">Change</button>
-    </div>
-    <div id="dirBox" class="dirBox" hidden>
-      <span class="small">Which way? The page opens on that route.</span>
-      <div class="destPlaces">
-        <button type="button" id="dirOver" aria-pressed="false"></button>
-        <button type="button" id="dirHome" aria-pressed="false"></button>
-      </div>
-    </div>
+        <small id="whereSub"></small>
+      </span>
+      <span class="wchev" aria-hidden="true">›</span>
+    </button>
     <!-- First trip on this device: only what is missing shows here (RJ, Dec 17) -->
     <div id="firstSlot" class="firstSlot">
       <div id="nameWrap" class="field">
@@ -395,9 +389,12 @@
 <script src="js/radar.js?v=p15b"></script>
 <script src="js/boaticons.js?v=t12b"></script>
 <script src="js/route-line.js?v=r1"></script>
+<script src="js/gpx-import.js?v=r1"></script>
 <script src="js/my-routes.js?v=r1"></script>
 <script src="js/routes.js?v=r2"></script>
 <script src="js/live-route.js?v=r2"></script>
+<script src="js/where-to-data.js?v=r3"></script>
+<script src="js/where-to.js?v=r3"></script>
 <script src="js/setup.js?v=t12b"></script>
 <script src="js/tripmap.js?v=t12b"></script>
 <script src="js/qrcode.js?v=qr1"></script>

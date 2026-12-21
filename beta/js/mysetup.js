@@ -6,6 +6,16 @@
 // A saved trip opened from My Trips (row 14a): index.html?t=<id> plans that
 // trip's route and followers. mytrips.js is loaded only on pages that use it.
 const TRIP_PLAN = (typeof MyTrips !== 'undefined') ? MyTrips.get(new URLSearchParams(location.search).get('t') || '') : null;
+// The Plan page opens the way the Where to sheet saved (setup route = { id, dir }, routes step 4),
+// unless the address says (?trip=home) or a saved trip is open (?t=).
+(function () {
+  if (!document.getElementById('dirBar') || TRIP_PLAN) return;
+  const q = new URLSearchParams(location.search);
+  if (q.has('trip')) return;
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) {}
+  if (s && s.route && s.route.dir === 'home') { q.set('trip', 'home'); location.replace(location.pathname + '?' + q.toString() + location.hash); }
+})();
 function readMySetup() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('cx:beta:setup') || 'null'); } catch (e) {}

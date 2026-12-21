@@ -5965,6 +5965,58 @@ SCENARIOS.push({ name: 'Load a route file: not a GPX shows "This doesn\'t look l
   } });
 })();
 
+// ---- Routes step 4, Task 4: Where to on Live and the Plan page ----
+SCENARIOS.push({ name: 'Live: the Where to row opens the sheet; picking a My route and Use reloads on it', size: 'phone',
+  opts: { noTrip: true, waitFor: '#whereBtn', seed: { 'cx:beta:routes': WT_ROUTES } }, run: async function (page) {
+  await page.waitForSelector('#ready:not([hidden])');
+  ok(/Green Turtle/.test(await page.textContent('#whereVal')), 'starts on Abaco');
+  await page.click('#whereBtn');
+  await page.waitForSelector('#whereSheet[open]');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'where-to-live-phone.png') });
+  await page.click('.wt-row[data-id="rbimini"]');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { var e = document.getElementById('whereVal'); return e && /Alice Town/.test(e.textContent); }, null, { timeout: 10000 });
+  var su = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:setup')).route; });
+  ok(su.id === 'rbimini' && su.dir === 'over', 'setup route ' + JSON.stringify(su));
+} });
+SCENARIOS.push({ name: 'Live: during a trip the Where to row is not on screen', size: 'phone', opts: {}, run: async function (page) {
+  ok(!(await page.isVisible('#whereBtn')), 'Where to row visible during a trip');
+} });
+SCENARIOS.push({ name: 'Live: setup route { abaco, home } with no ?trip opens the crossing home', size: 'phone',
+  opts: { noTrip: true, waitFor: '#whereBtn', seed: { 'cx:beta:setup': { done: true, route: { id: 'abaco', dir: 'home' } } } }, run: async function (page) {
+  await page.waitForFunction(function () { return /trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForSelector('#ready:not([hidden])');
+  ok(/Palm Beach/.test(await page.textContent('#whereVal')), 'where: ' + await page.textContent('#whereVal'));
+} });
+SCENARIOS.push({ name: 'Live: Just tracking still opens Back by from the row', size: 'phone', opts: { noTrip: true, waitFor: '#whereBtn' }, run: async function (page) {
+  await page.waitForSelector('#ready:not([hidden])');
+  await page.click('#typeTrack');
+  await page.click('#whereBtn');
+  ok(!(await page.$('#whereSheet[open]')), 'sheet opened for Just tracking');
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'bbPlus'; }), 'focus on Back by');
+} });
+PLAN_SCENARIOS.push({ name: 'Plan: the route bar opens the sheet; Use reloads the Plan page on that way', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.click('#routeBtn');
+  await page.waitForSelector('#whereSheet[open]');
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.click('#wtHome');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { return /trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForSelector('#routeBtn');
+  ok(/Crossing home/i.test(await page.textContent('#routeBtn')), 'bar: ' + await page.textContent('#routeBtn'));
+} });
+PLAN_SCENARIOS.push({ name: 'Plan: the flip is remembered, so the page opens that way next time', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.click('#flipBtn');
+  await page.waitForFunction(function () { return /trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForSelector('#flipBtn');
+  await page.click('#flipBtn');
+  await page.waitForFunction(function () { return !/trip=home/.test(location.search); }, null, { timeout: 10000 });
+  await page.waitForTimeout(800);
+  ok(!/trip=home/.test(await page.evaluate(function () { return location.search; })), 'flipped back to over and stayed');
+} });
+
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };

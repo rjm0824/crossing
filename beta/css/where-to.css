@@ -39,6 +39,6 @@ dialog.wt::backdrop{background:rgba(14,36,51,.45)}
 .whereBtn .lbl{display:block;font-size:13px;color:var(--soft)}
 .whereBtn b{display:block;font-size:19px;overflow-wrap:anywhere}
 .whereBtn small{display:block;font-size:13px;color:var(--soft)}
-.whereBtn .chev{font-size:26px;color:var(--accent)}
+.whereBtn .wchev{font-size:26px;color:var(--accent)}
 .whereBtn:disabled{border-color:var(--line);cursor:default}
-.whereBtn:disabled .chev{display:none}
+.whereBtn:disabled .wchev{display:none}

@@ -231,6 +231,8 @@ header{flex-wrap:wrap}
 .routeline{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .routeline .rt{font-size:16px;font-weight:600;min-width:0}
 .routeline .rt small{display:block;color:var(--soft);font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.routeline .rtBtn{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;min-height:44px;background:none;border:0;border-radius:10px;padding:4px 22px 4px 4px;margin:-4px 0 -4px -4px;color:inherit;font:inherit;text-align:left;cursor:pointer;position:relative}
+.routeline .rtBtn .wchev{position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:24px;color:var(--accent)}
 .routeline .flip{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--edge);background:var(--field);color:var(--accent);font-weight:700;font-size:14px;text-decoration:none}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .tiles:empty{display:none}
@@ -287,6 +289,8 @@ header{flex-wrap:wrap}
 .tp #ready .whereLabel{font-size:14px;color:var(--soft)}
 .tp #ready .whereVal{font-size:20px;font-weight:700;line-height:1.25}
 .tp #ready .where .linkbtn{flex:none}
+.tp #ready .where.whereBtn{align-items:center;border:2px solid var(--accent);background:var(--tint);color:var(--ink);text-align:left;width:100%;font:inherit;cursor:pointer;padding:10px 10px 10px 14px}
+.tp #ready .whereBtn small{font-size:14px;color:var(--soft)}
 .tp #ready .dirBox,.tp #ready .firstSlot,.tp #ready .field,.tp #ready .hpWrapBox{display:flex;flex-direction:column;gap:8px}
 .tp #ready .firstSlot{gap:12px}
 .tp #ready .firstSlot:empty,.tp #ready #nameSlot:empty,.tp #ready #inviteSlot:empty,.tp #ready #hpSlot:empty{display:none}
