@@ -6,6 +6,8 @@
 
 **Architecture:** All app work is in `beta/`. The tracker already accepts and returns the line and route changes (step 3, rjm0824/crossing#103): `/v1/start` takes `route.line`, `POST /v1/route` changes the route, `/v1/read` takes `haveRoute` and answers `route`, `routeV`, `routeT`. Step 5 is the app side only: Live sends the line and route changes, the family page and the second device read them. No tracker code changes.
 
+**As built (Dec 21):** the route-change pieces (nearLine, fromBoat, directLeg, routeChange, DIRECT_NAME) live in `beta/js/live-route.js` as `LiveRoute.*`, not TripEvents; a waiting change is kept in `trip.routePending`, not the send queue.
+
 **Tech Stack:** Plain ES5 browser scripts (IIFE modules with `module.exports` for tests), Leaflet maps, `node --test` unit tests, Playwright screen suite (`beta/test/screens.js`).
 
 **Spec:** `docs/designs/routes.md` revision 5: "During a trip", "Hide my home", "Family page", "Second device", and Build steps row 5.
@@ -84,7 +86,7 @@
 - Produces: `TripEvents.nearLine(boat:{lat,lon}, line:[{lat,lon}], maxNm=2) -> { ok: boolean, index: number }` (index of the nearest line point).
 - Produces: `TripEvents.fromBoat(line:[{lat,lon}], points, index) -> { line, points }` (line from the nearest point on; check points behind the boat dropped; first point named "Route changed here").
 - Produces: `TripEvents.routeChange(trip, route, boat, now, opts) -> { body, plannedArrival, overdueAt, endRule } | { error: 'far' }` (route is cut with `fromBoat` before anything else) where `body` is the `/v1/route` body `{tripKey, id, t, route:{name, points, line, dest, cruiseKt}, plannedArrival, overdueAt}`. `id` is a random 16-hex id per change so a resend is idempotent.
-- Produces: `TripEvents.directLeg(line:[{lat,lon}], spot:{name,lat,lon}, maxNm=10) -> { line, legFrom: number, legNm } | null` (route line up to its point nearest the spot, then the spot; null when the leg is 10 nm or more). The spot change sends this as a route change with `source: 'direct'`, so family draw the leg dashed with "Direct line, not a route".
+- Produces: `TripEvents.directLeg(line:[{lat,lon}], spot:{name,lat,lon}, maxNm=10) -> { line, legFrom: number, legNm } | null` (route line up to its point nearest the spot, then the spot; null when the leg is 10 nm or more). The spot change sends this as a route change with `source: 'direct'`, so family draw the leg dashed. The tracker keeps only name, lat, lon and stream on points, so the leg is marked by the check point where it starts, named "Direct line, not a route" (`TripEvents.DIRECT_NAME`); no tracker change.
 - Produces: queue item `{ kind: 'route', id, body }`; newest `t` wins, so only the latest queued route item is kept.
 
 - [ ] **Step 1: Failing tests** in `trip.test.js`:
