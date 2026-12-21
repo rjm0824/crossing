@@ -153,3 +153,28 @@ test('a My routes entry keeps where it came from', () => {
   assert.strictEqual(r.copyOf, 'West Palm → Abaco');
   assert.strictEqual(typeof r.createdAt, 'number');
 });
+
+test('summary, time and fuel, and the trip home starts where the route says', () => {
+  assert.match(WT.summary(BIMINI, 'over'), /^From Government Cut · \d+ nm$/);
+  assert.match(WT.summary(BIMINI, 'home'), /^From Alice Town/);
+  const ab = Object.assign({}, ABACO, { home: { from: 'Guana Cay' } });
+  assert.match(WT.summary(ab, 'home'), /^From Guana Cay/);
+  assert.deepStrictEqual(WT.timeFuel(56, { cruiseKt: 28, burnGph: 30 }), { time: 'about 2 h 00 at 28 kt', fuel: 'about 60 gal' });
+  assert.deepStrictEqual(WT.timeFuel(14, { cruiseKt: 28 }), { time: 'about 30 min at 28 kt', fuel: '' });
+  assert.deepStrictEqual(WT.timeFuel(14, null), { time: '', fuel: '' });
+});
+test('gpxOf writes a file our own reader loads back', () => {
+  const GI = require('../js/gpx-import.js');
+  const r = route('r2', 'Bimini & back', [pt('Government Cut', 25.7625, -80.1265), pt('Mid', 25.74, -79.7, true), pt('Alice Town', 25.726, -79.298)]);
+  const back = GI.read(WT.gpxOf(r));
+  assert.strictEqual(back.ok, true);
+  assert.strictEqual(back.choices[0].name, 'Bimini & back');
+  assert.deepStrictEqual(back.choices[0].named.map(p => p.name), ['Government Cut', 'Mid', 'Alice Town']);
+  assert.strictEqual(WT.fileName('Bimini & back!'), 'Bimini-back.gpx');
+});
+test('choiceRows lists name, nm and points', () => {
+  const GI = require('../js/gpx-import.js');
+  const rows = WT.choiceRows(GI.read(fs.readFileSync(path.join(__dirname, 'gpx', 'two-routes.gpx'), 'utf8')).choices);
+  assert.strictEqual(rows.length, 2);
+  rows.forEach(r => { assert.ok(r.name); assert.ok(r.nm >= 0); assert.ok(r.points >= 2); });
+});

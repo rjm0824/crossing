@@ -108,3 +108,54 @@ var WhereTo = (function () {
            sourceText: sourceText, checkText: checkText, useRoute: useRoute, distNm: distNm };
 })();
 if (typeof module !== 'undefined') module.exports = WhereTo;
+
+// ---- Shared helpers for the sheet (routes step 4) ----
+(function (W) {
+  'use strict';
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]; }); }
+  // A route's line as [[lat, lon], ...], from routes.js's track.
+  function lineOf(route) {
+    var t = route && route.track && route.track.length >= 2 ? route.track : (route && route.points) || [];
+    return t.map(function (p) { return Array.isArray(p) ? [p[0], p[1]] : [p.lat, p.lon]; });
+  }
+  function lengthNm(route) {
+    var l = lineOf(route), n = 0;
+    for (var i = 1; i < l.length; i++) n += W.distNm({ lat: l[i - 1][0], lon: l[i - 1][1] }, { lat: l[i][0], lon: l[i][1] });
+    return n;
+  }
+  // "From Palm Beach Inlet · 168 nm" (or reversed: from the far end, or from the trip home's own start).
+  function ends(route, dir) {
+    var p = route.points || [], a = p[0] ? p[0].name : 'Start', b = p.length ? p[p.length - 1].name : 'Finish';
+    if (dir === 'home') return { from: (route.home && route.home.from) || b, to: a };
+    return { from: a, to: b };
+  }
+  function summary(route, dir) {
+    return 'From ' + ends(route, dir).from + ' \u00b7 ' + Math.round(lengthNm(route)) + ' nm';
+  }
+  // "about 6 h 10 at 28 kt" and "about 140 gal", when the boat's speed and burn are set.
+  function timeFuel(nm, boat) {
+    var kt = boat && +boat.cruiseKt, gph = boat && +boat.burnGph, out = { time: '', fuel: '' };
+    if (kt > 0) {
+      var mins = Math.round(nm / kt * 60), h = Math.floor(mins / 60), m = mins % 60;
+      out.time = 'about ' + (h ? h + ' h ' + (m < 10 ? '0' : '') + m : m + ' min') + ' at ' + kt + ' kt';
+      if (gph > 0) out.fuel = 'about ' + Math.round(nm / kt * gph) + ' gal';
+    }
+    return out;
+  }
+  // A GPX file of the route, the same shape map.js writes: check points as wpt, the line as rte.
+  function gpxOf(route) {
+    var wps = (route.points || []).map(function (p) { return '<wpt lat="' + p.lat + '" lon="' + p.lon + '"><name>' + esc(p.name) + '</name></wpt>'; }).join('\n');
+    var pts = lineOf(route).map(function (p, i) { return '  <rtept lat="' + p[0] + '" lon="' + p[1] + '"><name>GNO' + ('00' + (i + 1)).slice(-3) + '</name></rtept>'; }).join('\n');
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Crossing" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+      wps + '\n<rte><name>' + esc(route.name) + '</name>\n' + pts + '\n</rte>\n</gpx>\n';
+  }
+  function fileName(name) { return (String(name || 'route').replace(/[^A-Za-z0-9 _-]+/g, ' ').trim().replace(/\s+/g, '-') || 'route') + '.gpx'; }
+  W.esc = esc; W.lineOf = lineOf; W.lengthNm = lengthNm; W.ends = ends; W.summary = summary;
+  W.timeFuel = timeFuel; W.gpxOf = gpxOf; W.fileName = fileName;
+})(WhereTo);
+// The pick list for a file with several routes: name, length and number of points.
+WhereTo.choiceRows = function (choices) {
+  return (choices || []).map(function (c) {
+    return { name: c.name, nm: Math.round(WhereTo.lengthNm({ track: c.line })), points: c.line.length };
+  });
+};

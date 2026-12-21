@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Where to sheet (test page)</title>
+<link rel="stylesheet" href="../css/look.css">
+<script src="../js/sun.js"></script>
+<script src="../js/look.js"></script>
+<link rel="stylesheet" href="../css/where-to.css">
+<style>body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;padding:16px}</style>
+</head>
+<body>
+<!-- Test page only (beta/test/screens.js): the Where to sheet on its own. -->
+<button type="button" class="whereBtn" id="opener"><span class="t"><span class="lbl">Where to</span><b>Open the sheet</b></span><span class="chev" aria-hidden="true">›</span></button>
+<script src="../js/settings.js"></script>
+<script src="../js/route-line.js"></script>
+<script src="../js/gpx-import.js"></script>
+<script src="../js/my-routes.js"></script>
+<script src="../js/routes.js"></script>
+<script src="../js/where-to-data.js"></script>
+<script src="../js/where-to.js"></script>
+<script>
+window.__used = null; window.__drawn = undefined;
+document.getElementById('opener').onclick = function () {
+  WhereToSheet.open({ from: 'test', current: { id: 'abaco', dir: 'over' },
+    onUse: function (id, dir) { window.__used = { id: id, dir: dir }; },
+    onDraw: function (copyId) { window.__drawn = copyId; } });
+};
+</script>
+</body>
+</html>

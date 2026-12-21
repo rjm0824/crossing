@@ -5840,6 +5840,85 @@ async function main() {
   process.exit(fails ? 1 : 0);
 }
 
+// ---- Routes step 4: the Where to sheet (beta/test/where-to-page.html) ----
+var WT_ROUTES = { v: 1, routes: [{ id: 'rbimini', name: 'Bimini run', source: 'file', file: 'bimini.gpx', copyOf: null, createdAt: Date.UTC(2026, 11, 20, 15),
+  line: 'svf|Cru`hNrkCshrAnvAoomA', points: [{ name: 'Government Cut', lat: 25.7625, lon: -80.1265, stream: false }, { name: 'Alice Town', lat: 25.726, lon: -79.298, stream: false }] }] };
+var WT_SEED = { 'cx:beta:routes': WT_ROUTES, 'cx:beta:recent': [{ id: 'abaco', dir: 'home', t: 1 }],
+  'cx:beta:setup': { done: true, boat: { cruiseKt: 28, burnGph: 30 }, route: { id: 'abaco', dir: 'over' } } };
+function wtOpts(extra) { return Object.assign({ noTrip: true, file: 'test/where-to-page.html', waitFor: '#opener', seed: WT_SEED }, extra || {}); }
+async function wtOpen(page) { await page.click('#opener'); await page.waitForSelector('#whereSheet[open] #wtSearch'); }
+function wtText(page) { return page.$eval('#wtIn', function (e) { return e.innerText; }); }
+['phone', 'ipad'].forEach(function (sz) {
+  SCENARIOS.push({ name: 'Where to: sections show Recent, My routes, Ready-made in that order (' + sz + ')', size: sz, opts: wtOpts(), run: async function (page) {
+    await wtOpen(page);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'where-to-list-' + sz + '.png') });
+    var secs = await page.$$eval('.wt-sec', function (a) { return a.map(function (e) { return e.textContent; }); });
+    ok(JSON.stringify(secs) === JSON.stringify(['Recent', 'My routes', 'Ready-made routes']), 'sections: ' + JSON.stringify(secs));
+    var t = await wtText(page);
+    ok(/Guana Cay to Palm Beach Inlet/.test(t), 'Recent shows the trip home: ' + t);
+    ok(/Loaded Dec 20 from bimini\.gpx/.test(t), 'My route says where it came from');
+    ok(/Checked by RJ against his own Garmin track, Aug 14, 2026/.test(t), 'Abaco shows its check');
+    ok(/Planning aid, not for navigation\./.test(t), 'planning-aid line');
+    var small = await page.$$eval('#whereSheet button', function (a) { return a.filter(function (b) { var r = b.getBoundingClientRect(); return r.width && r.height < 44; }).map(function (b) { return b.id || b.textContent; }); });
+    ok(!small.length, 'buttons under 44 px: ' + small.join(', '));
+    var over = await page.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; });
+    ok(over <= 1, 'wider than the screen by ' + over);
+  } });
+});
+SCENARIOS.push({ name: 'Where to: search "gtc" leaves only Abaco; "zzz" shows the empty words', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.fill('#wtSearch', 'gtc');
+  var rows = await page.$$eval('.wt-row', function (a) { return a.map(function (e) { return e.getAttribute('data-id'); }); });
+  ok(JSON.stringify(rows) === '["abaco"]', 'gtc rows: ' + JSON.stringify(rows));
+  await page.fill('#wtSearch', 'zzz');
+  ok(/No ready-made route to there yet\. Load a route file or draw one\./.test(await wtText(page)), 'empty words');
+} });
+SCENARIOS.push({ name: 'Where to: preview shows distance, time, the check text and Use this route; reversed saves home', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.waitForSelector('#wtUse');
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-preview-phone.png') }); }
+  var st = await page.textContent('#wtStats');
+  ok(/^\d+ nm · about \d+ h \d\d at 28 kt · about \d+ gal$/.test(st), 'stats: ' + st);
+  ok(/Checked by RJ/.test(await page.textContent('#wtCheck')), 'check text');
+  ok(/Planning aid, not for navigation\./.test(await wtText(page)), 'planning-aid line on the preview');
+  await page.click('#wtHome');
+  await page.click('#wtUse');
+  var used = await page.evaluate(function () { return window.__used; });
+  ok(used && used.id === 'abaco' && used.dir === 'home', 'onUse: ' + JSON.stringify(used));
+  var su = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:setup')); });
+  ok(su.route.id === 'abaco' && su.route.dir === 'home' && su.boat.cruiseKt === 28, 'setup: ' + JSON.stringify(su));
+  ok(!(await page.$('#whereSheet[open]')), 'sheet closed');
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'opener'; }), 'focus back on the opener');
+} });
+SCENARIOS.push({ name: 'Where to: Rename, Save a copy and Delete on a My route', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="mine"]');
+  await page.waitForSelector('#wtRename');
+  ok(/Your route\. Not checked by Crossing\./.test(await page.textContent('#wtCheck')), 'your-route words');
+  await page.click('#wtRename'); await page.fill('#wtNewName', 'Bimini Saturday'); await page.click('#wtRenameOk');
+  await page.waitForFunction(function () { var h = document.getElementById('wtTitle'); return h && h.textContent === 'Bimini Saturday'; });
+  var dl = page.waitForEvent('download');
+  await page.click('#wtSaveCopy');
+  var d = await dl;
+  ok(d.suggestedFilename() === 'Bimini-Saturday.gpx', 'file name: ' + d.suggestedFilename());
+  await page.click('#wtDelete'); await page.click('#wtDelOk');
+  await page.waitForSelector('#wtSearch');
+  ok(!(await page.$('.wt-row[data-sec="mine"]')), 'row gone after Delete');
+} });
+SCENARIOS.push({ name: 'Where to: Escape closes and focus returns; Make a copy opens drawing on a copy', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(function () { return !document.getElementById('whereSheet').open; });
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'opener'; }), 'focus back');
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.click('#wtCopy');
+  var drawn = await page.evaluate(function () { return window.__drawn; });
+  var saved = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.filter(function (r) { return r.source === 'copy'; }); });
+  ok(saved.length === 1 && saved[0].id === drawn && saved[0].copyOf === 'West Palm → Abaco via Green Turtle', 'copy: ' + JSON.stringify(saved.map(function (r) { return [r.id, r.copyOf]; })) + ' drawn ' + drawn);
+} });
+
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };
