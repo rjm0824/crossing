@@ -2179,6 +2179,36 @@
     eq(CS.iconFor(DB12.parse('a 34 ft sportfish').type), 'sportfish');
   });
 
+  // ---- Routes step 5, Task 2: the practice tracker learns route changes ----
+  check('practice tracker: route changes count up, sixth is too_many', function () {
+    var st = PT.answer('/v1/start', { route: { name: 'A to B', points: [], line: [[26, -80], [26.1, -79.9]] } }, 1000).data;
+    var body = { tripKey: st.tripKey, t: 2000, route: { name: 'A to C', points: [], line: [[26, -80], [26.2, -79.8]] } };
+    for (var i = 1; i <= 5; i++) {
+      body.id = 'c' + i; body.t = 2000 + i;
+      var r = PT.answer('/v1/route', body, 3000 + i);
+      eq(r.ok, true, 'change ' + i); eq(r.data.routeV, i + 1, 'routeV ' + i);
+    }
+    body.id = 'c6'; body.t = 2010;
+    var r6 = PT.answer('/v1/route', body, 4000);
+    eq(r6.ok, false); eq(r6.error, 'too_many');
+  });
+  check('practice tracker: the same change id twice changes nothing', function () {
+    var st = PT.answer('/v1/start', { route: { name: 'A', points: [] } }, 1000).data;
+    var b = { tripKey: st.tripKey, id: 'same', t: 2000, route: { name: 'B', points: [] } };
+    eq(PT.answer('/v1/route', b, 3000).data.routeV, 2);
+    eq(PT.answer('/v1/route', b, 3001).data.routeV, 2);
+  });
+  check('practice tracker: read leaves out the line when haveRoute matches', function () {
+    var st = PT.answer('/v1/start', { route: { name: 'A to B', points: [], line: [[26, -80], [26.1, -79.9]] } }, 1000).data;
+    var full = PT.answer('/v1/read', { familyKey: st.familyKey }, 1500).data;
+    eq(full.routeV, 1); ok(full.route && full.route.line && full.route.line.length === 2, 'line sent');
+    var held = PT.answer('/v1/read', { familyKey: st.familyKey, haveRoute: 1 }, 1600).data;
+    ok(held.route && !held.route.line, 'line left out');
+    PT.answer('/v1/route', { tripKey: st.tripKey, id: 'x', t: 2000, route: { name: 'A to C', points: [], line: [[26, -80], [26.3, -79.7]] } }, 5000);
+    var after = PT.answer('/v1/read', { familyKey: st.familyKey, haveRoute: 1 }, 6000).data;
+    eq(after.routeV, 2); eq(after.routeT, 2000); ok(after.route.line && after.route.line.length === 2, 'new line sent');
+  });
+
   // ---- Run ----
   if (inNode) {
     var test = require('node:test');
