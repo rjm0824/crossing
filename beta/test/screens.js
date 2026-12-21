@@ -6140,6 +6140,38 @@ SCENARIOS.push({ name: 'Setup: Change points on the Setup route keeps its id (re
 } });
 
 
+// ---- Routes step 4b, Task 6: one look for routes on every map ----
+SCENARIOS.push({ name: 'Map: preview shows a start mark, a finish mark and one dot per check point', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.waitForSelector('#wtMap .rd-start', { timeout: 10000 });
+  var n = await page.evaluate(function () {
+    var q = function (c) { return document.querySelectorAll('#wtMap .' + c).length; };
+    return { start: q('rd-start'), finish: q('rd-finish'), dots: q('rd-dot'), pts: (typeof ROUTES !== 'undefined' ? ROUTES[0].points.length : -1) };
+  });
+  ok(n.start === 1 && n.finish === 1, 'marks: ' + JSON.stringify(n));
+  ok(n.pts > 2 && n.dots === n.pts - 2, 'one dot per check point between: ' + JSON.stringify(n));
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-map-phone.png') }); }
+} });
+SCENARIOS.push({ name: 'Map: Stream stretch uses the Stream colour', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.waitForSelector('#wtMap .rd-stream', { timeout: 10000 });
+  var c = await page.evaluate(function () {
+    var a = getComputedStyle(document.querySelector('#wtMap .rd-stream')).stroke;
+    var b = getComputedStyle(document.querySelector('#wtMap .rd-line:not(.rd-stream)')).stroke;
+    return [a, b];
+  });
+  ok(c[0] && c[0] !== c[1], 'Stream and plain line differ: ' + JSON.stringify(c));
+  ok(await page.$('#wtKey') !== null && /Gulf Stream/.test(await page.textContent('#wtKey')), 'key names the Gulf Stream');
+} });
+PLAN_SCENARIOS.push({ name: 'Map: the Plan map marks the start (round) and the finish (square)', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.waitForSelector('.rd-start', { timeout: 15000 });
+  ok(await page.$$eval('.rd-start', function (a) { return a.length; }) === 1, 'one start mark');
+  ok(await page.$$eval('.rd-finish', function (a) { return a.length; }) === 1, 'one finish mark');
+} });
+
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };

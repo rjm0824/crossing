@@ -18,7 +18,7 @@ var CACHE = 'cx-beta-app-' + VERSION;
 var LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
                'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 var FILES = [
-  'storage-test.html', 'js/live-route.js', 'js/where-to-data.js', 'js/where-to.js', 'css/where-to.css', 'js/route-line.js', 'js/gpx-import.js', 'js/my-routes.js', 'js/storage-test.js',
+  'storage-test.html', 'js/live-route.js', 'js/where-to-data.js', 'js/where-to.js', 'js/route-draw.js', 'css/where-to.css', 'js/route-line.js', 'js/gpx-import.js', 'js/my-routes.js', 'js/storage-test.js',
   './', 'index.html', 'live.html', 'mytrips.html', 'menu.html', 'boat.html', 'safety.html', 'customs.html',
   'settings.html', 'log.html', 'setup.html', 'float-plan.html', 'share.html', 'family-tab.html', 'tour.html',
   'css/app.css', 'css/frame.css', 'css/log.css', 'css/look.css', 'css/onboard.css', 'css/tips.css', 'css/tour.css', 'css/views.css',

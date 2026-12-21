@@ -267,3 +267,16 @@ test('share keeps up to 30 points; routes.js reads 30', () => {
   const mine = loadRoutes().myRouteFrom({ myRoute: { name: 'Long', points } });
   assert.strictEqual(mine.points.length, 30);
 });
+
+// ---- Task 6 (4b): one look for routes on a map ----
+test('RouteDraw.stretches: Stream only between two Stream check points', () => {
+  const RD = require('../js/route-draw.js');
+  const line = [[26, -80], [26, -79.8], [26, -79.6], [26, -79.4], [26, -79.2], [26, -79]];
+  const pts = [pt('Inlet', 26, -80, false), pt('Stream in', 26, -79.8, true), pt('Stream out', 26, -79.4, true), pt('End', 26, -79, false)];
+  const s = RD.stretches(line, pts);
+  assert.deepStrictEqual(s.map(x => x.stream), [false, true, false]);
+  assert.deepStrictEqual(s[1].line, [[26, -79.8], [26, -79.6], [26, -79.4]]);
+  assert.deepStrictEqual(s[0].line[s[0].line.length - 1], s[1].line[0], 'stretches meet');
+  assert.deepStrictEqual(RD.stretches(line, [pt('A', 26, -80), pt('B', 26, -79)]).map(x => x.stream), [false]);
+  assert.deepStrictEqual(RD.stretches([[26, -80]], []), []);
+});
