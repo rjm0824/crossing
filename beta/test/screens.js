@@ -5919,6 +5919,52 @@ SCENARIOS.push({ name: 'Where to: Escape closes and focus returns; Make a copy o
   ok(saved.length === 1 && saved[0].id === drawn && saved[0].copyOf === 'West Palm → Abaco via Green Turtle', 'copy: ' + JSON.stringify(saved.map(function (r) { return [r.id, r.copyOf]; })) + ' drawn ' + drawn);
 } });
 
+function wtGpx(f) { return path.join(__dirname, 'gpx', f); }
+SCENARIOS.push({ name: 'Load a route file: one route goes to the preview and saves', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.setInputFiles('#wtFile', wtGpx('rj-garmin-abaco.gpx'));
+  await page.waitForSelector('#wtSave');
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'where-to-load-phone.png') }); }
+  ok(/^1\d\d nm/.test(await page.textContent('#wtStats')), 'stats ' + await page.textContent('#wtStats'));
+  await page.fill('#wtName', 'My Abaco line');
+  await page.click('#wtSave');
+  await page.waitForSelector('#wtUse');
+  ok(await page.textContent('#wtTitle') === 'My Abaco line', 'title after save');
+  ok(/Loaded \w+ \d+ from rj-garmin-abaco\.gpx/.test(await page.textContent('#wtCheck')), 'source words: ' + await page.textContent('#wtCheck'));
+  var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.length; });
+  ok(n === 2, 'saved: ' + n);
+} });
+SCENARIOS.push({ name: 'Load a route file: twelve routes show a pick list', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.setInputFiles('#wtFile', wtGpx('many-routes.gpx'));
+  await page.waitForSelector('.wt-row[data-i="11"]');
+  ok((await page.$$('.wt-row[data-i]')).length === 12, '12 rows');
+  await page.click('.wt-row[data-i="2"]');
+  await page.waitForSelector('#wtSave');
+  ok(await page.inputValue('#wtName') === 'Route C', 'name from the file');
+} });
+SCENARIOS.push({ name: 'Load a route file: not a GPX shows "This doesn\'t look like a route file."', size: 'phone', opts: wtOpts(), run: async function (page) {
+  await wtOpen(page);
+  await page.setInputFiles('#wtFile', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await page.waitForFunction(function () { var m = document.getElementById('wtMsg'); return m && !m.hidden; });
+  ok(/This doesn't look like a route file\./.test(await page.textContent('#wtMsg')), 'message: ' + await page.textContent('#wtMsg'));
+} });
+(function () {
+  var many = { v: 1, routes: [] };
+  for (var i = 0; i < 50; i++) many.routes.push({ id: 'r' + i, name: 'Route ' + i, source: 'drawn', file: null, copyOf: null, createdAt: 1000 + i, line: WT_ROUTES.routes[0].line, points: WT_ROUTES.routes[0].points });
+  SCENARIOS.push({ name: 'Load a route file: the 51st save shows the limit message and keeps the 50', size: 'phone',
+    opts: wtOpts({ seed: Object.assign({}, WT_SEED, { 'cx:beta:routes': many }) }), run: async function (page) {
+    await wtOpen(page);
+    await page.setInputFiles('#wtFile', wtGpx('rj-garmin-abaco.gpx'));
+    await page.waitForSelector('#wtSave');
+    await page.click('#wtSave');
+    await page.waitForFunction(function () { var m = document.getElementById('wtMsg'); return m && !m.hidden; });
+    ok(/You have 50 saved routes\. Delete one to save this\./.test(await page.textContent('#wtMsg')), 'limit message');
+    var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.length; });
+    ok(n === 50, 'kept ' + n);
+  } });
+})();
+
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };

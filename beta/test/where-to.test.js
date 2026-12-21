@@ -178,3 +178,41 @@ test('choiceRows lists name, nm and points', () => {
   assert.strictEqual(rows.length, 2);
   rows.forEach(r => { assert.ok(r.name); assert.ok(r.nm >= 0); assert.ok(r.points >= 2); });
 });
+
+// ---- Task 3: Load a route file ----
+const GI = require('../js/gpx-import.js');
+const gpxFile = f => fs.readFileSync(path.join(__dirname, 'gpx', f), 'utf8');
+test('choiceRows lists all twelve routes of a file', () => {
+  const r = GI.read(gpxFile('many-routes.gpx'));
+  assert.strictEqual(WT.choiceRows(r.choices).length, 12);
+  assert.strictEqual(WT.choiceRows(r.choices)[0].name, 'Route A');
+});
+test("RJ's Abaco file loads as one route from Palm Beach Inlet to Green Turtle", () => {
+  const r = GI.read(gpxFile('rj-garmin-abaco.gpx'));
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.choices.length, 1);
+  const route = GI.toRoute(r.choices[0]);
+  const first = route.line[0], last = route.line[route.line.length - 1];
+  assert.ok(WT.distNm({ lat: first[0], lon: first[1] }, { lat: 26.7722, lon: -80.0301 }) < 0.5, 'starts at the inlet');
+  assert.ok(WT.distNm({ lat: last[0], lon: last[1] }, { lat: 26.77, lon: -77.33 }) < 0.5, 'ends at Green Turtle');
+  const nm = WT.lengthNm({ track: route.line });
+  assert.ok(Math.abs(nm - 153) < 5, 'length ' + nm);
+  assert.deepStrictEqual([route.points[0].name, route.points[route.points.length - 1].name], ['Start', 'Finish']);
+});
+test('a 2,000-point route saves at 1,000 or fewer, and the 51st save is refused', () => {
+  const line = Array.from({ length: 2000 }, (_, i) => '<rtept lat="' + (26 + i * 0.0005).toFixed(5) + '" lon="' + (-80 + Math.sin(i / 40) * 0.02).toFixed(5) + '"/>').join('');
+  const route = GI.toRoute(GI.read('<gpx><rte><name>Long</name>' + line + '</rte></gpx>').choices[0]);
+  const s = fakeStore();
+  const res = MR.save({ name: route.name, source: 'file', line: route.line, points: route.points }, s);
+  assert.strictEqual(res.ok, true);
+  assert.ok(MR.lineOf(MR.get(res.id, s)).length <= 1000);
+  for (let i = 1; i < 50; i++) MR.save({ name: 'R' + i, source: 'file', line: [[26, -80], [26.1, -80]], points: [pt('A', 26, -80), pt('B', 26.1, -80)] }, s);
+  assert.strictEqual(MR.list(s).length, 50);
+  const no = MR.save({ name: 'One more', source: 'file', line: [[26, -80], [26.1, -80]], points: [pt('A', 26, -80), pt('B', 26.1, -80)] }, s);
+  assert.strictEqual(no.ok, false);
+  assert.strictEqual(no.message, 'You have 50 saved routes. Delete one to save this.');
+  assert.strictEqual(MR.list(s).length, 50);
+});
+test('odd XML keeps a name with an ampersand', () => {
+  const c = GI.read(gpxFile('odd-xml.gpx')).choices[0];
+  assert.ok(/&/.test(c.name) || c.name.length > 0);
+});

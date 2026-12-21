@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Test" xmlns="http://www.topografix.com/GPX/1/1">
+<rte><name>Route A</name><rtept lat="26.11" lon="-80.05"><name>Start 1</name></rtept><rtept lat="26.11" lon="-79.5"><name>End 1</name></rtept></rte>
+<rte><name>Route B</name><rtept lat="26.12" lon="-80.05"><name>Start 2</name></rtept><rtept lat="26.12" lon="-79.5"><name>End 2</name></rtept></rte>
+<rte><name>Route C</name><rtept lat="26.13" lon="-80.05"><name>Start 3</name></rtept><rtept lat="26.13" lon="-79.5"><name>End 3</name></rtept></rte>
+<rte><name>Route D</name><rtept lat="26.14" lon="-80.05"><name>Start 4</name></rtept><rtept lat="26.14" lon="-79.5"><name>End 4</name></rtept></rte>
+<rte><name>Route E</name><rtept lat="26.15" lon="-80.05"><name>Start 5</name></rtept><rtept lat="26.15" lon="-79.5"><name>End 5</name></rtept></rte>
+<rte><name>Route F</name><rtept lat="26.16" lon="-80.05"><name>Start 6</name></rtept><rtept lat="26.16" lon="-79.5"><name>End 6</name></rtept></rte>
+<rte><name>Route G</name><rtept lat="26.17" lon="-80.05"><name>Start 7</name></rtept><rtept lat="26.17" lon="-79.5"><name>End 7</name></rtept></rte>
+<rte><name>Route H</name><rtept lat="26.18" lon="-80.05"><name>Start 8</name></rtept><rtept lat="26.18" lon="-79.5"><name>End 8</name></rtept></rte>
+<rte><name>Route I</name><rtept lat="26.19" lon="-80.05"><name>Start 9</name></rtept><rtept lat="26.19" lon="-79.5"><name>End 9</name></rtept></rte>
+<rte><name>Route J</name><rtept lat="26.20" lon="-80.05"><name>Start 10</name></rtept><rtept lat="26.20" lon="-79.5"><name>End 10</name></rtept></rte>
+<rte><name>Route K</name><rtept lat="26.21" lon="-80.05"><name>Start 11</name></rtept><rtept lat="26.21" lon="-79.5"><name>End 11</name></rtept></rte>
+<rte><name>Route L</name><rtept lat="26.22" lon="-80.05"><name>Start 12</name></rtept><rtept lat="26.22" lon="-79.5"><name>End 12</name></rtept></rte>
+</gpx>
