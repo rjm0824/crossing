@@ -1523,12 +1523,41 @@
   // "I've arrived" (review a): does exactly what the I've arrived button does.
   $('stopArr').onclick = function () { show('stopDialog', false); $('arrBtn').click(); };
 
+  // The trip's route from the tracker (routes step 5): a second device that picked up
+  // a trip on one of the captain's own routes, or a route the other device changed.
+  // The page then runs on it (rebuilt from the trip's copy). False when nothing changed.
+  function adoptTrackerRoute(d) {
+    if (!trip || trip.type === 'track' || trip.routePending || !d || !d.route) return false;
+    var v = d.routeV || 1, r = d.route;
+    if (!(trip.routeOther || v > (trip.routeV || 1))) return false;
+    if (!Array.isArray(r.points) || r.points.length < 2) return false;
+    var pts = r.points.map(function (p, i) { return { id: 'p' + (i + 1), name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; });
+    var line = Array.isArray(r.line) && r.line.length >= 2 ? r.line : pts.map(function (p) { return [p.lat, p.lon]; });
+    trip.routeCopy = { id: 'trk-' + v, name: String(r.name || (pts[0].name + ' to ' + pts[pts.length - 1].name)).slice(0, 60), points: pts, line: line };
+    trip.routeId = trip.routeCopy.id; trip.routeOther = false; trip.routeV = v;
+    if (v > 1 && typeof d.plannedArrival === 'number') trip.plannedArrival = d.plannedArrival;
+    if (v > 1 && typeof d.overdueAt === 'number') trip.overdueAt = d.overdueAt;
+    var last = pts[pts.length - 1], h = homePort();
+    trip.endRule = TripEvents.destRule(last, h, TripMath.distNm); trip.endRule.r = TripEvents.ydToNm(circle());
+    trip.newDest = null; trip.passedLast = false;
+    saveTrip();
+    location.reload();
+    return true;
+  }
+  function readTrackerRoute() {
+    if (!trip || trip.status !== 'underway') return;
+    Tracker.call('/v1/read', { familyKey: trip.familyKey, after: 1e12 }).then(function (res) {
+      if (res.ok) adoptTrackerRoute(res.data);
+    });
+  }
+  if (trip && trip.status === 'underway' && trip.routeOther) setTimeout(readTrackerRoute, 0);
   // A trip that may run on two devices: notice when the other one ends it,
   // once a minute, so this one stops too instead of sharing into a closed trip.
   setInterval(function () {
     if (!multiDevice() || !trip || trip.status !== 'underway' || handing) return;
     Tracker.call('/v1/read', { familyKey: trip.familyKey, after: 1e12 }).then(function (res) {
       if (!res.ok || !trip || trip.status !== 'underway') return;
+      if (res.data && res.data.status === 'underway' && adoptTrackerRoute(res.data)) return;
       var st = res.data && res.data.status;
       if (st !== 'arrived' && st !== 'stopped') return;
       stopGps(); releaseAwake();

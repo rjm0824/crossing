@@ -282,7 +282,9 @@ async function openLive(browser, base, sizeName, opts) {
       if (opts && opts.pickupAfterCode && codeGiven) {
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [{ seq: 5, kind: 'waypoint', label: '#pickedup', t: Date.now() }] }) });
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [] }) });
+      var ra = { status: 'underway', items: [] };
+      if (opts && opts.readRoute) { ra.route = opts.readRoute; ra.routeV = opts.readRouteV || 1; }   // routes step 5
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ra) });
     }
     if (/workers\.dev\/v1\/handover-code/.test(url) && !(opts && opts.noSignal)) {
       codeGiven = true;
@@ -6399,4 +6401,27 @@ SCENARIOS.push({ name: 'routes step 5: family page with an older trip (no line) 
   ok(n === 2, 'route vertices (3 points): ' + n);
   var rc = await page.$eval('#routeChanged', function (e) { return e.hidden; });
   ok(rc, 'no "Route changed"');
+} });
+
+// ---- Routes step 5, Task 5: a second device gets the captain's own route from the tracker ----
+var HO_ROUTE = { name: 'Jupiter to Fort Pierce', dest: 'Fort Pierce Inlet', cruiseKt: 22,
+  points: [{ name: 'Jupiter Inlet', lat: 26.944, lon: -80.07 }, { name: 'Off Stuart', lat: 27.2, lon: -80.14 }, { name: 'Fort Pierce Inlet', lat: 27.47, lon: -80.29 }],
+  line: [[26.944, -80.07], [27.05, -80.1], [27.2, -80.14], [27.47, -80.29]] };
+function hoOpts(extra) {
+  return Object.assign({ noTrip: true, waitFor: '#live:not([hidden])',
+    seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ practice: false, routeId: undefined, routeOther: true, continued: true }) } }, extra);
+}
+SCENARIOS.push({ name: 'routes step 5: hand-over: the captain\'s own route arrives from the tracker', size: 'phone', opts: hoOpts({ readRoute: HO_ROUTE }), run: async function (page) {
+  await page.waitForFunction(function () { return typeof RT !== 'undefined' && RT.wp.length === 3 && RT.wp[2].name === 'Fort Pierce Inlet'; }, null, { timeout: 10000 });
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(!t.routeOther && t.routeCopy && t.routeCopy.line.length === 4, 'trip: ' + JSON.stringify([t.routeOther, t.routeCopy && t.routeCopy.line.length]));
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(!/Route from the other device/.test(st), 'started: ' + st);
+} });
+SCENARIOS.push({ name: 'routes step 5: hand-over with no signal keeps "Route from the other device"', size: 'phone', opts: hoOpts({ noSignal: true }), run: async function (page) {
+  await page.waitForTimeout(1500);
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(/Route from the other device/.test(st), 'started: ' + st);
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t.routeOther === true, 'still waiting for the route');
 } });
