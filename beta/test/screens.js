@@ -274,17 +274,28 @@ async function openLive(browser, base, sizeName, opts) {
     if (/workers\.dev\/v1\/read/.test(url) && opts && opts.family) {
       familyReads++;
       if (opts.familyOffline && familyReads > 1) return route.abort();   // her phone loses signal after the first read (Batch 13)
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(familyAnswer(opts, familyReads)) });
+      var fb = {}; try { fb = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+      FAMILY_BODIES.push(fb);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(withLine(familyAnswer(opts, familyReads), opts, familyReads, fb)) });
     }
     if (/workers\.dev\/v1\/read/.test(url) && !(opts && opts.noSignal)) {
       if (opts && opts.pickupAfterCode && codeGiven) {
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [{ seq: 5, kind: 'waypoint', label: '#pickedup', t: Date.now() }] }) });
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', items: [] }) });
+      var ra = { status: 'underway', items: [] };
+      if (opts && opts.readRoute) { ra.route = opts.readRoute; ra.routeV = opts.readRouteV || 1; }   // routes step 5
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ra) });
     }
     if (/workers\.dev\/v1\/handover-code/.test(url) && !(opts && opts.noSignal)) {
       codeGiven = true;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: '123456', expiresAt: Date.now() + 600e3 }) });
+    }
+    // A route change during a trip (routes step 5): recorded in ROUTE_CALLS, answered like the tracker.
+    if (/workers\.dev\/v1\/route/.test(url)) {
+      if (opts && opts.noSignal) return route.abort();
+      var rb = {}; try { rb = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+      ROUTE_CALLS.push(rb);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', routeV: ROUTE_CALLS.length + 1 }) });
     }
     if (/workers\.dev\/v1\/start/.test(url) && !(opts && opts.noSignal)) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tripKey: 'test-trip-key-2', familyKey: 'test-family-key-2', startedAt: Date.now() }) });
@@ -6253,3 +6264,164 @@ SCENARIOS.push({ name: 'Back up: a trip on a route not saved here is kept and sa
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();
 module.exports = { chromium: chromium, serve: serve, openLive: openLive, openPlan: openPlan, SIZES: SIZES, scrollPage: scrollPage };
+
+// ---- Routes step 5, Task 1: Start sends the curvy line ----
+SCENARIOS.push({ name: 'routes step 5: Start sends the route line', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  var r = await rsStart(page, false);
+  var l = r.sent.route.line;
+  ok(Array.isArray(l) && l.length >= 2 && l.length <= 300, 'line: ' + JSON.stringify(l && l.length));
+  ok(l[0][0] === 26.7665 || Math.abs(l[0][0] - 26.7665) < 0.01, 'first: ' + JSON.stringify(l[0]));
+} });
+SCENARIOS.push({ name: 'routes step 5: Start with Hide my home sends no line point near the start', size: 'phone', opts: RS_OPTS, run: async function (page) {
+  var r = await rsStart(page, true);
+  var l = r.sent.route.line || [];
+  ok(l.length >= 2, 'line: ' + l.length);
+  var near = l.filter(function (q) { return Math.abs(q[0] - 26.7665) < 0.003 && Math.abs(q[1] + 80.0335) < 0.003; });
+  ok(!near.length, 'line near the start: ' + JSON.stringify(near));
+} });
+
+// ---- Routes step 5, Task 3: a whole new route during a trip ----
+var ROUTE_CALLS = [];
+var RC_MINE = { name: 'Jupiter to Fort Pierce', source: 'file', points: [{ name: 'Jupiter Inlet', lat: 26.944, lon: -80.07 }, { name: 'Off Stuart', lat: 27.2, lon: -80.14 }, { name: 'Fort Pierce Inlet', lat: 27.47, lon: -80.29 }],
+  line: [[26.944, -80.07], [27.2, -80.14], [27.47, -80.29]] };
+var RC_FAR = { name: 'Key Largo run', source: 'file', points: [{ name: 'Key Largo', lat: 25.1, lon: -80.4 }, { name: 'Islamorada', lat: 24.9, lon: -80.6 }],
+  line: [[25.1, -80.4], [24.9, -80.6]] };
+function rcOpts(extra, noSignal) {
+  return { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', noSignal: !!noSignal,
+    seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 20 } }, 'cx:beta:trip': rsTrip(Object.assign({ routeCopy: RS_COPY }, extra || {})) } };
+}
+async function rcPick(page, route) {
+  await page.waitForFunction(function () { return !!document.getElementById('destBtn'); });
+  var id = await page.evaluate(function (r) { var res = MyRoutes.save(r); return res && res.id ? res.id : (MyRoutes.list()[0] || {}).id; }, route);
+  await page.waitForTimeout(1500);    // a practice position first
+  await page.evaluate(function () { document.getElementById('destBtn').click(); });
+  await page.evaluate(function () { document.getElementById('destRouteBtn').click(); });
+  await page.waitForSelector('#whereSheet .wt-row[data-id="' + id + '"]', { timeout: 5000 });
+  await page.click('#whereSheet .wt-row[data-id="' + id + '"]');
+  await page.click('#wtUse');
+  return id;
+}
+SCENARIOS.push({ name: 'routes step 5: change to a whole route mid-trip', size: 'phone', opts: rcOpts(), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await rcPick(page, RC_MINE);
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /Now heading to Fort Pierce Inlet/.test(r.textContent); }, null, { timeout: 15000 });
+  ok(ROUTE_CALLS.length === 1, 'route calls: ' + ROUTE_CALLS.length);
+  var b = ROUTE_CALLS[0];
+  ok(b.route.points[0].name === 'Route changed here', 'first: ' + b.route.points[0].name);
+  ok(b.route.points[b.route.points.length - 1].name === 'Fort Pierce Inlet', 'last');
+  ok(b.route.line.length >= 2 && b.plannedArrival > b.t && b.overdueAt >= b.plannedArrival, 'times');
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(!t.routePending && t.routeChanges === 1 && /^chg-/.test(t.routeId), 'trip: ' + JSON.stringify([t.routePending, t.routeChanges, t.routeId]));
+  var where = await page.evaluate(function () { return RT.wp.map(function (p) { return p.name; }).join('|'); });
+  ok(/Fort Pierce Inlet$/.test(where), 'Live runs the new route: ' + where);
+} });
+SCENARIOS.push({ name: 'routes step 5: a route that passes far from the boat is refused', size: 'phone', opts: rcOpts(), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await rcPick(page, RC_FAR);
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /doesn.t pass near where you are now/.test(r.textContent); }, null, { timeout: 5000 });
+  ok(ROUTE_CALLS.length === 0, 'sent: ' + ROUTE_CALLS.length);
+} });
+SCENARIOS.push({ name: 'routes step 5: a route change with no signal waits and keeps the new route', size: 'phone', opts: rcOpts({}, true), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await rcPick(page, RC_MINE);
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /Now heading to Fort Pierce Inlet/.test(r.textContent); }, null, { timeout: 15000 });
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t.routePending && t.routePending.route.dest === 'Fort Pierce Inlet', 'waiting: ' + JSON.stringify(t.routePending && t.routePending.route.dest));
+} });
+SCENARIOS.push({ name: 'routes step 5: after 5 route changes the sixth is refused', size: 'phone', opts: rcOpts({ routeChanges: 5 }), run: async function (page) {
+  await page.waitForFunction(function () { return !!document.getElementById('destBtn'); });
+  await page.evaluate(function () { document.getElementById('destBtn').click(); document.getElementById('destRouteBtn').click(); });
+  var r = await page.$eval('#destSaveResult', function (e) { return e.textContent; });
+  ok(/changed the route 5 times/.test(r), 'result: ' + r);
+} });
+
+// ---- Routes step 5, Task 4: the family page draws the curvy line and route changes ----
+var FAMILY_BODIES = [];
+// A curvy line along the test route (Palm Beach Inlet, Memory Rock, Green Turtle Cay), 80 points.
+function curvy(a, b, n, bend) {
+  var out = [];
+  for (var i = 0; i < n; i++) { var f = i / (n - 1); out.push([+(a[0] + (b[0] - a[0]) * f + Math.sin(f * Math.PI) * bend).toFixed(5), +(a[1] + (b[1] - a[1]) * f).toFixed(5)]); }
+  return out;
+}
+var FAM_LINE = curvy([26.772, -80.034], [26.95, -79.12], 40, 0.05).concat(curvy([26.95, -79.12], [26.77, -77.33], 40, 0.08).slice(1));
+var FAM_LINE2 = curvy([26.87, -79.55], [26.62, -78.98], 40, 0.03);
+// opts.familyLine: the trip has a line (version 1). opts.familyRouteChange: from the second read the
+// captain is on a new route (version 2, to West End), changed 2 minutes ago. The line is left out
+// when the page says it holds that version, as the tracker does.
+function withLine(ans, opts, reads, body) {
+  if (!opts || !(opts.familyLine || opts.familyRouteChange) || ans.status !== 'underway') return ans;
+  var v = opts.familyRouteChange && reads > 1 ? 2 : 1;
+  if (v === 2) {
+    ans.route = { name: 'Trip', dest: 'West End', cruiseKt: 22, points: [{ name: 'Route changed here', lat: 26.87, lon: -79.55 }, { name: 'West End', lat: 26.62, lon: -78.98 }] };
+    ans.routeT = Date.now() - 120e3;
+  }
+  ans.routeV = v;
+  if (body.haveRoute !== v) ans.route.line = v === 2 ? FAM_LINE2 : FAM_LINE;
+  return ans;
+}
+function famOpts(extra) {
+  return Object.assign({ file: 'family.html', query: '#k=test-family-key', family: true, noTrip: true, waitFor: '#map .leaflet-control-container button' }, extra);
+}
+async function famRouteVertices(page) {
+  return page.evaluate(function () {
+    var best = 0;
+    document.querySelectorAll('#map path.leaflet-interactive').forEach(function (p) { var d = p.getAttribute('d') || ''; var n = (d.match(/L/g) || []).length; if (p.getAttribute('stroke') === '#5cc8ff' && n > best) best = n; });
+    return best;
+  });
+}
+SCENARIOS.push({ name: 'routes step 5: family page draws the curvy line', size: 'phone', opts: famOpts({ familyLine: true }), run: async function (page) {
+  await page.waitForTimeout(500);
+  var n = await famRouteVertices(page);
+  ok(n > 2, 'route vertices (Leaflet thins at this zoom; 3 points would give 2): ' + n);
+  var rc = await page.$eval('#routeChanged', function (e) { return e.hidden; });
+  ok(rc, 'no "Route changed" on a first route');
+} });
+SCENARIOS.push({ name: 'routes step 5: family page asks with haveRoute and keeps its line', size: 'phone', opts: famOpts({ familyLine: true }), run: async function (page) {
+  FAMILY_BODIES.length = 0;
+  await page.evaluate(function () { document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(function () { return true; });
+  await page.waitForTimeout(31000);   // the next read (pollSeconds 30)
+  ok(FAMILY_BODIES.some(function (b) { return b.haveRoute === 1; }), 'bodies: ' + JSON.stringify(FAMILY_BODIES));
+  var n = await famRouteVertices(page);
+  ok(n > 2, 'line kept: ' + n);
+} });
+async function famRouteD(page) {
+  return page.evaluate(function () { var d = ''; document.querySelectorAll('#map path.leaflet-interactive').forEach(function (p) { if (p.getAttribute('stroke') === '#5cc8ff') d += p.getAttribute('d'); }); return d; });
+}
+SCENARIOS.push({ name: 'routes step 5: family page shows a route change', size: 'phone', opts: famOpts({ familyRouteChange: true }), run: async function (page) {
+  var d0 = await famRouteD(page);
+  await page.waitForFunction(function () { var e = document.getElementById('routeChanged'); return e && !e.hidden; }, null, { timeout: 40000 });
+  var t = await page.$eval('#routeChanged', function (e) { return e.textContent; });
+  ok(/^Route changed at \d{1,2}:\d\d [AP]M/.test(t), 'text: ' + t);
+  var d1 = await famRouteD(page);
+  ok(d0 && d1 && d1 !== d0, 'the route was redrawn');
+} });
+SCENARIOS.push({ name: 'routes step 5: family page with an older trip (no line) draws as before', size: 'phone', opts: famOpts({}), run: async function (page) {
+  var n = await famRouteVertices(page);
+  ok(n === 2, 'route vertices (3 points): ' + n);
+  var rc = await page.$eval('#routeChanged', function (e) { return e.hidden; });
+  ok(rc, 'no "Route changed"');
+} });
+
+// ---- Routes step 5, Task 5: a second device gets the captain's own route from the tracker ----
+var HO_ROUTE = { name: 'Jupiter to Fort Pierce', dest: 'Fort Pierce Inlet', cruiseKt: 22,
+  points: [{ name: 'Jupiter Inlet', lat: 26.944, lon: -80.07 }, { name: 'Off Stuart', lat: 27.2, lon: -80.14 }, { name: 'Fort Pierce Inlet', lat: 27.47, lon: -80.29 }],
+  line: [[26.944, -80.07], [27.05, -80.1], [27.2, -80.14], [27.47, -80.29]] };
+function hoOpts(extra) {
+  return Object.assign({ noTrip: true, waitFor: '#live:not([hidden])',
+    seed: { 'cx:beta:setup': { done: true }, 'cx:beta:trip': rsTrip({ practice: false, routeId: undefined, routeOther: true, continued: true }) } }, extra);
+}
+SCENARIOS.push({ name: 'routes step 5: hand-over: the captain\'s own route arrives from the tracker', size: 'phone', opts: hoOpts({ readRoute: HO_ROUTE }), run: async function (page) {
+  await page.waitForFunction(function () { return typeof RT !== 'undefined' && RT.wp.length === 3 && RT.wp[2].name === 'Fort Pierce Inlet'; }, null, { timeout: 10000 });
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(!t.routeOther && t.routeCopy && t.routeCopy.line.length === 4, 'trip: ' + JSON.stringify([t.routeOther, t.routeCopy && t.routeCopy.line.length]));
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(!/Route from the other device/.test(st), 'started: ' + st);
+} });
+SCENARIOS.push({ name: 'routes step 5: hand-over with no signal keeps "Route from the other device"', size: 'phone', opts: hoOpts({ noSignal: true }), run: async function (page) {
+  await page.waitForTimeout(1500);
+  var st = await page.$eval('#started', function (e) { return e.textContent; });
+  ok(/Route from the other device/.test(st), 'started: ' + st);
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t.routeOther === true, 'still waiting for the route');
+} });

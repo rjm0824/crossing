@@ -47,12 +47,28 @@
 
   // ---- Reading ----
   function schedule(ms) { clearTimeout(timer); if (!closed) timer = setTimeout(readNow, ms); }
+  // The route this page holds (routes step 5): points, the curvy line when the trip
+  // has one ([{lat, lon}]), its version and when the captain changed it.
+  function linePts(l) { return Array.isArray(l) ? l.map(function (q) { return { lat: q[0], lon: q[1] }; }) : null; }
+  function keepRoute(r, v, t, startedAt) {
+    var line = linePts(r.line) || (seenRoute && (v || 1) === seenRoute.v ? seenRoute.line : null);
+    var changed = !!seenRoute && (v || 1) > (seenRoute.v || 1);
+    // The start of a changed route reads "Route changed here, 2:40 PM" (the plan's start mark).
+    var pts = (r.points || []).map(function (p, i) {
+      return i === 0 && (v || 1) > 1 && t && p.name === 'Route changed here'
+        ? { name: p.name + ', ' + new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), lat: p.lat, lon: p.lon } : p;
+    });
+    seenRoute = { points: pts, line: line, v: v || 1, t: t || null, startedAt: startedAt };
+    if (changed && map && map.setRoute) map.setRoute(seenRoute.points, seenRoute.line);
+  }
   function readNow() {
     if (closed || reading || !key || practice) return;
     if (document.visibilityState === 'hidden') return;     // read again on return
     reading = true;
     var body = { familyKey: key };
     if (held && maxSeq) body.after = maxSeq;
+    // The curvy line (routes step 5) is sent only when this page doesn't hold its version.
+    if (seenRoute && seenRoute.line && seenRoute.v) body.haveRoute = seenRoute.v;
     var sentAt = Date.now();
     Tracker.call('/v1/read', body).then(function (res) {
       reading = false;
@@ -72,7 +88,7 @@
       if (d.status === 'underway') {
         held = d;
         if (d.last && typeof d.last.lat === 'number') lastSeen = d.last;
-        if (d.route && d.route.points && d.route.points.length) seenRoute = { points: d.route.points, startedAt: d.startedAt };
+        if (d.route && d.route.points && d.route.points.length) keepRoute(d.route, d.routeV, d.routeT, d.startedAt);
         (d.items || []).forEach(function (it) {
           if (it.seq > maxSeq) maxSeq = it.seq;
           items.push(it);
@@ -133,6 +149,13 @@
     var isTrack = (held && held.type === 'track') || (ended && ended.type === 'track');
     // Plans changed underway (piece 6b): the newest new destination, if any.
     var nd = isTrack ? null : held ? TripEvents.latestDest(held, items) : ended ? TripEvents.latestDest(ended, []) : null;
+    // A whole new route replaces an older new destination (routes step 5).
+    if (nd && seenRoute && seenRoute.t && seenRoute.v > 1 && nd.t && nd.t < seenRoute.t) nd = null;   // the tracker already drops an older newDest
+    if (!nd && destMk && map) { map.map.removeLayer(destMk); destMk = null; }
+    // "Route changed at [time]" (RJ, Dec 20).
+    var rc = !isTrack && seenRoute && seenRoute.v > 1 && seenRoute.t && !(s.state === 'arrived');
+    $('routeChanged').hidden = !rc;
+    if (rc) $('routeChanged').textContent = 'Route changed at ' + tz(seenRoute.t) + '.';
     if (nd) {
       dest = nd.name; homeMode = false;
       if (held && held.last) {               // as the crow flies (R7)
@@ -258,7 +281,7 @@
     // after a reload or a late first open, the named points the tracker now
     // sends with its arrived answer (D17). Never a position.
     var arrRoute = seenRoute || (ended && ended.points && ended.points.length
-      ? { points: ended.points, startedAt: ended.startedAt } : null);
+      ? { points: ended.points, line: linePts(ended.line), startedAt: ended.startedAt } : null);
     $('arrived').hidden = !arr;
     $('statusCard').hidden = arr;
     if (arr) {
@@ -296,7 +319,7 @@
     $('map').hidden = !showMap;
     if (showMap) {
       if (!map) {
-        map = makeTripMap($('map'), { points: (held.route && held.route.points) || [], center: held.last });
+        map = makeTripMap($('map'), { points: (seenRoute && seenRoute.points) || (held.route && held.route.points) || [], line: seenRoute && seenRoute.line, center: held.last });
       }
       map.invalidate();
       var pos = positions();
@@ -322,7 +345,7 @@
       }
     } else if (arr && arrRoute) {
       $('map').hidden = false;
-      if (!map) map = makeTripMap($('map'), { points: arrRoute.points });   // opened after arrival
+      if (!map) map = makeTripMap($('map'), { points: arrRoute.points, line: arrRoute.line });   // opened after arrival
       map.invalidate();
       if (!parked) {
         var pts = arrRoute.points, n = pts.length, end = pts[n - 1];

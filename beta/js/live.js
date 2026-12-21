@@ -539,14 +539,17 @@
       if (rule.kind === 'home') rule.r = TripEvents.ydToNm(circle());
       // Hide my home (routes step 2): check points near where the phone is now and
       // near the home port are left out before anything is sent.
-      var sendPoints = RULES.points;
+      var sendPoints = LiveRoute.pointsForSend(LR.points), sendLine = LR.line;
       if (hideStart) {
         var centres = [{ lat: reading.lat, lon: reading.lon }], hp = homePort();
         if (hp) centres.push(hp);
         var cut = LiveRoute.cutNearHome(LR.points, LR.line, centres, TripEvents.ydToNm(circle()));
         if (!cut) { startFail('This route is all inside your Hide my home circle. No trip was started.'); return; }
-        sendPoints = cut.points.map(function (p) { return { name: p.name, lat: p.lat, lon: p.lon }; });
+        sendPoints = LiveRoute.pointsForSend(cut.points);
+        sendLine = cut.line;
       }
+      // The curvy line (routes step 5): family draw the same line the captain sees.
+      var linePairs = LiveRoute.lineForSend(sendLine);
       var body = {
         invite: invite,
         boat: (PRACTICE_URL ? 'Practice run' : boatName()), captain: captainName(),
@@ -555,6 +558,7 @@
         route: { name: RULES.name, points: sendPoints, dest: rule.kind === 'home' ? 'Home' : RULES.dest, cruiseKt: CRUISE },
         plannedArrival: planned, overdueAt: overdue
       };
+      if (linePairs.length >= 2) body.route.line = linePairs;
       if (leftAt) body.leftAt = leftAt;
       body.endRule = rule;                    // kept on this device; removed before sending
       tryStart(body, reading, hideStart, 1);
@@ -1261,6 +1265,14 @@
       setResult($('destSaveResult'), 'That spot is inside your home port circle. Pick a place further out, or tap "I\'ve arrived" when you\'re in.', 'bad');
       return;
     }
+    // A spot off the route (routes step 5, RJ Dec 21): follow this route to its point
+    // nearest the spot, then one straight leg, when that leg is under 10 nm.
+    if (destPick.onMap && cur && TripMath.isGood(cur) && (trip.routeChanges || 0) < ROUTE_CHANGES_MAX) {
+      var base = { name: LR.name, dest: LR.dest, points: LR.points, line: LR.line };
+      var ahead = LiveRoute.nearLine(cur, base.line).ok ? LiveRoute.fromBoat(base, cur) : null;
+      var leg = ahead ? LiveRoute.directLeg(ahead, { name: destPick.name.slice(0, 40), lat: round5(destPick.lat), lon: round5(destPick.lon) }) : null;
+      if (leg && !changeRoute(leg, dOdSteps * 30)) { show('destDialog', false); return; }
+    }
     var now = svcNow(), od = destOverdue();
     var d = { name: destPick.name.slice(0, 40), lat: round5(destPick.lat), lon: round5(destPick.lon), idx: destPick.idx || 0 };
     trip.newDest = d;
@@ -1279,6 +1291,113 @@
       : 'Stops by itself within about ' + ydText(tripYd()) + ' of your home port.');
     showDestMarker();
     render();
+  };
+
+  // ---- A whole new route during a trip (routes step 5, RJ's D1) ----
+  // The new route starts at the boat: the part behind it is dropped, and family see
+  // the boat's real track so far, then the new line. The change waits in
+  // trip.routePending until the tracker has it (no signal: sent when signal is back).
+  var ROUTE_CHANGES_MAX = 5;
+  var TOO_MANY_TEXT = 'You\u2019ve changed the route 5 times on this trip. Start a new trip to change it again.';
+  var FAR_TEXT = 'This route doesn\u2019t pass near where you are now.';
+  function boatKt() {
+    var sp = trip.practice ? CRUISE : BoatSpeed.smoothKt(readings, Date.now());
+    return sp >= 3 ? sp : CRUISE;
+  }
+  function hideFor() {
+    if (!trip.hideStart) return null;
+    var c = [trip.startPoint, homePort()].filter(Boolean);
+    return c.length ? { centres: c, radiusNm: TripEvents.ydToNm(circle()) } : null;
+  }
+  // Works out and keeps a route change. route: { name, dest, points, line }. Returns an error text or ''.
+  function changeRoute(route, extraOdMin) {
+    if (!trip || trip.status !== 'underway') return '';
+    if ((trip.routeChanges || 0) >= ROUTE_CHANGES_MAX) return TOO_MANY_TEXT;
+    if (!cur || !TripMath.isGood(cur)) return 'Waiting for your position. Try again in a moment.';
+    var last = route.points[route.points.length - 1], h = homePort();
+    var rule = TripEvents.destRule(last, h, TripMath.distNm);
+    var now = svcNow();
+    var c = LiveRoute.routeChange({ route: route, boat: { lat: cur.lat, lon: cur.lon }, now: now, speedKt: boatKt(),
+      overdueMin: trip.overdueMin || 80, tripKey: trip.tripKey, id: QueueRules.eventId(), cruiseKt: CRUISE,
+      destName: rule.kind === 'home' ? 'Home' : route.dest, hide: hideFor() });
+    if (c.error === 'far') return FAR_TEXT;
+    if (c.error === 'end') return 'You\u2019re already at the end of this route.';
+    if (c.error) return 'This route is all inside your Hide my home circle.';
+    if (extraOdMin) {
+      // Never before the new arrival estimate: the tracker refuses that (review 1).
+      c.overdueAt = Math.max(now + 30 * MIN, c.plannedArrival, c.overdueAt + extraOdMin * MIN);
+      c.body.overdueAt = c.overdueAt;
+    }
+    trip.routeId = c.copy.id; trip.routeCopy = c.copy;
+    trip.plannedArrival = c.plannedArrival; trip.overdueAt = c.overdueAt;
+    trip.endRule = rule; trip.endRule.r = TripEvents.ydToNm(circle());
+    trip.newDest = null; trip.passedLast = false;
+    trip.routeChanges = (trip.routeChanges || 0) + 1;
+    trip.routePending = c.body;
+    trip.routeFromV = trip.routeV || 1;      // the version this change replaces
+    trip.routeJustChanged = route.dest;
+    saveTrip();
+    // Send, then rebuild this page on the new route (it runs from the trip's copy).
+    var done = false, go = function () { if (!done) { done = true; location.reload(); } };
+    sendRoute().then(go, go);
+    setTimeout(go, 3000);
+    return '';
+  }
+  var routeSending = false;
+  function sendRoute() {
+    if (!trip || !trip.routePending || routeSending) return Promise.resolve();
+    routeSending = true;
+    var body = trip.routePending;
+    return Tracker.call('/v1/route', body).then(function (res) {
+      routeSending = false;
+      if (!trip || !trip.routePending || trip.routePending.id !== body.id) return;
+      if (res.ok) {
+        // The version this change made; any other version means the other device's newer
+        // change won, and the next read takes that route (review 3).
+        var mine = (trip.routeFromV || 1) + 1, got = res.data && res.data.routeV;
+        trip.routePending = null;
+        if (got === mine) trip.routeV = got; else if (got) trip.routeV = trip.routeFromV || 1;
+        saveTrip(); return;
+      }
+      // Only a final answer drops the change; anything else (no signal, server busy) is tried again later.
+      if (['too_many', 'not_underway', 'bad_request', 'not_found'].indexOf(res.error) < 0) return;
+      trip.routePending = null; saveTrip();
+      if (res.error === 'not_underway') return;                     // the trip has ended
+      lastAction('destResult');
+      setResult($('destResult'), res.error === 'too_many' ? TOO_MANY_TEXT
+        : 'Your followers couldn\u2019t get the new route, so they still see the old one. Try changing the route again.', 'bad');
+    }, function () { routeSending = false; });
+  }
+  setInterval(sendRoute, 30e3);
+  // The Abaco route in either direction (review 2): this page's WP and TRACK are its own direction only.
+  function abacoFor(dir) {
+    if (dir === DIR) return ABACO_G;
+    var wp = dir === 'home' ? [{ id: 'guana', name: 'Guana Cay', lat: 26.6950, lon: -77.1300 }, { id: 'whale', name: 'Whale Cay Passage', lat: 26.7400, lon: -77.1900 }].concat(WP_OUT.slice().reverse()) : WP_OUT;
+    var tr = dir === 'home' ? [wp[0], wp[1]].concat(TRACK_OUT.slice().reverse()) : TRACK_OUT;
+    return { WP: wp, TRACK: tr, DEST: wp[wp.length - 1].name, DIRS: DIRS };
+  }
+  window.addEventListener('online', function () { sendRoute(); });
+  if (trip && trip.routeJustChanged) {
+    var jc = trip.routeJustChanged; trip.routeJustChanged = null; saveTrip();
+    setTimeout(function () {
+      lastAction('destResult');
+      setResult($('destResult'), '\u2713 Now heading to ' + jc + ' on the new route. Your followers see it with the new estimate.', 'good');
+    }, 0);
+  }
+  if (trip && trip.routePending) setTimeout(sendRoute, 0);
+  $('destRouteBtn').onclick = function () {
+    if (!trip || trip.status !== 'underway' || typeof WhereToSheet === 'undefined') return;
+    if ((trip.routeChanges || 0) >= ROUTE_CHANGES_MAX) { setResult($('destSaveResult'), TOO_MANY_TEXT, 'bad'); return; }
+    show('destDialog', false);
+    WhereToSheet.open({ from: 'trip', current: { id: ROUTE_ID, dir: DIR },
+      // Drawing opens Setup, which would leave this trip's page (review 4).
+      onDraw: function () { lastAction('destResult'); setResult($('destResult'), 'Draw or change routes after this trip, in Setup. During a trip, pick a saved route or load a route file.', 'bad'); },
+      onUse: function (id, dir) {
+        var r = typeof findRoute === 'function' ? findRoute(id, SETUP0, null) : null;
+        var lr2 = r ? LiveRoute.forRoute(r, dir, r.id === 'abaco' ? abacoFor(dir) : ABACO_G) : null;
+        var err = lr2 ? changeRoute({ name: lr2.name, dest: lr2.dest, points: lr2.points, line: lr2.line }, 0) : 'That route is no longer saved.';
+        if (err) { lastAction('destResult'); setResult($('destResult'), err, 'bad'); }
+      } });
   };
 
   // ---- Continue on another device (piece 2): shown only behind a yes ----
@@ -1426,12 +1545,43 @@
   // "I've arrived" (review a): does exactly what the I've arrived button does.
   $('stopArr').onclick = function () { show('stopDialog', false); $('arrBtn').click(); };
 
+  // The trip's route from the tracker (routes step 5): a second device that picked up
+  // a trip on one of the captain's own routes, or a route the other device changed.
+  // The page then runs on it (rebuilt from the trip's copy). False when nothing changed.
+  function adoptTrackerRoute(d) {
+    if (!trip || trip.type === 'track' || trip.routePending || !d || !d.route) return false;
+    var v = d.routeV || 1, r = d.route;
+    if (!(trip.routeOther || v > (trip.routeV || 1))) return false;
+    if (!Array.isArray(r.points) || r.points.length < 2) return false;
+    var pts = r.points.map(function (p, i) { return { id: 'p' + (i + 1), name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; });
+    var line = Array.isArray(r.line) && r.line.length >= 2 ? r.line : pts.map(function (p) { return [p.lat, p.lon]; });
+    trip.routeCopy = { id: 'trk-' + v, name: String(r.name || (pts[0].name + ' to ' + pts[pts.length - 1].name)).slice(0, 60), points: pts, line: line };
+    trip.routeId = trip.routeCopy.id; trip.routeOther = false; trip.routeV = v;
+    if (v > 1 && typeof d.plannedArrival === 'number') trip.plannedArrival = d.plannedArrival;
+    if (v > 1 && typeof d.overdueAt === 'number') trip.overdueAt = d.overdueAt;
+    var last = pts[pts.length - 1], h = homePort();
+    trip.endRule = TripEvents.destRule(last, h, TripMath.distNm); trip.endRule.r = TripEvents.ydToNm(circle());
+    trip.newDest = null; trip.passedLast = false;
+    saveTrip();
+    location.reload();
+    return true;
+  }
+  function readTrackerRoute() {
+    if (!trip || trip.status !== 'underway') return;
+    Tracker.call('/v1/read', { familyKey: trip.familyKey, after: 1e12 }).then(function (res) {
+      if (res.ok) adoptTrackerRoute(res.data);
+    });
+  }
+  if (trip && trip.status === 'underway' && trip.routeOther) setTimeout(readTrackerRoute, 0);
   // A trip that may run on two devices: notice when the other one ends it,
   // once a minute, so this one stops too instead of sharing into a closed trip.
   setInterval(function () {
     if (!multiDevice() || !trip || trip.status !== 'underway' || handing) return;
-    Tracker.call('/v1/read', { familyKey: trip.familyKey, after: 1e12 }).then(function (res) {
+    var rb = { familyKey: trip.familyKey, after: 1e12 };
+    if (!trip.routeOther && trip.routeV) rb.haveRoute = trip.routeV;   // the line only when it changed
+    Tracker.call('/v1/read', rb).then(function (res) {
       if (!res.ok || !trip || trip.status !== 'underway') return;
+      if (res.data && res.data.status === 'underway' && adoptTrackerRoute(res.data)) return;
       var st = res.data && res.data.status;
       if (st !== 'arrived' && st !== 'stopped') return;
       stopGps(); releaseAwake();

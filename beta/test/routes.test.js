@@ -331,3 +331,137 @@ test('routes not marked ready never run on Live (review I4)', () => {
   assert.strictEqual(ctx.findRoute('mia-bimini', null, null), null);
   assert.strictEqual(ctx.findRoute('abaco', null, null).id, 'abaco');
 });
+
+// Routes step 5, Task 1: what Start sends.
+test('lineForSend thins a 1,000-point line to 300 and keeps the ends', () => {
+  const line = []; for (let i = 0; i < 1000; i++) line.push({ lat: 26.5 + i * 0.001 + Math.sin(i) * 0.0003, lon: -80 + i * 0.001 });
+  const out = LV.lineForSend(line);
+  assert.ok(out.length <= 300 && out.length >= 2);
+  assert.deepStrictEqual(out[0], [26.5, -80]);
+  const e = line[999]; assert.deepStrictEqual(out[out.length - 1], [Math.round(e.lat * 1e5) / 1e5, Math.round(e.lon * 1e5) / 1e5]);
+});
+test('lineForSend rounds to 5 decimals', () => {
+  const out = LV.lineForSend([{ lat: 26.7654321, lon: -80.0512349 }, { lat: 26.8, lon: -79.9 }]);
+  assert.deepStrictEqual(out[0], [26.76543, -80.05123]);
+});
+test('pointsForSend keeps stream ticks and drops other fields', () => {
+  const out = LV.pointsForSend([{ id: 'p1', name: 'GS in', lat: 26.7, lon: -79.8, stream: true, extra: 1 }, { name: 'B', lat: 26.8, lon: -79.5, stream: false }]);
+  assert.deepStrictEqual(out[0], { name: 'GS in', lat: 26.7, lon: -79.8, stream: true });
+  assert.deepStrictEqual(out[1], { name: 'B', lat: 26.8, lon: -79.5 });
+});
+
+// Routes step 5, Task 3: changing the route during a trip (pure parts in LiveRoute).
+// A straight test route due east along 26.5N: 0.5 degree of longitude is about 26.8 nm there.
+function eastRoute(name, lon0, lon1) {
+  const line = []; for (let i = 0; i <= 30; i++) line.push({ lat: 26.5, lon: lon0 + (lon1 - lon0) * i / 30 });
+  return { name: name, dest: 'Finish', line: line,
+    points: [{ id: 'p1', name: 'Start', lat: 26.5, lon: lon0 }, { id: 'p2', name: 'Middle', lat: 26.5, lon: (lon0 + lon1) / 2, stream: true }, { id: 'p3', name: 'Finish', lat: 26.5, lon: lon1 }] };
+}
+const NM_LAT = 1 / 60;   // one nautical mile of latitude, in degrees
+test('nearLine: 1.9 nm off is ok, 2.1 nm is not', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  assert.strictEqual(LV.nearLine({ lat: 26.5 + 1.9 * NM_LAT, lon: -79.8 }, r.line).ok, true);
+  assert.strictEqual(LV.nearLine({ lat: 26.5 + 2.1 * NM_LAT, lon: -79.8 }, r.line).ok, false);
+});
+test('fromBoat: the new line starts beside the boat and keeps the real finish', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const fb = LV.fromBoat(r, { lat: 26.51, lon: -79.8 });
+  assert.ok(Math.abs(fb.line[0].lon - (-79.8)) < 0.001, 'starts beside the boat: ' + fb.line[0].lon);
+  assert.strictEqual(fb.points[0].name, 'Route changed here');
+  assert.strictEqual(fb.points[fb.points.length - 1].name, 'Finish');
+  assert.ok(fb.points.every(p => p.lon >= -79.8 - 1e-9), 'nothing behind the boat');
+  assert.strictEqual(fb.points.filter(p => p.name === 'Start').length, 0);
+});
+test('routeChange: arrival is measured along the new line from the boat', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const len = LV.lengthNm(r.line.slice(10));   // boat at point 10, cruise 20 kt
+  const now = 1_000_000_000_000;
+  const c = LV.routeChange({ route: r, boat: { lat: 26.5, lon: r.line[10].lon }, now: now, speedKt: 20, overdueMin: 80,
+    tripKey: 'k', id: 'id1', cruiseKt: 20, destName: 'Finish' });
+  const want = Math.ceil((now + len / 20 * 3600e3) / 60e3) * 60e3;
+  assert.strictEqual(c.plannedArrival, want);
+  assert.strictEqual(c.overdueAt, want + 80 * 60e3);
+  assert.strictEqual(c.body.tripKey, 'k'); assert.strictEqual(c.body.id, 'id1'); assert.strictEqual(c.body.t, now);
+  assert.strictEqual(c.body.route.dest, 'Finish');
+  assert.ok(c.body.route.line.length >= 2 && c.body.route.line.length <= 300);
+  assert.ok(c.body.route.points.length >= 2 && c.body.route.points.length <= 30);
+  assert.strictEqual(c.body.route.points.find(p => p.name === 'Middle').stream, true);
+  assert.deepStrictEqual(c.finish, { lat: 26.5, lon: -79.5 });
+  assert.strictEqual(c.copy.points[0].name, 'Route changed here');
+});
+test('routeChange: a route too far from the boat is refused', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const c = LV.routeChange({ route: r, boat: { lat: 26.6, lon: -79.8 }, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x', destName: 'Finish' });
+  assert.deepStrictEqual(c, { error: 'far' });
+});
+test('routeChange: Hide my home cuts the new line near home but keeps the real finish name', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const home = { lat: 26.5, lon: -79.5 };
+  const c = LV.routeChange({ route: r, boat: { lat: 26.5, lon: -79.8 }, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x',
+    destName: 'Home', hide: { centres: [home], radiusNm: 1 } });
+  assert.ok(c.body.route.line.every(q => LV.distNm(q, [home.lat, home.lon]) > 1), 'line near home');
+  assert.ok(c.body.route.points.every(p => LV.distNm([p.lat, p.lon], [home.lat, home.lon]) > 1), 'point near home');
+  assert.strictEqual(c.body.route.dest, 'Home');
+  // The trip's own copy (this phone only) keeps the whole line.
+  assert.ok(c.copy.line.length > c.body.route.line.length - 1);
+});
+test('directLeg: follows the route to its point nearest the spot, then one straight leg', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const spot = { name: 'Spanish', lat: 26.5 + 5 * NM_LAT, lon: -79.7 };
+  const d = LV.directLeg(r, spot);
+  assert.ok(d, 'leg made');
+  const last = d.line[d.line.length - 1], before = d.line[d.line.length - 2];
+  assert.deepStrictEqual(last, { lat: spot.lat, lon: spot.lon });
+  assert.ok(Math.abs(before.lon - (-79.7)) < 0.001 && Math.abs(before.lat - 26.5) < 1e-6, 'leg starts on the route: ' + JSON.stringify(before));
+  assert.ok(Math.abs(d.legNm - 5) < 0.05, 'leg: ' + d.legNm);
+  const names = d.points.map(p => p.name);
+  assert.strictEqual(names[names.length - 1], 'Spanish');
+  assert.strictEqual(names[names.length - 2], LV.DIRECT_NAME);
+  assert.strictEqual(LV.DIRECT_NAME, 'Direct line, not a route');
+  assert.strictEqual(d.dest, 'Spanish');
+});
+test('directLeg: 9.9 nm leg is drawn, 10.1 nm is null', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  assert.ok(LV.directLeg(r, { name: 'S', lat: 26.5 + 9.9 * NM_LAT, lon: -79.7 }));
+  assert.strictEqual(LV.directLeg(r, { name: 'S', lat: 26.5 + 10.1 * NM_LAT, lon: -79.7 }), null);
+});
+test('routeChange: a direct leg route starting at the boat goes through', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const boat = { lat: 26.5, lon: -79.9 };
+  const d = LV.directLeg(LV.fromBoat(r, boat), { name: 'Spanish', lat: 26.5 + 5 * NM_LAT, lon: -79.7 });
+  const c = LV.routeChange({ route: d, boat: boat, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x', destName: 'Spanish' });
+  assert.ok(!c.error, JSON.stringify(c));
+  const names = c.body.route.points.map(p => p.name);
+  assert.deepStrictEqual(names.slice(-2), [LV.DIRECT_NAME, 'Spanish']);
+  assert.strictEqual(names.filter(n => n === 'Route changed here').length, 1);
+});
+
+// Routes step 5 review fixes.
+test('routeChange: never sends more than 30 points, even when Hide my home adds Start and Finish', () => {
+  const line = [], points = [];
+  for (let i = 0; i <= 70; i++) line.push({ lat: 26.5, lon: -80 + i * 0.01 });
+  for (let i = 1; i <= 35; i++) points.push({ id: 'p' + i, name: 'P' + i, lat: 26.5 + 0.0005, lon: -80 + i * 0.019 });
+  const r = { name: 'Long', dest: 'P35', line, points };
+  const c = LV.routeChange({ route: r, boat: { lat: 26.5, lon: -79.99 }, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x',
+    destName: 'P35', hide: { centres: [{ lat: 26.5, lon: -80 }], radiusNm: 1 } });
+  assert.ok(!c.error, JSON.stringify(c.error));
+  assert.ok(c.body.route.points.length <= 30, 'points: ' + c.body.route.points.length);
+});
+test('routeChange: a direct leg whose spot is beside the boat keeps its Direct line mark', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const boat = { lat: 26.5, lon: -79.8 };
+  const d = LV.directLeg(LV.fromBoat(r, boat), { name: 'Beside', lat: 26.5 + 3 * NM_LAT, lon: -79.8 });
+  const c = LV.routeChange({ route: d, boat, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x', destName: 'Beside' });
+  assert.ok(!c.error, JSON.stringify(c));
+  assert.deepStrictEqual(c.body.route.points.map(p => p.name).slice(-2), [LV.DIRECT_NAME, 'Beside']);
+});
+test('routeChange: a boat at the end of the route gets its own answer', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const c = LV.routeChange({ route: r, boat: { lat: 26.5, lon: -79.5 }, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x', destName: 'Finish' });
+  assert.deepStrictEqual(c, { error: 'end' });
+});
+test('pointsForSend and copyOf keep the Abaco Gulf Stream marks (ocean)', () => {
+  assert.strictEqual(LV.pointsForSend([{ name: 'GS', lat: 26.8, lon: -79.7, ocean: true }])[0].stream, true);
+  const cp = LV.copyOf({ id: 'a', name: 'A', points: [{ id: 'p1', name: 'GS', lat: 26.8, lon: -79.7, ocean: true }, { id: 'p2', name: 'B', lat: 26.9, lon: -79 }], line: [{ lat: 26.8, lon: -79.7 }, { lat: 26.9, lon: -79 }] });
+  assert.strictEqual(cp.points[0].stream, true);
+});

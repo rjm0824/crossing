@@ -5,7 +5,7 @@
 // Needs: where-to-data.js, routes.js, route-line.js, my-routes.js, gpx-import.js.
 // Leaflet is loaded when the preview first needs it. Planning aid, not for navigation.
 //
-// WhereToSheet.open({ from: 'live'|'setup'|'plan', current: { id, dir },
+// WhereToSheet.open({ from: 'live'|'setup'|'plan'|'trip', current: { id, dir },
 //   onUse: function (id, dir) {}, onDraw: function (copyId|null) {} })
 var WhereToSheet = (function () {
   'use strict';
@@ -171,7 +171,8 @@ var WhereToSheet = (function () {
   }
   function use(id, dir) {
     // In Setup the choice waits for Save my setup, like everything else there; elsewhere it is saved now.
-    var r = opts.from === 'setup' ? { ok: true } : W.useRoute(id, dir, Date.now(), store());
+    // During a trip (routes step 5) the new route is the trip's only: Setup and Recent stay as they are.
+    var r = opts.from === 'setup' || opts.from === 'trip' ? { ok: true } : W.useRoute(id, dir, Date.now(), store());
     if (!r.ok) { msg(r.message); return; }
     var cb = opts.onUse;
     close();

@@ -217,12 +217,47 @@ function makeTripMap(element, opts) {
 
   var points = opts.points || [];
   var lineSrc = opts.line && opts.line.length ? opts.line : points;
-  var route = L.polyline(lineSrc.map(function (p) { return [p.lat, p.lon]; }), { color: '#5cc8ff', weight: 3, dashArray: '6 6' }).addTo(map);
-  points.forEach(function (p) {
-    var label = document.createElement('b');
-    label.textContent = p.name;          // names from the tracker are text, never page code
-    L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 1, fillColor: '#5cc8ff', fillOpacity: 1 }).addTo(map).bindPopup(label);
-  });
+  // The route (routes step 5: the curvy line when the trip has one). A route ending
+  // in a direct leg (its next-to-last point is named DIRECT_NAME) draws that leg in
+  // its own dashes, labelled, from that point to the end.
+  var DIRECT_NAME = 'Direct line, not a route';
+  var route = L.polyline([], { color: '#5cc8ff', weight: 3, dashArray: '6 6' }).addTo(map);
+  var routeMarks = L.layerGroup().addTo(map);
+  function drawRoute(pts, src) {
+    routeMarks.clearLayers();
+    var ll = src.map(function (p) { return [p.lat, p.lon]; });
+    var n = pts.length, dp = n >= 3 && pts[n - 2].name === DIRECT_NAME ? pts[n - 2] : null;
+    if (dp && ll.length >= 2) {
+      var k = 0, best = Infinity;
+      for (var i = 0; i < ll.length - 1; i++) {
+        var dd = Math.abs(ll[i][0] - dp.lat) + Math.abs(ll[i][1] - dp.lon);
+        if (dd < best) { best = dd; k = i; }
+      }
+      var main = ll.slice(0, k + 1);
+      if (best > 1e-6) main.push([dp.lat, dp.lon]);
+      route.setLatLngs(main);
+      var legLabel = document.createElement('b'); legLabel.textContent = DIRECT_NAME;
+      L.polyline([[dp.lat, dp.lon], ll[ll.length - 1]], { color: '#f2b33d', weight: 3, dashArray: '2 7' })
+        .addTo(routeMarks).bindTooltip(legLabel, { sticky: true });
+    } else route.setLatLngs(ll);
+    pts.forEach(function (p) {
+      if (p === dp) return;
+      var label = document.createElement('b');
+      label.textContent = p.name;          // names from the tracker are text, never page code
+      L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 1, fillColor: '#5cc8ff', fillOpacity: 1 }).addTo(routeMarks).bindPopup(label);
+    });
+  }
+  drawRoute(points, lineSrc);
+  // A new route during the trip (routes step 5): redrawn, and the map fits it once.
+  function setRoute(pts, line) {
+    pts = pts || [];
+    drawRoute(pts, line && line.length ? line : pts);
+    var b = L.latLngBounds([]);
+    if (route.getLatLngs().length) b.extend(route.getBounds());
+    routeMarks.eachLayer(function (l) { if (l.getBounds) b.extend(l.getBounds()); });
+    if (boatPos) b.extend([boatPos.lat, boatPos.lon]);
+    if (b.isValid()) moveMap(function () { map.fitBounds(b, { padding: [20, 20], maxZoom: 13, animate: false }); });
+  }
 
   var boat = null, boatPos = null, trail = null;
   var follow = true, quiet = 0;           // quiet > 0 while the page itself moves the map
@@ -340,7 +375,7 @@ function makeTripMap(element, opts) {
   }
   showFollow();
   return {
-    map: map, setBoat: setBoat, setTrail: setTrail, clearBoat: clearBoat,
+    map: map, setBoat: setBoat, setTrail: setTrail, clearBoat: clearBoat, setRoute: setRoute,
     recenter: recenter, fitRoute: fitRoute, wholeRoute: wholeRoute,
     following: function () { return follow; },
     invalidate: function () { map.invalidateSize(); }
