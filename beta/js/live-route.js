@@ -85,7 +85,94 @@ var LiveRoute = (function () {
     });
   }
 
+  // ---- Changing the route during a trip (routes step 5) ----
+  // Routes here are { name, dest, points: [{id, name, lat, lon, stream}], line: [{lat, lon}] }.
+  var NEAR_NM = 2;                         // the new route must pass this close to the boat
+  var LEG_MAX_NM = 10;                     // a direct leg only under this (RJ, Dec 21)
+  var CHANGED_NAME = 'Route changed here';
+  var DIRECT_NAME = 'Direct line, not a route';
+  var MIN = 60e3, HOUR = 3600e3, POINTS_MAX = 30, TINY_NM = 0.005;
+  function pairs(line) { return line.map(function (p) { return [p.lat, p.lon]; }); }
+  function pt(q) { return { lat: q[0], lon: q[1] }; }
+  function lengthNm(line) { return RL.lengthNm(pairs(line)); }
+  // The line split at `at` nm along it: { before, after }, both holding the split spot.
+  function splitAt(line, at) {
+    var pr = pairs(line), run = 0;
+    for (var i = 1; i < pr.length; i++) {
+      var seg = RL.distNm(pr[i - 1], pr[i]);
+      if (run + seg >= at && seg > 0) {
+        var t = Math.max(0, Math.min(1, (at - run) / seg)), a = pr[i - 1], b = pr[i];
+        var m = { lat: a[0] + t * (b[0] - a[0]), lon: a[1] + t * (b[1] - a[1]) };
+        var before = line.slice(0, t > 0 ? i : i - 1).concat([m]);   // m is line[i-1] when t is 0
+        var after = [m].concat(line.slice(t === 1 ? i + 1 : i));
+        return { before: before, after: after, spot: m };
+      }
+      run += seg;
+    }
+    var end = line[line.length - 1];
+    return { before: line.slice(), after: [end], spot: end };
+  }
+  function nearLine(boat, line, maxNm) {
+    var a = RL.along(pairs(line), [boat.lat, boat.lon]);
+    return { ok: a.off <= (maxNm || NEAR_NM), off: a.off, at: a.at };
+  }
+  function mark(name, p) { return { id: name === CHANGED_NAME ? 'changed' : 'direct', name: name, lat: p.lat, lon: p.lon, stream: RL.inStreamBox(p.lat, p.lon) }; }
+  function atOf(line, p) { return RL.along(pairs(line), [p.lat, p.lon]).at; }
+  // The part of the route ahead of the boat, starting at the spot beside it.
+  function fromBoat(route, boat) {
+    var a = RL.along(pairs(route.line), [boat.lat, boat.lon]);
+    var sp = splitAt(route.line, a.at);
+    if (sp.after.length < 2 || lengthNm(sp.after) < TINY_NM) return null;
+    var ahead = route.points.filter(function (p) { return atOf(route.line, p) > a.at + TINY_NM; });
+    return { name: route.name, dest: route.dest, points: [mark(CHANGED_NAME, sp.spot)].concat(ahead), line: sp.after };
+  }
+  // A spot off the route: the route up to its point nearest the spot, then one straight
+  // leg to it (marked by a check point named DIRECT_NAME). null at LEG_MAX_NM or more.
+  function directLeg(route, spot, maxNm) {
+    var a = RL.along(pairs(route.line), [spot.lat, spot.lon]);
+    if (!(a.off < (maxNm || LEG_MAX_NM))) return null;
+    var sp = splitAt(route.line, a.at);
+    var before = route.points.filter(function (p) { return atOf(route.line, p) < a.at - TINY_NM; });
+    var end = { id: 'spot', name: String(spot.name).slice(0, 40), lat: spot.lat, lon: spot.lon, stream: RL.inStreamBox(spot.lat, spot.lon) };
+    var points = before.concat([mark(DIRECT_NAME, sp.spot), end]);
+    return { name: String(route.name || points[0].name).split(' to ')[0] + ' to ' + end.name,
+             dest: end.name, points: points, line: sp.before.concat([{ lat: spot.lat, lon: spot.lon }]), legNm: a.off };
+  }
+  function capPoints(points) {
+    return points.length <= POINTS_MAX ? points : [points[0]].concat(points.slice(points.length - (POINTS_MAX - 1)));
+  }
+  // Everything a whole-route change needs: the /v1/route body, the new times, the
+  // trip's own copy (whole, this phone only) and the finish. { error: 'far' } when the
+  // route doesn't pass within 2 nm of the boat; { error: 'home' } when Hide my home
+  // would leave nothing to send.
+  // o: { route, boat, now, speedKt, overdueMin, tripKey, id, cruiseKt, destName, hide: { centres, radiusNm } | null }
+  function routeChange(o) {
+    if (!nearLine(o.boat, o.route.line).ok) return { error: 'far' };
+    var fb = fromBoat(o.route, o.boat);
+    if (!fb) return { error: 'far' };
+    fb.points = capPoints(fb.points);
+    var send = fb;
+    if (o.hide) {
+      send = cutNearHome(fb.points, fb.line, o.hide.centres, o.hide.radiusNm);
+      if (!send) return { error: 'home' };
+    }
+    var planned = Math.ceil((o.now + lengthNm(fb.line) / o.speedKt * HOUR) / MIN) * MIN;
+    var overdue = Math.max(o.now + 30 * MIN, Math.ceil((planned + (o.overdueMin || 80) * MIN) / MIN) * MIN);
+    var route = { name: String(fb.name).slice(0, 40), points: pointsForSend(send.points), line: lineForSend(send.line),
+                  dest: String(o.destName || fb.dest).slice(0, 40) };
+    if (o.cruiseKt) route.cruiseKt = o.cruiseKt;
+    var last = fb.points[fb.points.length - 1];
+    return {
+      body: { tripKey: o.tripKey, id: o.id, t: o.now, route: route, plannedArrival: planned, overdueAt: overdue },
+      plannedArrival: planned, overdueAt: overdue, finish: { lat: last.lat, lon: last.lon },
+      copy: copyOf({ id: 'chg-' + o.id, name: fb.name, points: fb.points.map(function (p, i) {
+        return { id: p.id || 'p' + (i + 1), name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream }; }), line: fb.line })
+    };
+  }
+
   return { forRoute: forRoute, copyOf: copyOf, fromCopy: fromCopy, cutNearHome: cutNearHome,
-           lineForSend: lineForSend, pointsForSend: pointsForSend };
+           lineForSend: lineForSend, pointsForSend: pointsForSend,
+           nearLine: nearLine, fromBoat: fromBoat, directLeg: directLeg, routeChange: routeChange,
+           lengthNm: lengthNm, distNm: RL.distNm, CHANGED_NAME: CHANGED_NAME, DIRECT_NAME: DIRECT_NAME, LEG_MAX_NM: LEG_MAX_NM };
 })();
 if (typeof module !== 'undefined') module.exports = LiveRoute;

@@ -1265,6 +1265,14 @@
       setResult($('destSaveResult'), 'That spot is inside your home port circle. Pick a place further out, or tap "I\'ve arrived" when you\'re in.', 'bad');
       return;
     }
+    // A spot off the route (routes step 5, RJ Dec 21): follow this route to its point
+    // nearest the spot, then one straight leg, when that leg is under 10 nm.
+    if (destPick.onMap && cur && TripMath.isGood(cur) && (trip.routeChanges || 0) < ROUTE_CHANGES_MAX) {
+      var base = { name: LR.name, dest: LR.dest, points: LR.points, line: LR.line };
+      var ahead = LiveRoute.nearLine(cur, base.line).ok ? LiveRoute.fromBoat(base, cur) : null;
+      var leg = ahead ? LiveRoute.directLeg(ahead, { name: destPick.name.slice(0, 40), lat: round5(destPick.lat), lon: round5(destPick.lon) }) : null;
+      if (leg && !changeRoute(leg, dOdSteps * 30)) { show('destDialog', false); return; }
+    }
     var now = svcNow(), od = destOverdue();
     var d = { name: destPick.name.slice(0, 40), lat: round5(destPick.lat), lon: round5(destPick.lon), idx: destPick.idx || 0 };
     trip.newDest = d;
@@ -1283,6 +1291,91 @@
       : 'Stops by itself within about ' + ydText(tripYd()) + ' of your home port.');
     showDestMarker();
     render();
+  };
+
+  // ---- A whole new route during a trip (routes step 5, RJ's D1) ----
+  // The new route starts at the boat: the part behind it is dropped, and family see
+  // the boat's real track so far, then the new line. The change waits in
+  // trip.routePending until the tracker has it (no signal: sent when signal is back).
+  var ROUTE_CHANGES_MAX = 5;
+  var TOO_MANY_TEXT = 'You\u2019ve changed the route 5 times on this trip. Start a new trip to change it again.';
+  var FAR_TEXT = 'This route doesn\u2019t pass near where you are now.';
+  function boatKt() {
+    var sp = trip.practice ? CRUISE : BoatSpeed.smoothKt(readings, Date.now());
+    return sp >= 3 ? sp : CRUISE;
+  }
+  function hideFor() {
+    if (!trip.hideStart) return null;
+    var c = [trip.startPoint, homePort()].filter(Boolean);
+    return c.length ? { centres: c, radiusNm: TripEvents.ydToNm(circle()) } : null;
+  }
+  // Works out and keeps a route change. route: { name, dest, points, line }. Returns an error text or ''.
+  function changeRoute(route, extraOdMin) {
+    if (!trip || trip.status !== 'underway') return '';
+    if ((trip.routeChanges || 0) >= ROUTE_CHANGES_MAX) return TOO_MANY_TEXT;
+    if (!cur || !TripMath.isGood(cur)) return 'Waiting for your position. Try again in a moment.';
+    var last = route.points[route.points.length - 1], h = homePort();
+    var rule = TripEvents.destRule(last, h, TripMath.distNm);
+    var now = svcNow();
+    var c = LiveRoute.routeChange({ route: route, boat: { lat: cur.lat, lon: cur.lon }, now: now, speedKt: boatKt(),
+      overdueMin: trip.overdueMin || 80, tripKey: trip.tripKey, id: QueueRules.eventId(), cruiseKt: CRUISE,
+      destName: rule.kind === 'home' ? 'Home' : route.dest, hide: hideFor() });
+    if (c.error === 'far') return FAR_TEXT;
+    if (c.error) return 'This route is all inside your Hide my home circle.';
+    if (extraOdMin) {
+      c.overdueAt = Math.max(now + 30 * MIN, c.overdueAt + extraOdMin * MIN);
+      c.body.overdueAt = c.overdueAt;
+    }
+    trip.routeId = c.copy.id; trip.routeCopy = c.copy;
+    trip.plannedArrival = c.plannedArrival; trip.overdueAt = c.overdueAt;
+    trip.endRule = rule; trip.endRule.r = TripEvents.ydToNm(circle());
+    trip.newDest = null; trip.passedLast = false;
+    trip.routeChanges = (trip.routeChanges || 0) + 1;
+    trip.routePending = c.body;
+    trip.routeJustChanged = route.dest;
+    saveTrip();
+    // Send, then rebuild this page on the new route (it runs from the trip's copy).
+    var done = false, go = function () { if (!done) { done = true; location.reload(); } };
+    sendRoute().then(go, go);
+    setTimeout(go, 3000);
+    return '';
+  }
+  var routeSending = false;
+  function sendRoute() {
+    if (!trip || !trip.routePending || routeSending) return Promise.resolve();
+    routeSending = true;
+    var body = trip.routePending;
+    return Tracker.call('/v1/route', body).then(function (res) {
+      routeSending = false;
+      if (!trip || !trip.routePending || trip.routePending.id !== body.id) return;
+      if (res.ok) { trip.routePending = null; if (res.data && res.data.routeV) trip.routeV = res.data.routeV; saveTrip(); return; }
+      // Only a final answer drops the change; anything else (no signal, server busy) is tried again later.
+      if (['too_many', 'not_underway', 'bad_request', 'not_found'].indexOf(res.error) < 0) return;
+      trip.routePending = null; saveTrip();
+      if (res.error === 'too_many') { lastAction('destResult'); setResult($('destResult'), TOO_MANY_TEXT, 'bad'); }
+    }, function () { routeSending = false; });
+  }
+  setInterval(sendRoute, 30e3);
+  window.addEventListener('online', function () { sendRoute(); });
+  if (trip && trip.routeJustChanged) {
+    var jc = trip.routeJustChanged; trip.routeJustChanged = null; saveTrip();
+    setTimeout(function () {
+      lastAction('destResult');
+      setResult($('destResult'), '\u2713 Now heading to ' + jc + ' on the new route. Your followers see it with the new estimate.', 'good');
+    }, 0);
+  }
+  if (trip && trip.routePending) setTimeout(sendRoute, 0);
+  $('destRouteBtn').onclick = function () {
+    if (!trip || trip.status !== 'underway' || typeof WhereToSheet === 'undefined') return;
+    if ((trip.routeChanges || 0) >= ROUTE_CHANGES_MAX) { setResult($('destSaveResult'), TOO_MANY_TEXT, 'bad'); return; }
+    show('destDialog', false);
+    WhereToSheet.open({ from: 'trip', current: { id: ROUTE_ID, dir: DIR },
+      onUse: function (id, dir) {
+        var r = typeof findRoute === 'function' ? findRoute(id, SETUP0, null) : null;
+        var lr2 = r ? LiveRoute.forRoute(r, dir, ABACO_G) : null;
+        var err = lr2 ? changeRoute({ name: lr2.name, dest: lr2.dest, points: lr2.points, line: lr2.line }, 0) : 'That route is no longer saved.';
+        if (err) { lastAction('destResult'); setResult($('destResult'), err, 'bad'); }
+      } });
   };
 
   // ---- Continue on another device (piece 2): shown only behind a yes ----

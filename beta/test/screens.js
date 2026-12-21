@@ -286,6 +286,13 @@ async function openLive(browser, base, sizeName, opts) {
       codeGiven = true;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: '123456', expiresAt: Date.now() + 600e3 }) });
     }
+    // A route change during a trip (routes step 5): recorded in ROUTE_CALLS, answered like the tracker.
+    if (/workers\.dev\/v1\/route/.test(url)) {
+      if (opts && opts.noSignal) return route.abort();
+      var rb = {}; try { rb = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+      ROUTE_CALLS.push(rb);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'underway', routeV: ROUTE_CALLS.length + 1 }) });
+    }
     if (/workers\.dev\/v1\/start/.test(url) && !(opts && opts.noSignal)) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tripKey: 'test-trip-key-2', familyKey: 'test-family-key-2', startedAt: Date.now() }) });
     }
@@ -6267,4 +6274,59 @@ SCENARIOS.push({ name: 'routes step 5: Start with Hide my home sends no line poi
   ok(l.length >= 2, 'line: ' + l.length);
   var near = l.filter(function (q) { return Math.abs(q[0] - 26.7665) < 0.003 && Math.abs(q[1] + 80.0335) < 0.003; });
   ok(!near.length, 'line near the start: ' + JSON.stringify(near));
+} });
+
+// ---- Routes step 5, Task 3: a whole new route during a trip ----
+var ROUTE_CALLS = [];
+var RC_MINE = { name: 'Jupiter to Fort Pierce', source: 'file', points: [{ name: 'Jupiter Inlet', lat: 26.944, lon: -80.07 }, { name: 'Off Stuart', lat: 27.2, lon: -80.14 }, { name: 'Fort Pierce Inlet', lat: 27.47, lon: -80.29 }],
+  line: [[26.944, -80.07], [27.2, -80.14], [27.47, -80.29]] };
+var RC_FAR = { name: 'Key Largo run', source: 'file', points: [{ name: 'Key Largo', lat: 25.1, lon: -80.4 }, { name: 'Islamorada', lat: 24.9, lon: -80.6 }],
+  line: [[25.1, -80.4], [24.9, -80.6]] };
+function rcOpts(extra, noSignal) {
+  return { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', noSignal: !!noSignal,
+    seed: { 'cx:beta:setup': { done: true, boat: { cruiseKt: 20 } }, 'cx:beta:trip': rsTrip(Object.assign({ routeCopy: RS_COPY }, extra || {})) } };
+}
+async function rcPick(page, route) {
+  await page.waitForFunction(function () { return !!document.getElementById('destBtn'); });
+  var id = await page.evaluate(function (r) { var res = MyRoutes.save(r); return res && res.id ? res.id : (MyRoutes.list()[0] || {}).id; }, route);
+  await page.waitForTimeout(1500);    // a practice position first
+  await page.evaluate(function () { document.getElementById('destBtn').click(); });
+  await page.evaluate(function () { document.getElementById('destRouteBtn').click(); });
+  await page.waitForSelector('#whereSheet .wt-row[data-id="' + id + '"]', { timeout: 5000 });
+  await page.click('#whereSheet .wt-row[data-id="' + id + '"]');
+  await page.click('#wtUse');
+  return id;
+}
+SCENARIOS.push({ name: 'routes step 5: change to a whole route mid-trip', size: 'phone', opts: rcOpts(), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await rcPick(page, RC_MINE);
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /Now heading to Fort Pierce Inlet/.test(r.textContent); }, null, { timeout: 15000 });
+  ok(ROUTE_CALLS.length === 1, 'route calls: ' + ROUTE_CALLS.length);
+  var b = ROUTE_CALLS[0];
+  ok(b.route.points[0].name === 'Route changed here', 'first: ' + b.route.points[0].name);
+  ok(b.route.points[b.route.points.length - 1].name === 'Fort Pierce Inlet', 'last');
+  ok(b.route.line.length >= 2 && b.plannedArrival > b.t && b.overdueAt >= b.plannedArrival, 'times');
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(!t.routePending && t.routeChanges === 1 && /^chg-/.test(t.routeId), 'trip: ' + JSON.stringify([t.routePending, t.routeChanges, t.routeId]));
+  var where = await page.evaluate(function () { return RT.wp.map(function (p) { return p.name; }).join('|'); });
+  ok(/Fort Pierce Inlet$/.test(where), 'Live runs the new route: ' + where);
+} });
+SCENARIOS.push({ name: 'routes step 5: a route that passes far from the boat is refused', size: 'phone', opts: rcOpts(), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await rcPick(page, RC_FAR);
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /doesn.t pass near where you are now/.test(r.textContent); }, null, { timeout: 5000 });
+  ok(ROUTE_CALLS.length === 0, 'sent: ' + ROUTE_CALLS.length);
+} });
+SCENARIOS.push({ name: 'routes step 5: a route change with no signal waits and keeps the new route', size: 'phone', opts: rcOpts({}, true), run: async function (page) {
+  ROUTE_CALLS.length = 0;
+  await rcPick(page, RC_MINE);
+  await page.waitForFunction(function () { var r = document.getElementById('destResult'); return r && /Now heading to Fort Pierce Inlet/.test(r.textContent); }, null, { timeout: 15000 });
+  var t = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trip')); });
+  ok(t.routePending && t.routePending.route.dest === 'Fort Pierce Inlet', 'waiting: ' + JSON.stringify(t.routePending && t.routePending.route.dest));
+} });
+SCENARIOS.push({ name: 'routes step 5: after 5 route changes the sixth is refused', size: 'phone', opts: rcOpts({ routeChanges: 5 }), run: async function (page) {
+  await page.waitForFunction(function () { return !!document.getElementById('destBtn'); });
+  await page.evaluate(function () { document.getElementById('destBtn').click(); document.getElementById('destRouteBtn').click(); });
+  var r = await page.$eval('#destSaveResult', function (e) { return e.textContent; });
+  ok(/changed the route 5 times/.test(r), 'result: ' + r);
 } });
