@@ -20,7 +20,7 @@
 - Point names (start and finish) are always sent as their real names, even when Hide my home cuts positions (RJ, Dec 20).
 - Whole-route change starts at the boat (RJ, Dec 21): the new line is cut at its point nearest the boat and runs on to the new finish; the part behind the boat is dropped. Its start mark reads "Route changed here, [time]". The boat's real track so far stays drawn (green, solid), so family see track so far, then the new line.
 - A spot on the map (no route) stays as today: a gold dot with its name, straight-line times, no line drawn (RJ, Dec 21).
-- Option for RJ's OK (not in the tasks until he says yes and picks the limit): a spot off the current route can follow the current route to its point nearest the spot, then one short straight leg to it, only when that leg is under [10] nm. The leg gets its own dashed look and the label "Direct line, not a route". Over the limit: today's gold dot, no line.
+- Direct leg (RJ approved, Dec 21, limit 10 nm): a spot off the current route follows the current route to its point nearest the spot, then one straight leg to it, only when that leg is under 10 nm. The leg gets its own dashed look and the label "Direct line, not a route". Over the limit: today's gold dot, no line.
 - Built to grow: `routeChange` takes a route from any source (`source`: 'ready', 'mine', 'shared', later 'estimated'). A later estimated route (no existing route to the place) must plug in here without changing this code, drawn in its own look and labelled "Estimated route. Not for navigation." Not built in step 5.
 - Whole-route change: refuse when the new route's line passes more than **2 nm** from the boat. Copy: "This route doesn't pass near where you are now."
 - Route changes per trip: at most **5**; the tracker answers `too_many` after that. Copy (new, for RJ's OK): "You've changed the route 5 times on this trip. Start a new trip to change it again."
@@ -84,6 +84,7 @@
 - Produces: `TripEvents.nearLine(boat:{lat,lon}, line:[{lat,lon}], maxNm=2) -> { ok: boolean, index: number }` (index of the nearest line point).
 - Produces: `TripEvents.fromBoat(line:[{lat,lon}], points, index) -> { line, points }` (line from the nearest point on; check points behind the boat dropped; first point named "Route changed here").
 - Produces: `TripEvents.routeChange(trip, route, boat, now, opts) -> { body, plannedArrival, overdueAt, endRule } | { error: 'far' }` (route is cut with `fromBoat` before anything else) where `body` is the `/v1/route` body `{tripKey, id, t, route:{name, points, line, dest, cruiseKt}, plannedArrival, overdueAt}`. `id` is a random 16-hex id per change so a resend is idempotent.
+- Produces: `TripEvents.directLeg(line:[{lat,lon}], spot:{name,lat,lon}, maxNm=10) -> { line, legFrom: number, legNm } | null` (route line up to its point nearest the spot, then the spot; null when the leg is 10 nm or more). The spot change sends this as a route change with `source: 'direct'`, so family draw the leg dashed with "Direct line, not a route".
 - Produces: queue item `{ kind: 'route', id, body }`; newest `t` wins, so only the latest queued route item is kept.
 
 - [ ] **Step 1: Failing tests** in `trip.test.js`:
@@ -94,6 +95,8 @@
   - `fromBoat: the new line starts at the point nearest the boat and keeps the real finish name` (30-point line, boat beside point 12 → line[0] is point 12, last point name unchanged, no check point before 12).
   - `routeChange: route.source is kept, so a later 'estimated' source needs no change here`.
   - `routeChange: a trip from before this version (no routeCopy.line) still makes a body`.
+  - `directLeg: 9.9 nm leg is drawn, 10.1 nm is null`.
+  - `directLeg: follows the route to the nearest point, then one straight leg`.
   - `queue keeps only the newest route change`.
 - [ ] **Step 2: Run** `node --test beta/test/trip.test.js` → FAIL.
 - [ ] **Step 3: Implement** `nearLine` and `routeChange` in `trip-events.js`. In `live.js`, the dest dialog gets a "Pick another route" row that opens the Where to sheet in `'trip'` mode (no Setup writes, no Recent until sent). On pick: `routeChange(...)`; `'far'` shows the far copy; else update `trip.routeCopy` (points and line), `trip.plannedArrival`, `trip.overdueAt`, `trip.endRule`, save, enqueue `'route'` plus the existing `'overdue'` item, redraw Live's map and say "✓ Now on [name]". The sender treats `too_many` as final: show the 5-changes copy and drop the item; `not_underway` drops it silently.
