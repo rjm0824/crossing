@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Planning aid, never navigation: no course-to-steer, no turn-by-turn, no word "safe" in any added line (pr-check fails on it).
+- Planning aid, never navigation: no course-to-steer, no turn-by-turn, no wording that promises safety (pr-check checks it).
 - Work only in `beta/` plus root `privacy.html`. Never `index.html`, `next/`, `original/`, `tracker/Code.gs`, `tracker-service/`.
 - Every changed beta file: bump its `?v=` tag; `beta/sw.js` `VERSION` = `beta/version.json` = `2026-12-21-r5`; new files go in sw.js `FILES`.
 - Line sent at start or on a change: at most 300 `{lat, lon}` pairs, 5 decimals, thinned with `RouteLine.thin`, check points carry `stream: true` ticks.
