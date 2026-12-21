@@ -142,7 +142,8 @@ var WhereToSheet = (function () {
           '<button type="button" class="wt-use" id="wtSave">Save to My routes</button>'
         : dirChoice(route, dir) + '<button type="button" class="wt-use" id="wtUse">Use this route</button>' +
           (mine
-            ? '<div class="wt-btns"><button type="button" class="wt-btn" id="wtRename">Rename</button>' +
+            ? '<div class="wt-btns">' + (route.source !== 'file' ? '<button type="button" class="wt-btn" id="wtChange">Change points</button>' : '') +
+              '<button type="button" class="wt-btn" id="wtRename">Rename</button>' +
               '<button type="button" class="wt-btn" id="wtSaveCopy">Save a copy</button>' +
               '<button type="button" class="wt-btn wt-bad" id="wtDelete">Delete</button></div><div id="wtAsk"></div>'
             : '<div class="wt-btns"><button type="button" class="wt-btn" id="wtCopy">Make a copy to change</button></div>')) +
@@ -154,6 +155,7 @@ var WhereToSheet = (function () {
       $('wtHome').onclick = function () { d = 'home'; $('wtHome').setAttribute('aria-pressed', 'true'); $('wtOver').setAttribute('aria-pressed', 'false'); };
       $('wtUse').onclick = function () { use(route.id, d); };
       if (mine) {
+        if ($('wtChange')) $('wtChange').onclick = function () { draw(route.id); };
         $('wtRename').onclick = function () { askRename(route); };
         $('wtDelete').onclick = function () { askDelete(route); };
         $('wtSaveCopy').onclick = function () { download(route); };
@@ -162,8 +164,10 @@ var WhereToSheet = (function () {
     drawMap(route);
   }
   function use(id, dir) {
-    var r = W.useRoute(id, dir, Date.now(), store());
+    // In Setup the choice waits for Save my setup, like everything else there; elsewhere it is saved now.
+    var r = opts.from === 'setup' ? { ok: true } : W.useRoute(id, dir, Date.now(), store());
     if (!r.ok) { msg(r.message); return; }
+    if (opts.from === 'setup') W.addRecent(id, dir, Date.now(), store());
     var cb = opts.onUse;
     close();
     if (cb) cb(id, dir);

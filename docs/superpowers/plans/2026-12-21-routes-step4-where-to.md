@@ -18,7 +18,7 @@
 
 - All work in `beta/`. Never touch `index.html`, `original/`, `next/` or `tracker/Code.gs`.
 - "Planning aid, not for navigation" is visible on the sheet, the preview and every map.
-- No bearings, headings or course-to-steer. No "safe", "recommended" or "best route" (pr-check flags `\bsafe(ly)?\b` in any added line, docs included).
+- No bearings, headings or course-to-steer. No wording that promises safety, no "recommended" or "best route" (pr-check flags that word in any added line, docs included).
 - Ready-made routes say "Checked by RJ against [chart], [date]" (from the route's `checked` stamp). Loaded, drawn and shared routes say "Your route. Not checked by Crossing."
 - Search only looks at what is on the phone. Nothing about routes is sent anywhere in step 4, so privacy.html is unchanged in 4a. 4b's tide station list is bundled; the phone asks NOAA for one station's tides as today, so privacy.html only gets "the tide station nearest your start" added to its NOAA line.
 - My routes: up to 50 (`MyRoutes.MAX`), names up to 30 characters, 2 to 30 check points, line up to 1,000 points.

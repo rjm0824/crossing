@@ -52,8 +52,8 @@ const ROUTES = (function () {
 })();
 
 // The captain's own route, tapped on the map in Setup and saved in the setup
-// as myRoute = { name, points: [ { name, lat, lon, stream } ] }. 2 to 12 points.
-const MY_ROUTE_MAX = 12;
+// as myRoute = { name, points: [ { name, lat, lon, stream } ] }. 2 to 30 points.
+const MY_ROUTE_MAX = 30;   // routes step 4 (was 12)
 function myRouteFrom(saved) {
   const m = saved && saved.myRoute;
   if (!m || !Array.isArray(m.points)) return null;

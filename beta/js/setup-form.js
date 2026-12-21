@@ -108,7 +108,7 @@ var SetupForm = (function () {
     for (var i = 0; i < ORDER.length; i++) if (errors[ORDER[i]]) { first = ORDER[i]; break; }
     return {
       ok: !first, errors: errors, first: first,
-      parts: { boat: boat, limits: limits, route: { id: String(v.routeId || 'abaco') }, followers: followers }
+      parts: { boat: boat, limits: limits, route: { id: String(v.routeId || 'abaco'), dir: v.routeDir === 'home' ? 'home' : 'over' }, followers: followers }
     };
   }
 
@@ -164,6 +164,7 @@ var SetupForm = (function () {
       type: str(b.type), engines: str(b.engines),
       limits: { preset: preset, seasFt: seas, windKt: wind, noNorthInStream: L.noNorthInStream !== false },
       routeId: (s.route && s.route.id) || 'abaco',
+      routeDir: s.route && s.route.dir === 'home' ? 'home' : 'over',
       followers: Array.isArray(s.followers) ? s.followers.map(function (f) { return { name: str(f && f.name), phone: str(f && f.phone) }; }) : [],
       friend: s.prefilled === 'friend',
       // What the friend's link carried (share.js); null for links from before the list was kept.

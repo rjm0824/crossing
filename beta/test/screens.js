@@ -1299,8 +1299,9 @@ SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Who
   opts: { noTrip: true, file: 'setup.html', seed: MYROUTE, waitFor: '#obStart' }, run: async function (page) {
   // Setup as one page (Batch 7b): the route card opens the map straight from the page.
   await page.click('#obStart');
-  await page.waitForSelector('#rtMine');
-  await page.click('#rtMine');
+  await page.waitForSelector('#rtWhere');
+  // Routes step 4: the drawn route is in My routes; Change points opens it on the map.
+  await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="mine"]'); await page.click('#wtChange');
   await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(400);
   if (SHOTS) await page.locator('#obMap').screenshot({ path: path.join(SHOTS, 'onboard-route-map.png') });
   await checkMapButtons(page, '#obMap', ['Chart', 'Satellite', 'Whole route']);
@@ -1312,6 +1313,11 @@ SCENARIOS.push({ name: 'onboarding route map: no + and \u2212; Satellite and Who
 // RJ's bugs: the page jumped to the bottom after each answer; "31 feet, 215 gallons" landed in one box.
 async function scrollYNow(page) { return page.evaluate(function () { return window.scrollY; }); }
 // Do one thing and check the page did not move by itself.
+// Routes step 4: Setup's route is one Where to row; Draw a new route is in the sheet.
+async function obDraw(page) {
+  await page.click('#rtWhere'); await page.waitForSelector('#whereSheet[open] #wtDraw');
+  await page.click('#wtDraw'); await page.waitForSelector('#obMap');
+}
 async function still(page, what, sel, act) {
   // In the middle of the screen, so the sticky Save bar never covers it (the test tool would scroll to reach it).
   await page.locator(sel).first().evaluate(function (e) { e.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(120);
@@ -1349,7 +1355,9 @@ async function savedSetup(page) { return page.evaluate(function () { return JSON
     await still(page, 'tapping More seas', '#more_seasFt', function () { return page.click('#more_seasFt'); });
     ok((await page.textContent('#v_seasFt')).trim() === '4 ft', 'stepper: ' + await page.textContent('#v_seasFt'));
     await still(page, 'tapping the north-wind switch', '#obNorth', function () { return page.click('#obNorth'); });
-    await still(page, 'picking a route', '#rt_abaco', function () { return page.click('#rt_abaco'); });
+    await still(page, 'picking a route', '#rtWhere', async function () {
+      await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="abaco"]'); await page.click('#wtUse');
+    });
     await still(page, 'adding a follower', '#obAdd', function () { return page.click('#obAdd'); });
     var f1 = await page.evaluate(function () { return document.activeElement.id; });
     ok(/^fn_/.test(f1), 'the new follower box is not ready to type in: ' + f1);
@@ -1439,9 +1447,9 @@ SCENARIOS.push({ name: 'Setup page: a friend\u2019s setup is pre-filled and mark
   ok(await page.locator('#hLimits .ftag.friend').count() === 1 && await page.locator('#hRoute .ftag.friend').count() === 1, 'limits and route not marked');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'setup7b-friend.png') });
   await typeIn(page, 'f_name', 'Keep me');
-  await page.locator('#rtMine').scrollIntoViewIfNeeded();
+  await page.locator('#rtWhere').scrollIntoViewIfNeeded();
   var y0 = await scrollYNow(page);
-  await page.click('#rtMine'); await page.waitForSelector('#obMap');
+  await obDraw(page);
   await page.click('.ob-back'); await page.waitForSelector('#f_name');
   ok(await page.inputValue('#f_name') === 'Keep me', 'the map lost the boat name');
   ok(Math.abs(await scrollYNow(page) - y0) <= 2, 'did not come back to the same place');
@@ -1562,9 +1570,9 @@ SCENARIOS.push({ name: 'Setup page: a friend\u2019s link marks only what it carr
   await page.click('#obSave'); await page.waitForTimeout(300);
   ok(await page.locator('#e_name .bang[aria-hidden=true]').count() === 1, 'the ! is read aloud');
   await typeIn(page, 'f_name', 'Friend boat');
-  await page.click('#rtMine'); await page.waitForSelector('#obNext');
-  await page.click('#obNext'); await page.waitForSelector('#f_name');
-  ok(await page.getAttribute('#rt_mine', 'aria-pressed') === 'true', 'my route not picked on the page');
+  // Routes step 4: the friend's route is in My routes (moved there as "mine"); picking it waits for Save.
+  await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="mine"]'); await page.click('#wtUse');
+  await page.waitForFunction(function () { return /My route/.test(document.getElementById('rtWhere').textContent); });
   var s = await savedSetup(page);
   ok(s.route.id === 'abaco', 'Use my route saved before Save: ' + JSON.stringify(s.route));
   ok(await page.inputValue('#f_name') === 'Friend boat', 'the map lost the name');
@@ -3230,15 +3238,18 @@ SCENARIOS.push({ name: 'Night coverage: the one Setup page shows only reds (fiel
   // Batch 7b: the question steps are gone; the one page, its problems and the map are scanned instead.
   await page.click('#obStart'); await page.waitForSelector('#f_name'); await page.waitForTimeout(250);
   await nightOk(page, 'Setup page');
-  await page.click('#obEstimate'); await page.click('#rt_mine'); await page.click('#obAdd');
-  await nightOk(page, 'Setup page with an estimate, own route and a new follower');
+  await page.click('#obEstimate'); await page.click('#obAdd');
+  await nightOk(page, 'Setup page with an estimate and a new follower');
+  await page.click('#rtWhere'); await page.waitForSelector('#whereSheet[open]'); await page.waitForTimeout(200);
+  await nightOk(page, 'the Where to sheet');
+  await page.keyboard.press('Escape');
   await typeIn(page, 'f_name', ' '); await page.keyboard.press('Backspace');
   await typeIn(page, 'f_length', '31 feet, 215 gallons');
   await page.click('#obSave'); await page.waitForTimeout(300);
   ok(await page.isVisible('#e_name') && await page.isVisible('#e_length'), 'no problems shown');
   await nshot(page, 'night-setup-errors');
   await nightOk(page, 'Setup page with problems shown');
-  await page.click('#rtMine');
+  await obDraw(page);
   await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 }); await page.waitForTimeout(300);
   await nightOk(page, 'Setup route map');
 } });
@@ -6015,6 +6026,66 @@ PLAN_SCENARIOS.push({ name: 'Plan: the flip is remembered, so the page opens tha
   await page.waitForFunction(function () { return !/trip=home/.test(location.search); }, null, { timeout: 10000 });
   await page.waitForTimeout(800);
   ok(!/trip=home/.test(await page.evaluate(function () { return location.search; })), 'flipped back to over and stayed');
+} });
+
+// ---- Routes step 4, Task 5: Setup uses Where to; drawing allows 30 points ----
+var T5_SETUP = { 'cx:beta:setup': { v: 1, boat: { name: 'Goof', length: '31', cruiseKt: 28, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] } };
+SCENARIOS.push({ name: 'Setup: the route step shows one Where to row and opens the sheet; the choice waits for Save', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: Object.assign({ 'cx:beta:routes': WT_ROUTES }, T5_SETUP) }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  ok(/West Palm → Abaco/.test(await page.textContent('#rtWhere')), 'row: ' + await page.textContent('#rtWhere'));
+  await page.click('#rtWhere'); await page.waitForSelector('#whereSheet[open]');
+  await page.click('#whereSheet .wt-row[data-id="rbimini"]'); await page.click('#wtHome'); await page.click('#wtUse');
+  await page.waitForFunction(function () { return /Bimini run/.test(document.getElementById('rtWhere').textContent); });
+  ok(/Alice Town to Government Cut/.test(await page.textContent('#rtWhere')), 'reversed: ' + await page.textContent('#rtWhere'));
+  var s = await savedSetup(page);
+  ok(s.route.id === 'abaco', 'saved before Save: ' + JSON.stringify(s.route));
+  if (SHOTS) await page.locator('#secRoute').screenshot({ path: path.join(SHOTS, 'where-to-setup-row.png') });
+  await page.click('#obSave'); await page.waitForSelector('#obOpen', { timeout: 5000 });
+  s = await savedSetup(page);
+  ok(s.route.id === 'rbimini' && s.route.dir === 'home', 'after Save: ' + JSON.stringify(s.route));
+} });
+SCENARIOS.push({ name: 'Setup: Draw a new route allows 30 points and saves to My routes', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: T5_SETUP }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  await obDraw(page);
+  await page.waitForSelector('#obMap.leaflet-container', { timeout: 5000 });
+  await page.waitForFunction(function () { return !document.getElementById('obAddPt').disabled; });
+  for (var i = 0; i < 30; i++) {
+    await page.evaluate(function (i) { var m = document.getElementById('obMap')._leaflet_map; }, i);
+    await page.click('#obAddPt');
+  }
+  ok(await page.isDisabled('#obAddPt') && (await page.textContent('#obAddPt')) === '30 points is the most', 'button: ' + await page.textContent('#obAddPt'));
+  await page.fill('#obRouteName', 'Tapped route');
+  await page.click('#obNext'); await page.waitForSelector('#rtWhere');
+  ok(/Tapped route/.test(await page.textContent('#rtWhere')), 'row: ' + await page.textContent('#rtWhere'));
+  var saved = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes.filter(function (r) { return r.source === 'drawn'; }); });
+  ok(saved.length === 1 && saved[0].points.length === 30 && saved[0].name === 'Tapped route', 'saved: ' + JSON.stringify(saved.map(function (r) { return [r.name, r.points.length]; })));
+} });
+SCENARIOS.push({ name: 'Setup: Make a copy to change opens the drawing tool on a copy; Abaco is unchanged', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: T5_SETUP }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  await page.click('#rtWhere'); await page.click('#whereSheet .wt-row[data-id="abaco"]'); await page.click('#wtCopy');
+  await page.waitForSelector('#obMap');
+  var n = await page.$$eval('#obPts li', function (l) { return l.length; });
+  ok(n >= 5, 'copy has the Abaco points: ' + n);
+  await page.click('#obNext'); await page.waitForSelector('#rtWhere');
+  var r = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes; });
+  ok(r.length === 1 && r[0].source === 'copy' && r[0].copyOf === 'West Palm → Abaco via Green Turtle', 'copies: ' + JSON.stringify(r.map(function (x) { return [x.source, x.copyOf]; })));
+  ok(r[0].line.length > 40, 'an unchanged copy keeps its full line');
+  ok(/Green Turtle/.test(await page.textContent('#rtWhere')), 'row: ' + await page.textContent('#rtWhere'));
+} });
+SCENARIOS.push({ name: 'Setup: setup.html#draw (from Live or Plan) opens the drawing tool', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', query: '#draw', waitFor: '#obMap', seed: T5_SETUP }, run: async function (page) {
+  ok(await page.$$eval('#obPts li', function (l) { return l.length; }) === 0, 'starts empty');
+  ok(await page.evaluate(function () { return location.hash; }) === '', 'hash cleared');
+} });
+SCENARIOS.push({ name: 'Setup: a page that already ran and ended a trip still opens Setup and the Plan route bar', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: Object.assign({ 'cx:beta:trip': { tripKey: 'old', familyKey: 'oldf', dir: 'over', startedAt: 1, status: 'ended', endedAt: 2, endedHow: 'arrived', boat: 'Goof' } }, T5_SETUP) }, run: async function (page) {
+  await page.click('#obStart'); await page.waitForSelector('#rtWhere');
+  await page.goto(page.url().replace(/setup\.html.*$/, 'index.html#captain'));
+  await page.waitForSelector('#routeBtn', { timeout: 10000 });
+  await page.click('#routeBtn'); await page.waitForSelector('#whereSheet[open]');
 } });
 
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.

@@ -216,3 +216,13 @@ test('odd XML keeps a name with an ampersand', () => {
   const c = GI.read(gpxFile('odd-xml.gpx')).choices[0];
   assert.ok(/&/.test(c.name) || c.name.length > 0);
 });
+
+// ---- Task 5: the drawing limit rises to 30 everywhere ----
+test('share keeps up to 30 points; routes.js reads 30', () => {
+  // share.js wires its page as it loads, so it is checked by its text here (the Setup screen checks cover the rest).
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'share.js'), 'utf8');
+  assert.match(src, /p\.myRoute\.points\.slice\(0, 30\)/);
+  const points = Array.from({ length: 31 }, (_, i) => ({ name: 'P' + i, lat: 26 + i * 0.01, lon: -80 }));
+  const mine = loadRoutes().myRouteFrom({ myRoute: { name: 'Long', points } });
+  assert.strictEqual(mine.points.length, 30);
+});
