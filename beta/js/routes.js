@@ -102,6 +102,14 @@ function findRoute(id, saved, tripCopy) {
   return legacy || routeFromMyRoutes(id) || (tripCopy && tripCopy.id === id && typeof LiveRoute !== 'undefined' ? LiveRoute.fromCopy(tripCopy) : null);
 }
 // The route for a saved id (the Plan page's choice); anything unknown or not ready falls back to Abaco.
+// The route the captain last picked (routes step 4): the setup's { id, dir }, or, on a phone with
+// no setup yet, cx:beta:pick (so picking a route never creates a setup and skips the setup offer).
+const PICK_KEY = 'cx:beta:pick';
+function routeChoice(setup, store) {
+  if (setup && setup.route && setup.route.id) return setup.route;
+  try { const st = store || localStorage; const p = JSON.parse(st.getItem(PICK_KEY) || 'null'); if (p && typeof p.id === 'string') return { id: p.id, dir: p.dir === 'home' ? 'home' : 'over' }; } catch (e) {}
+  return null;
+}
 function routeById(id, saved) { return readyRoutes(saved).find(r => r.id === id) || routeFromMyRoutes(id) || ROUTES[0]; }
 // Length along the route's line, in nautical miles.
 function routeNm(r) {

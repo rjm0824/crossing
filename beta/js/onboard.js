@@ -40,6 +40,7 @@
   var DRAFT_KEYS = ['name', 'length', 'cruise', 'tank', 'burn', 'burnEstimate', 'captain', 'limits', 'routeId', 'routeDir', 'followers', 'myRoute',
     'type', 'engines', 'filled', 'describe', 'typePicked'];
   function pick(v) { var o = {}; DRAFT_KEYS.forEach(function (k) { o[k] = v[k] === undefined ? null : v[k]; }); return o; }
+  function routeKey() { var c = typeof routeChoice === 'function' ? routeChoice(S.load()) : null; return c ? c.id + '/' + (c.dir || 'over') : ''; }
   function baseOf() { var s = S.load(); return (s && s.savedAt) || 0; }
   function readDraft() {
     try {
@@ -134,7 +135,12 @@
     v.filled = []; v.describe = '';
     var start = JSON.stringify(pick(v));
     var draft = readDraft(), restored = false;
-    if (draft) { Object.assign(v, JSON.parse(JSON.stringify(draft.v))); restored = JSON.stringify(pick(v)) !== start; }
+    var savedRoute = { routeId: v.routeId, routeDir: v.routeDir };
+    if (draft) {
+      Object.assign(v, JSON.parse(JSON.stringify(draft.v)));
+      // The route was picked again on Live or the Plan page since this draft: that pick wins (review #3).
+      if (draft.route !== routeKey()) Object.assign(v, savedRoute);
+      restored = JSON.stringify(pick(v)) !== start; }
     if (!Array.isArray(v.filled)) v.filled = [];
     if (typeof v.describe !== 'string') v.describe = '';
     v.type = v.type || ''; v.engines = v.engines || '';
@@ -144,7 +150,7 @@
     function saveDraft() {
       if (st.formEl !== page) return;   // saved (or left) since
       try {
-        if (st.dirty()) sessionStorage.setItem(DRAFT, JSON.stringify({ base: baseOf(), at: Date.now(), v: pick(v) }));
+        if (st.dirty()) sessionStorage.setItem(DRAFT, JSON.stringify({ base: baseOf(), route: routeKey(), at: Date.now(), v: pick(v) }));
         else sessionStorage.removeItem(DRAFT);
       } catch (e) {}
     }
@@ -488,6 +494,8 @@
       var ok = S.save(parts);
       if (!ok) { msg.textContent = 'Couldn’t save on this device. Check that private browsing is off.'; return; }
       clearDraft();
+      // Recent gets the Setup route once it is saved (review #9), not when it was only picked.
+      if (typeof WhereTo !== 'undefined') WhereTo.addRecent(v.routeId, v.routeDir, Date.now());
       st.formEl = null;
       go('done');
     }
@@ -688,10 +696,10 @@
       // Saved in My routes now (a route library, like loading a file); the setup's choice of it
       // still waits for Save my setup. A copy left unchanged keeps its full line.
       var same = copyOf && JSON.stringify(pts) === startPts;
-      var res = MyRoutes.save({ name: clip(st.myName, 30) || 'My route', source: copyOf && copyOf.source === 'copy' ? 'copy' : 'drawn', copyOf: copyOf ? copyOf.copyOf : null,
-        line: same ? MyRoutes.lineOf(copyOf) : out.map(function (p) { return [p.lat, p.lon]; }), points: out });
+      var mine = { name: clip(st.myName, 30) || 'My route', line: same ? MyRoutes.lineOf(copyOf) : out.map(function (p) { return [p.lat, p.lon]; }), points: out };
+      // Changing a saved route keeps its id (review #2); a new drawing is a new saved route.
+      var res = copyOf ? MyRoutes.update(copyOf.id, mine) : MyRoutes.save(Object.assign({ source: 'drawn' }, mine));
       if (!res.ok) { msg.textContent = res.message; return; }
-      if (copyOf) MyRoutes.remove(copyOf.id);
       st.v.routeId = res.id; st.v.routeDir = 'over'; st.myPts = null; st.myName = null; st.drawFrom = undefined;
       backToForm();
       if (st.saveDraft) st.saveDraft();

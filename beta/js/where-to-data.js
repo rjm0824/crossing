@@ -5,7 +5,7 @@
 var WhereTo = (function () {
   'use strict';
 
-  var RECENT_KEY = 'cx:beta:recent', SETUP_KEY = 'cx:beta:setup';
+  var RECENT_KEY = 'cx:beta:recent', SETUP_KEY = 'cx:beta:setup', PICK_KEY = 'cx:beta:pick';
   var RECENT_MAX = 5, NEAR_NM = 15;   // trip-events.js HOME_PORT_NM
   var EMPTY_TEXT = 'No ready-made route to there yet. Load a route file or draw one.';
   var YOURS_TEXT = 'Your route. Not checked by Crossing.';
@@ -96,9 +96,11 @@ var WhereTo = (function () {
   function useRoute(id, dir, now, store) {
     var d = dir === 'home' ? 'home' : 'over';
     var su = readJSON(store, SETUP_KEY);
-    if (!su || typeof su !== 'object') su = {};
-    su.route = { id: id, dir: d };
-    if (!writeJSON(store, SETUP_KEY, su)) return { ok: false, message: MSG_FULL };
+    // No setup on this phone yet: keep the pick on its own (review #4), so the setup offer still comes.
+    var ok = su && typeof su === 'object'
+      ? writeJSON(store, SETUP_KEY, Object.assign(su, { route: { id: id, dir: d } }))
+      : writeJSON(store, PICK_KEY, { id: id, dir: d });
+    if (!ok) return { ok: false, message: MSG_FULL };
     addRecent(id, d, now, store);
     return { ok: true };
   }

@@ -158,13 +158,15 @@ var SetupForm = (function () {
     var seas = inR(L.seasFt, LIMITS.seasFt, 4), wind = inR(L.windKt, LIMITS.windKt, 15);
     var preset = ['cautious', 'standard', 'experienced', 'custom'].indexOf(L.preset) >= 0 ? L.preset
       : s.limits ? presetFor(seas, wind) : 'standard';
+    // The route last picked (routes.js routeChoice: the setup's, or the pick made before any setup).
+    var pick = typeof routeChoice === 'function' ? routeChoice(s) : (s.route || null);
     var v = {
       name: str(b.name), captain: str(b.captain), length: str(b.length),
       cruise: str(b.cruiseKt), tank: str(b.tankGal), burn: str(b.burnGph), burnEstimate: !!b.burnEstimate,
       type: str(b.type), engines: str(b.engines),
       limits: { preset: preset, seasFt: seas, windKt: wind, noNorthInStream: L.noNorthInStream !== false },
-      routeId: (s.route && s.route.id) || 'abaco',
-      routeDir: s.route && s.route.dir === 'home' ? 'home' : 'over',
+      routeId: (pick && pick.id) || 'abaco',
+      routeDir: pick && pick.dir === 'home' ? 'home' : 'over',
       followers: Array.isArray(s.followers) ? s.followers.map(function (f) { return { name: str(f && f.name), phone: str(f && f.phone) }; }) : [],
       friend: s.prefilled === 'friend',
       // What the friend's link carried (share.js); null for links from before the list was kept.

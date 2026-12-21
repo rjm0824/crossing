@@ -70,7 +70,10 @@ var WhereToSheet = (function () {
     $('wtCancel').onclick = close;
     if ($('wtBack')) $('wtBack').onclick = function () { showList(); };
   }
-  function body(html) { dropMap(); $('wtIn').innerHTML = html; wireHead(); $('wtIn').scrollTop = 0; }
+  function body(html) {
+    dropMap(); $('wtIn').innerHTML = html; wireHead(); $('wtIn').scrollTop = 0;
+    var t = $('wtTitle'); if (t) { t.setAttribute('tabindex', '-1'); t.focus(); }
+  }
   function msg(text) { var m = $('wtMsg'); if (m) { m.textContent = text || ''; m.hidden = !text; } }
 
   // ---- The list ----
@@ -167,7 +170,6 @@ var WhereToSheet = (function () {
     // In Setup the choice waits for Save my setup, like everything else there; elsewhere it is saved now.
     var r = opts.from === 'setup' ? { ok: true } : W.useRoute(id, dir, Date.now(), store());
     if (!r.ok) { msg(r.message); return; }
-    if (opts.from === 'setup') W.addRecent(id, dir, Date.now(), store());
     var cb = opts.onUse;
     close();
     if (cb) cb(id, dir);
@@ -185,12 +187,20 @@ var WhereToSheet = (function () {
     };
   }
   function askDelete(route) {
-    $('wtAsk').innerHTML = '<p class="wt-q">Delete ' + esc(route.name) + '? Trips that used it keep their own copy.</p>' +
+    var su = null; try { su = JSON.parse(store().getItem('cx:beta:setup') || 'null'); } catch (e) {}
+    var c = typeof routeChoice === 'function' ? routeChoice(su) : null;
+    var isSetup = !!(c && c.id === route.id);
+    $('wtAsk').innerHTML = '<p class="wt-q" id="wtDelQ">Delete ' + esc(route.name) + '? ' +
+      (isSetup ? 'This is your Setup route: Live and the Plan page will go back to Palm Beach to Green Turtle. ' : '') +
+      'Trips that used it keep their own copy.</p>' +
       '<div class="wt-btns"><button type="button" class="wt-btn wt-bad" id="wtDelOk">Delete</button>' +
       '<button type="button" class="wt-btn" id="wtDelNo">Keep it</button></div>';
     $('wtDelNo').focus();
     $('wtDelNo').onclick = function () { $('wtAsk').innerHTML = ''; $('wtDelete').focus(); };
-    $('wtDelOk').onclick = function () { MyRoutes.remove(route.id); showList(); };
+    $('wtDelOk').onclick = function () {
+      if (!MyRoutes.remove(route.id)) { msg("Couldn't delete it. Your phone's storage for this app may be full."); return; }
+      showList();
+    };
   }
   function download(route) {
     var b = new Blob([W.gpxOf(route)], { type: 'application/gpx+xml' });

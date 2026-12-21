@@ -88,6 +88,20 @@ var MyRoutes = (function () {
     }, store);
   }
 
+  // Change points (routes step 4, review #2): new points and line under the same id, so the
+  // setup, Recent and trips that name it keep working, and the 50-route limit doesn't apply.
+  function update(id, route, store) {
+    var line = RL.thin(RL.dedupe(route.line || []), LINE_MAX);
+    var ok = change(id, function (routes, found) {
+      return routes.map(function (r) {
+        if (r.id !== id) return r;
+        found();
+        return Object.assign({}, r, { name: cleanName(route.name, r.name), line: RL.encode(line), points: cleanPoints(route.points), edited: true });
+      });
+    }, store);
+    return ok ? { ok: true, id: id } : { ok: false, reason: 'full', message: MSG_FULL };
+  }
+
   function remove(id, store) {
     return change(id, function (routes, found) {
       return routes.filter(function (r) { if (r.id === id) { found(); return false; } return true; });
@@ -121,7 +135,7 @@ var MyRoutes = (function () {
     return r.ok;
   }
 
-  return { KEY: KEY, MAX: MAX, list: list, get: get, lineOf: lineOf, save: save,
+  return { KEY: KEY, MAX: MAX, list: list, get: get, lineOf: lineOf, save: save, update: update,
            rename: rename, remove: remove, moveOldRoute: moveOldRoute };
 })();
 // On each page that loads this file: move the old drawn route in, once.

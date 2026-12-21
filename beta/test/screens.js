@@ -218,7 +218,7 @@ function seedScript(opts) {
   // the look that matches the phone setting it opens with (as before Night came). opts.look 'auto': nothing saved.
   var look = lookFor(opts);
   if (look && !opts.family) data['cx:beta:look'] = look;
-  for (var xk in (opts.seed || {})) data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]);
+  for (var xk in (opts.seed || {})) { if (opts.seed[xk] === null) delete data[xk]; else data[xk] = typeof opts.seed[xk] === 'string' ? opts.seed[xk] : JSON.stringify(opts.seed[xk]); }
   // The stay-awake request is held, as on a recent iPhone or iPad (headless
   // Chromium can't hold one); the lock note is then its calm form.
   // window.__cxWakeHeld says whether the page holds it now (Batch 15: Keep screen on).
@@ -6028,7 +6028,48 @@ PLAN_SCENARIOS.push({ name: 'Plan: the flip is remembered, so the page opens tha
   ok(!/trip=home/.test(await page.evaluate(function () { return location.search; })), 'flipped back to over and stayed');
 } });
 
+PLAN_SCENARIOS.push({ name: 'Plan: picking a route the same way (#captain) still reloads the page on it (review 4a #1)', size: 'phone', opts: {}, run: async function (h) {
+  var page = h.page;
+  await page.evaluate(function () { window.__before = 1; });
+  await page.click('#routeBtn');
+  await page.waitForSelector('#whereSheet[open]');
+  await page.click('.wt-row[data-sec="ready"][data-id="abaco"]');
+  await page.click('#wtUse');
+  await page.waitForFunction(function () { return window.__before === undefined; }, null, { timeout: 10000 });
+  ok(/#captain/.test(await page.evaluate(function () { return location.hash; })), 'still #captain');
+} });
+
+// ---- Review fixes (4a) ----
+SCENARIOS.push({ name: 'Where to: with no setup, Use keeps the pick on its own and makes no setup (review 4a #4)', size: 'phone',
+  opts: wtOpts({ seed: { 'cx:beta:routes': WT_ROUTES, 'cx:beta:setup': null } }), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="mine"]'); await page.click('#wtUse');
+  var got = await page.evaluate(function () { return [localStorage.getItem('cx:beta:setup'), JSON.parse(localStorage.getItem('cx:beta:pick'))]; });
+  ok(got[0] === null, 'no setup made: ' + got[0]);
+  ok(got[1] && got[1].id === 'rbimini', 'pick: ' + JSON.stringify(got[1]));
+} });
+SCENARIOS.push({ name: 'Where to: deleting the Setup route warns first (review 4a #7)', size: 'phone',
+  opts: wtOpts({ seed: Object.assign({}, WT_SEED, { 'cx:beta:setup': { done: true, boat: { cruiseKt: 28 }, route: { id: 'rbimini', dir: 'over' } } }) }), run: async function (page) {
+  await wtOpen(page);
+  await page.click('.wt-row[data-sec="mine"]'); await page.click('#wtDelete');
+  ok(/This is your Setup route/.test(await page.textContent('#wtDelQ')), 'warning: ' + await page.textContent('#wtDelQ'));
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'wtDelNo'; }), 'focus on Keep it');
+} });
+SCENARIOS.push({ name: 'Where to: a route name with HTML shows as text and runs nothing; screen changes focus the heading', size: 'phone',
+  opts: wtOpts({ seed: Object.assign({}, WT_SEED, { 'cx:beta:routes': { v: 1, routes: [Object.assign({}, WT_ROUTES.routes[0], { name: '<img src=x onerror="window.__x=1">' })] } }) }), run: async function (page) {
+  await wtOpen(page);
+  ok(/<img src=x/.test(await wtText(page)), 'name shown as text');
+  await page.click('.wt-row[data-sec="mine"]'); await page.waitForSelector('#wtUse');
+  ok(await page.evaluate(function () { return document.activeElement && document.activeElement.id === 'wtTitle'; }), 'focus on the preview heading');
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(function () { return window.__x === undefined; }), 'nothing ran');
+} });
 // ---- Routes step 4, Task 5: Setup uses Where to; drawing allows 30 points ----
+function T5_SETUP_DRAWN() {
+  var su = JSON.parse(JSON.stringify(T5_SETUP)); su['cx:beta:setup'].route = { id: 'rdrawn', dir: 'over' };
+  su['cx:beta:routes'] = { v: 1, routes: [{ id: 'rdrawn', name: 'Drawn run', source: 'drawn', copyOf: null, createdAt: 1, line: WT_ROUTES.routes[0].line, points: WT_ROUTES.routes[0].points }] };
+  return su;
+}
 var T5_SETUP = { 'cx:beta:setup': { v: 1, boat: { name: 'Goof', length: '31', cruiseKt: 28, tankGal: 300, burnGph: 30 }, limits: { seasFt: 4, windKt: 15, noNorthInStream: true }, route: { id: 'abaco' }, followers: [] } };
 SCENARIOS.push({ name: 'Setup: the route step shows one Where to row and opens the sheet; the choice waits for Save', size: 'phone',
   opts: { noTrip: true, file: 'setup.html', waitFor: '#obStart', seed: Object.assign({ 'cx:beta:routes': WT_ROUTES }, T5_SETUP) }, run: async function (page) {
@@ -6087,6 +6128,17 @@ SCENARIOS.push({ name: 'Setup: a page that already ran and ended a trip still op
   await page.waitForSelector('#routeBtn', { timeout: 10000 });
   await page.click('#routeBtn'); await page.waitForSelector('#whereSheet[open]');
 } });
+
+SCENARIOS.push({ name: 'Setup: Change points on the Setup route keeps its id (review 4a #2)', size: 'phone',
+  opts: { noTrip: true, file: 'setup.html', query: '#draw=rdrawn', waitFor: '#obMap', seed: Object.assign({}, T5_SETUP_DRAWN()) }, run: async function (page) {
+  await page.waitForFunction(function () { return !document.getElementById('obAddPt').disabled; });
+  ok(await page.$$eval('#obPts li', function (l) { return l.length; }) === 2, 'starts with its 2 points');
+  await page.click('#obAddPt');
+  await page.click('#obNext'); await page.waitForSelector('#rtWhere');
+  var r = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:routes')).routes; });
+  ok(r.length === 1 && r[0].id === 'rdrawn' && r[0].points.length === 3, 'routes: ' + JSON.stringify(r.map(function (x) { return [x.id, x.points.length]; })));
+} });
+
 
 // contrast.js (Task 5.1) borrows the server, the seeded pages and the stand-in forecast.
 if (require.main === module) main();

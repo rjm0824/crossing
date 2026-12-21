@@ -112,8 +112,10 @@ test('useRoute keeps the rest of the setup and adds to Recent', () => {
 
 test('useRoute with no setup yet saves only the route; a failed write says so', () => {
   const s = fakeStore();
-  assert.strictEqual(WT.useRoute('abaco', 'over', 1, s).ok, true);
-  assert.deepStrictEqual(JSON.parse(s.getItem('cx:beta:setup')), { route: { id: 'abaco', dir: 'over' } });
+  assert.strictEqual(WT.useRoute('abaco', 'home', 1, s).ok, true);
+  // Review #4: no setup is made (the setup offer must still come); the pick is kept on its own.
+  assert.strictEqual(s.getItem('cx:beta:setup'), null);
+  assert.deepStrictEqual(JSON.parse(s.getItem('cx:beta:pick')), { id: 'abaco', dir: 'home' });
   const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
   const r = WT.useRoute('abaco', 'over', 1, full);
   assert.strictEqual(r.ok, false);
@@ -214,7 +216,46 @@ test('a 2,000-point route saves at 1,000 or fewer, and the 51st save is refused'
 });
 test('odd XML keeps a name with an ampersand', () => {
   const c = GI.read(gpxFile('odd-xml.gpx')).choices[0];
-  assert.ok(/&/.test(c.name) || c.name.length > 0);
+  assert.strictEqual(GI.toRoute(c).points[0].name, 'Port Everglades & buoy');
+});
+test('Windows line endings and an ampersand in the route name', () => {
+  const r = GI.read(gpxFile('crlf-amp.gpx'));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.choices[0].name, 'Bimini & back');
+  const pts = GI.toRoute(r.choices[0]).points;
+  assert.deepStrictEqual([pts[0].name, pts[pts.length - 1].name], ['Government Cut', 'Alice Town']);
+});
+test('a file with only a track still loads as a route', () => {
+  const r = GI.read(gpxFile('track-only.gpx'));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.choices[0].name, 'Morning run');
+  assert.ok(GI.toRoute(r.choices[0]).line.length >= 3);
+});
+
+// ---- Review fixes (4a) ----
+test('MyRoutes.update keeps the id, works at 50 routes, and keeps where it came from', () => {
+  const s = fakeStore();
+  const two = [pt('A', 26, -80), pt('B', 26.1, -80)];
+  const first = MR.save({ name: 'Mine', source: 'copy', copyOf: 'Abaco', line: [[26, -80], [26.1, -80]], points: two }, s);
+  for (let i = 1; i < 50; i++) MR.save({ name: 'R' + i, source: 'file', line: [[26, -80], [26.1, -80]], points: two }, s);
+  const three = two.concat([pt('C', 26.2, -79.9)]);
+  const res = MR.update(first.id, { name: 'Mine 2', line: [[26, -80], [26.1, -80], [26.2, -79.9]], points: three }, s);
+  assert.deepStrictEqual(res, { ok: true, id: first.id });
+  const r = MR.get(first.id, s);
+  assert.strictEqual(r.points.length, 3);
+  assert.strictEqual(r.name, 'Mine 2');
+  assert.strictEqual(r.source, 'copy');
+  assert.strictEqual(r.copyOf, 'Abaco');
+  assert.strictEqual(MR.list(s).length, 50);
+  assert.strictEqual(MR.update('nope', { line: [], points: [] }, s).ok, false);
+});
+test('routeChoice: the setup wins, then the pick, then nothing', () => {
+  const ctx = loadRoutes();
+  const s = fakeStore({ 'cx:beta:pick': JSON.stringify({ id: 'r9', dir: 'home' }) });
+  assert.deepStrictEqual({ ...ctx.routeChoice({ route: { id: 'abaco', dir: 'over' } }, s) }, { id: 'abaco', dir: 'over' });
+  assert.deepStrictEqual({ ...ctx.routeChoice(null, s) }, { id: 'r9', dir: 'home' });
+  assert.strictEqual(ctx.routeChoice(null, fakeStore()), null);
+  assert.strictEqual(ctx.routeChoice(null, fakeStore({ 'cx:beta:pick': '{bad' })), null);
 });
 
 // ---- Task 5: the drawing limit rises to 30 everywhere ----

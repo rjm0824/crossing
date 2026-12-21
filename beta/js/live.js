@@ -37,7 +37,8 @@
   var TRIP0 = store.get('trip');
   function pickedRouteId() {
     if (params.get('testroute') === '1') return 'test-boynton';
-    return (SETUP0 && SETUP0.route && SETUP0.route.id) || 'abaco';
+    var c = typeof routeChoice === 'function' ? routeChoice(SETUP0) : null;
+    return (c && c.id) || 'abaco';
   }
   // A hand-over link names its trip's route (routes step 2). A My routes id means
   // nothing here, so that trip shows "Route from the other device" for now.
@@ -46,10 +47,6 @@
   var OTHER_TEXT = 'Route from the other device';
   var ROUTE_ID = ROUTE_OTHER ? 'abaco' : HAND0 ? (HAND0.routeId || 'abaco') : TRIP0 ? (TRIP0.routeId || 'abaco') : pickedRouteId();
   var ROUTE = typeof findRoute === 'function' ? findRoute(ROUTE_ID, SETUP0, TRIP0 && TRIP0.routeCopy) : null;
-  // The Where to sheet saves the way too (setup route = { id, dir }, routes step 4). The address still
-  // wins (?trip=home links keep working); with no trip under way and no ?trip, open the saved way.
-  if (!params.has('trip') && !HAND0 && !(TRIP0 && TRIP0.status === 'underway') && !location.hash &&
-      SETUP0 && SETUP0.route && SETUP0.route.dir === 'home') location.replace(linkWith('home'));
   // Only a trip can lose its route: with no trip, a missing Setup route means Abaco (as on the Plan page).
   var ROUTE_MISSING = !!((TRIP0 || HAND0) && !ROUTE && ROUTE_ID !== 'abaco');
   // True when this page was built for a trip's route, not the one Setup picks now.
@@ -178,7 +175,7 @@
   if (handIn && trip && trip.status === 'underway') handIn = null;     // a trip is already running here
   if (trip && trip.dir && trip.dir !== DIR) { location.replace(linkWith(trip.dir)); return; }
   // No trip and no direction in the address: the direction last picked (setup.route.dir).
-  if (!trip && !handIn && !params.has('trip') && SETUP0 && SETUP0.route && SETUP0.route.dir === 'home') { location.replace(linkWith('home') + (pickFromQr ? '#pick=' + pickFromQr : location.hash)); return; }
+  if (!trip && !handIn && !params.has('trip') && typeof routeChoice === 'function' && (routeChoice(SETUP0) || {}).dir === 'home') { location.replace(linkWith('home') + (pickFromQr ? '#pick=' + pickFromQr : location.hash)); return; }
 
   var map = null;
   function boatIcon() {
