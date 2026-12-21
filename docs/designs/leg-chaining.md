@@ -1,0 +1,62 @@
+# Leg chaining (short design note, draft for RJ)
+
+Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** It's a note to agree the idea before a full design. Nothing is built. The routes design (`docs/designs/routes.md`, decision D3) put this in the next phase.
+
+Planning aid, not for navigation. The captain decides.
+
+## The idea, in one picture
+
+Today every ready-made route is one whole piece: Palm Beach → Green Turtle. Leg chaining cuts routes into **legs** between well-known **places**, like train lines between stations, and joins them as needed:
+
+```
+Palm Beach Inlet ── Memory Rock ── Great Sale ── Green Turtle Cay
+                         │
+                     West End
+Port Everglades ── Bimini
+Government Cut ───┘
+```
+
+Pick **From: Palm Beach**, **To: West End**, and the app joins Palm Beach → Memory Rock → West End. Pick **To: Green Turtle, stopping at West End**, and it joins Palm Beach → Memory Rock → West End → (back to the main line) → Green Turtle. Each leg is checked once by a captain, and every route built from it is checked too.
+
+## Why it's worth it
+
+- **Many trips from a few checks.** 10 checked legs can make dozens of trips; each whole route needs its own check.
+- **"Add a stop" becomes easy.** That's your Spanish or West End question from Dec 21. A stop on the network is a real checked route, not just a direct line.
+- **Alfi's chart routes fit naturally.** Alfi makes legs between places, you check legs, and the network grows.
+- **The mid-trip route change (step 5) already handles it:** a chained route is just a route.
+
+## How it would work
+
+- **Places:** each has a name, position and search words, for example "West End" with ["Old Bahama Bay", "WE"]. Legs meet exactly at a place.
+- **Legs:** each has its from and to place, its line, its check points and a "Captain-checked" stamp. A leg can be run either way unless it's marked one-way.
+- **Joining:** the app finds the shortest chain of checked legs from the start to the finish (through any stops), and puts their lines and check points end to end.
+  - The places in between become named check points.
+  - Gulf Stream ticks come with each leg.
+  - The stamp line on the joined route reads "Captain-checked legs: [oldest check date]".
+- **No chain found:** the app says "No checked route from Palm Beach to Spanish Cay yet." The captain can load a route file or draw one, as today. During a trip, the 10 nm direct leg from step 5 still applies. The app never invents a line.
+- **Where to:** a **From / To / Add a stop** row at the top of the sheet, next to search. Whole routes stay as they are.
+- **Storage:** legs are small, and sharing pieces saves space compared with whole routes.
+
+## Where the first legs come from
+
+1. **Abaco, split at its natural places:** Palm Beach Inlet → Memory Rock → Great Sale (or Mangrove Cay) → Green Turtle. It's your own Aug 14 track, cut, not redrawn.
+2. **The Bimini routes**, once your chart check (step 6) is done: Port Everglades → Bimini and Government Cut → Bimini.
+3. **New legs** (West End, Spanish Cay, Great Harbour, the Berry Islands) from Alfi's chart work, captains' real trips, or your own Garmin routes. All wait in `docs/route-review/` until you check them.
+
+## Questions for RJ
+
+1. **Places on the Abaco run:** where would you cut it? Memory Rock, Mangrove Cay or Great Sale, and the Whale Cay Passage for the trip home?
+2. **Stops:** should "Add a stop" be in the first version, or only From and To?
+3. **Stamp line:** is "Captain-checked legs: [oldest check date]" right for a joined route, or should it list each leg?
+4. **Order:** build this before or after "save a trip as a route" (`docs/designs/real-trips-as-routes.md`)? My suggestion is after: real trips are quicker to build and feed legs into this.
+
+## Size
+
+It's bigger than "save a trip as a route":
+- a full design and review;
+- a places and legs file;
+- the joining logic with tests;
+- the From / To row in the Where to sheet;
+- splitting Abaco.
+
+That's about two or three pull requests in beta.
