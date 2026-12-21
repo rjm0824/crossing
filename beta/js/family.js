@@ -53,7 +53,12 @@
   function keepRoute(r, v, t, startedAt) {
     var line = linePts(r.line) || (seenRoute && (v || 1) === seenRoute.v ? seenRoute.line : null);
     var changed = !!seenRoute && (v || 1) > (seenRoute.v || 1);
-    seenRoute = { points: r.points, line: line, v: v || 1, t: t || null, startedAt: startedAt };
+    // The start of a changed route reads "Route changed here, 2:40 PM" (the plan's start mark).
+    var pts = (r.points || []).map(function (p, i) {
+      return i === 0 && (v || 1) > 1 && t && p.name === 'Route changed here'
+        ? { name: p.name + ', ' + new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), lat: p.lat, lon: p.lon } : p;
+    });
+    seenRoute = { points: pts, line: line, v: v || 1, t: t || null, startedAt: startedAt };
     if (changed && map && map.setRoute) map.setRoute(seenRoute.points, seenRoute.line);
   }
   function readNow() {
@@ -314,7 +319,7 @@
     $('map').hidden = !showMap;
     if (showMap) {
       if (!map) {
-        map = makeTripMap($('map'), { points: (held.route && held.route.points) || [], line: seenRoute && seenRoute.line, center: held.last });
+        map = makeTripMap($('map'), { points: (seenRoute && seenRoute.points) || (held.route && held.route.points) || [], line: seenRoute && seenRoute.line, center: held.last });
       }
       map.invalidate();
       var pos = positions();

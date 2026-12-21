@@ -40,7 +40,7 @@ var LiveRoute = (function () {
   function copyOf(lr) {
     var line = RL.thin(lr.line.map(function (p) { return [p.lat, p.lon]; }), COPY_MAX);
     return { id: lr.id, name: lr.name, points: lr.points.map(function (p) {
-      return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, stream: !!p.stream };
+      return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, stream: !!(p.stream || p.ocean) };
     }), line: line };
   }
 
@@ -80,7 +80,7 @@ var LiveRoute = (function () {
   function pointsForSend(points) {
     return (points || []).map(function (p) {
       var o = { name: p.name, lat: p.lat, lon: p.lon };
-      if (p.stream) o.stream = true;
+      if (p.stream || p.ocean) o.stream = true;   // Abaco's points say ocean
       return o;
     });
   }
@@ -123,7 +123,8 @@ var LiveRoute = (function () {
     var a = RL.along(pairs(route.line), [boat.lat, boat.lon]);
     var sp = splitAt(route.line, a.at);
     if (sp.after.length < 2 || lengthNm(sp.after) < TINY_NM) return null;
-    var ahead = route.points.filter(function (p) { return atOf(route.line, p) > a.at + TINY_NM; });
+    // A direct leg's mark stays even when its spot is beside the boat (review 5).
+    var ahead = route.points.filter(function (p) { return atOf(route.line, p) > a.at + (p.name === DIRECT_NAME ? -TINY_NM : TINY_NM); });
     return { name: route.name, dest: route.dest, points: [mark(CHANGED_NAME, sp.spot)].concat(ahead), line: sp.after };
   }
   // A spot off the route: the route up to its point nearest the spot, then one straight
@@ -149,12 +150,13 @@ var LiveRoute = (function () {
   function routeChange(o) {
     if (!nearLine(o.boat, o.route.line).ok) return { error: 'far' };
     var fb = fromBoat(o.route, o.boat);
-    if (!fb) return { error: 'far' };
+    if (!fb) return { error: 'end' };          // the boat is at (or past) the end of this route
     fb.points = capPoints(fb.points);
     var send = fb;
     if (o.hide) {
       send = cutNearHome(fb.points, fb.line, o.hide.centres, o.hide.radiusNm);
       if (!send) return { error: 'home' };
+      send = { points: capPoints(send.points), line: send.line };   // the cut can add Start and Finish (review 1)
     }
     var planned = Math.ceil((o.now + lengthNm(fb.line) / o.speedKt * HOUR) / MIN) * MIN;
     var overdue = Math.max(o.now + 30 * MIN, Math.ceil((planned + (o.overdueMin || 80) * MIN) / MIN) * MIN);

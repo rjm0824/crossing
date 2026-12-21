@@ -435,3 +435,33 @@ test('routeChange: a direct leg route starting at the boat goes through', () => 
   assert.deepStrictEqual(names.slice(-2), [LV.DIRECT_NAME, 'Spanish']);
   assert.strictEqual(names.filter(n => n === 'Route changed here').length, 1);
 });
+
+// Routes step 5 review fixes.
+test('routeChange: never sends more than 30 points, even when Hide my home adds Start and Finish', () => {
+  const line = [], points = [];
+  for (let i = 0; i <= 70; i++) line.push({ lat: 26.5, lon: -80 + i * 0.01 });
+  for (let i = 1; i <= 35; i++) points.push({ id: 'p' + i, name: 'P' + i, lat: 26.5 + 0.0005, lon: -80 + i * 0.019 });
+  const r = { name: 'Long', dest: 'P35', line, points };
+  const c = LV.routeChange({ route: r, boat: { lat: 26.5, lon: -79.99 }, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x',
+    destName: 'P35', hide: { centres: [{ lat: 26.5, lon: -80 }], radiusNm: 1 } });
+  assert.ok(!c.error, JSON.stringify(c.error));
+  assert.ok(c.body.route.points.length <= 30, 'points: ' + c.body.route.points.length);
+});
+test('routeChange: a direct leg whose spot is beside the boat keeps its Direct line mark', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const boat = { lat: 26.5, lon: -79.8 };
+  const d = LV.directLeg(LV.fromBoat(r, boat), { name: 'Beside', lat: 26.5 + 3 * NM_LAT, lon: -79.8 });
+  const c = LV.routeChange({ route: d, boat, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x', destName: 'Beside' });
+  assert.ok(!c.error, JSON.stringify(c));
+  assert.deepStrictEqual(c.body.route.points.map(p => p.name).slice(-2), [LV.DIRECT_NAME, 'Beside']);
+});
+test('routeChange: a boat at the end of the route gets its own answer', () => {
+  const r = eastRoute('A to B', -80, -79.5);
+  const c = LV.routeChange({ route: r, boat: { lat: 26.5, lon: -79.5 }, now: 1e12, speedKt: 20, overdueMin: 80, tripKey: 'k', id: 'x', destName: 'Finish' });
+  assert.deepStrictEqual(c, { error: 'end' });
+});
+test('pointsForSend and copyOf keep the Abaco Gulf Stream marks (ocean)', () => {
+  assert.strictEqual(LV.pointsForSend([{ name: 'GS', lat: 26.8, lon: -79.7, ocean: true }])[0].stream, true);
+  const cp = LV.copyOf({ id: 'a', name: 'A', points: [{ id: 'p1', name: 'GS', lat: 26.8, lon: -79.7, ocean: true }, { id: 'p2', name: 'B', lat: 26.9, lon: -79 }], line: [{ lat: 26.8, lon: -79.7 }, { lat: 26.9, lon: -79 }] });
+  assert.strictEqual(cp.points[0].stream, true);
+});
