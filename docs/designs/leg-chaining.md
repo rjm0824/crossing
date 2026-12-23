@@ -50,7 +50,9 @@ Pick **From: Palm Beach**, **To: West End**, and the app joins Palm Beach → Me
    - Candidate list, in order from Palm Beach (Claude's, from general knowledge; RJ to correct, positions to be set from a chart): Memory Rock (West End), Mangrove Cay, Great Sale Cay (also Grand Cay and Walker's Cay), Carters Cays, Fox Town, Allans-Pensacola Cay, Spanish Cay (also Cooperstown), Powell Cay, Manjack Cay, Green Turtle Cay; then past Whale Cay: Treasure Cay, Guana Cay, Marsh Harbour, Man-O-War Cay, Hope Town.
    - Freeport and Lucaya are on the south side of Grand Bahama, off this line; they need their own route.
    - Everything past Green Turtle needs a real track first: the Aug 14 track stops there, and the app only draws straight lines through Whale Cay today.
-2. **Stops:** should "Add a stop" be in the first version, or only From and To?
+2. **Stops:** answered Dec 23: **"Add a stop" is in the first version.**
+   - The full design must settle how Live handles a stop: arriving at a stop must not end the trip; a planned stop (an hour or overnight) must not make the family page show the boat as overdue; the arrival and overdue times for the rest of the trip are worked out again on leaving; and what the family page says while stopped.
+   - This makes the build bigger than the size below: it changes Live, the family page and possibly the tracker.
 3. **Stamp line:** is "Captain-checked legs: [oldest check date]" right for a joined route, or should it list each leg?
 4. **Order:** build this before or after "save a trip as a route" (`docs/designs/real-trips-as-routes.md`)? My suggestion is after: real trips are quicker to build and feed legs into this.
 
