@@ -1,6 +1,6 @@
 # Real trips as routes (draft for RJ)
 
-Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** Nothing is built. Next: RJ reads it and answers the questions at the end, then the fresh-reviewer review (`/egm:egm-review`), then a build plan.
+Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** Nothing is built. RJ answered every question on Dec 23. Next: the fresh-reviewer review (`/egm:egm-review`), then a build plan.
 
 Planning aid, not for navigation. The captain decides.
 
@@ -63,6 +63,8 @@ There are two parts, and only the first is proposed for building now:
 
 ## Part 2 (later, own design): sharing real trips with Crossing
 
+**Parked (RJ, Dec 23, 2026)** until the rest of the features are built.
+
 The idea: a captain opts in to send a finished crossing's cleaned route to Crossing, where it waits in `docs/route-review/` until RJ checks it. Then it can become a ready-made route stamped "Captain-checked: run on a real crossing, [date]", like Abaco.
 
 This needs, before any design:
@@ -73,7 +75,7 @@ This needs, before any design:
 
 None of that is in Part 1.
 
-## Questions for RJ
+## Questions for RJ (all answered Dec 23, 2026)
 
 1. **Button:** answered Dec 23: **B, ask at the end of every trip.**
 2. **Clean-up:** answered Dec 23: **tidy the track** (drop stops and short loops). The original stays in My Trips.
@@ -87,7 +89,7 @@ None of that is in Part 1.
      - *Crossing* (a trip on a route): tidy stops and short loops, mark no spots.
      - One switch in the preview, "Keep loops and mark slow spots", starts on or off by trip type and can be flipped for the exceptions.
      - `capture()` in `beta/js/mytrips.js` does not save the trip type today, so it must start to. For older past trips the switch starts off.
-5. **Part 2:** park it until after the App Store version, or ask Joey now?
+5. **Part 2:** answered Dec 23: **park all of it**, the question to Joey included, and pick it back up once the rest of the features are built.
 
 ## Build size (Part 1)
 
