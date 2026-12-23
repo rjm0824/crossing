@@ -32,18 +32,18 @@ Pick **From: Palm Beach**, **To: West End**, and the app joins Palm Beach → Me
 - **Joining:** the app finds the shortest chain of checked legs from the start to the finish (through any stops), and puts their lines and check points end to end.
   - The places in between become named check points.
   - Gulf Stream ticks come with each leg.
-  - The stamp line on the joined route reads "Captain-checked legs: [oldest check date]".
+  - The stamp line on the joined route reads "Captain-checked legs. Oldest check: [date]."; tapping it lists each leg.
 - **No chain found:** the app says "No checked route from Palm Beach to Spanish Cay yet." The captain can load a route file or draw one, as today. During a trip, the 10 nm direct leg from step 5 still applies. The app never invents a line.
-- **Where to:** a **From / To / Add a stop** row at the top of the sheet, next to search. Whole routes stay as they are.
+- **Where to:** a **From / To / Add a stop** row (all three in the first version) at the top of the sheet, next to search. Whole routes stay as they are.
 - **Storage:** legs are small, and sharing pieces saves space compared with whole routes.
 
 ## Where the first legs come from
 
-1. **Abaco, split at its natural places:** Palm Beach Inlet → Memory Rock → Great Sale (or Mangrove Cay) → Green Turtle. It's your own Aug 14 track, cut, not redrawn.
+1. **Abaco, cut at every turn-off** (the list is in question 1 below), from Palm Beach Inlet to Green Turtle. It's your own Aug 14 track, cut, not redrawn.
 2. **The Bimini routes**, once your chart check (step 6) is done: Port Everglades → Bimini and Government Cut → Bimini.
 3. **New legs** (West End, Spanish Cay, Great Harbour, the Berry Islands) from Alfi's chart work, captains' real trips, or your own Garmin routes. All wait in `docs/route-review/` until you check them.
 
-## Questions for RJ
+## Questions for RJ (all answered Dec 23, 2026)
 
 1. **Places on the Abaco run:** answered Dec 23: **cut wherever a boat could turn off to another island or harbour**, not only at Memory Rock and Great Sale. RJ named Spanish Cay, Manjack Cay, Green Turtle, Guana Cay, Treasure Cay and Marsh Harbour, plus other stops along Great Abaco and Grand Bahama.
    - **A cut** is a point on the checked line and needs no new check. **The turn-off** from that point to the island is a new leg, and it stays hidden until a captain has checked it.
@@ -53,8 +53,8 @@ Pick **From: Palm Beach**, **To: West End**, and the app joins Palm Beach → Me
 2. **Stops:** answered Dec 23: **"Add a stop" is in the first version.**
    - The full design must settle how Live handles a stop: arriving at a stop must not end the trip; a planned stop (an hour or overnight) must not make the family page show the boat as overdue; the arrival and overdue times for the rest of the trip are worked out again on leaving; and what the family page says while stopped.
    - This makes the build bigger than the size below: it changes Live, the family page and possibly the tracker.
-3. **Stamp line:** is "Captain-checked legs: [oldest check date]" right for a joined route, or should it list each leg?
-4. **Order:** build this before or after "save a trip as a route" (`docs/designs/real-trips-as-routes.md`)? My suggestion is after: real trips are quicker to build and feed legs into this.
+3. **Stamp line:** answered Dec 23: **one line, "Captain-checked legs. Oldest check: [date]."; tapping it lists each leg** with how and when it was checked.
+4. **Order:** answered Dec 23 (RJ's job list for the day): **after "save a trip as a route"** (`docs/designs/real-trips-as-routes.md`), which feeds legs into this.
 
 ## Size
 
@@ -65,4 +65,4 @@ It's bigger than "save a trip as a route":
 - the From / To row in the Where to sheet;
 - splitting Abaco.
 
-That's about two or three pull requests in beta.
+That's about two or three pull requests in beta, plus the work for stops on Live and the family page (question 2).
