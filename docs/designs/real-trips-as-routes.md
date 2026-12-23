@@ -39,11 +39,17 @@ There are two parts, and only the first is proposed for building now:
 5. It shows the same preview as Where to: the map, distance, time at cruise speed, and the check points. The captain names it; the default is "[Start] to [Finish], [date]".
 6. **Save** adds it to My routes with `source: 'trip'`. Under it the sheet says **"Your route, from your trip on [date]. Not checked by Crossing."**
 
+**A closer track, on this phone only (RJ, Dec 23: question 2b, option A).** While a real trip runs, the phone also saves a point about every 10 seconds while moving (about 140 yards apart at 25 knots). "Save as a route" uses it. It is never sent: family still get one position a minute.
+- It follows Hide my home exactly as shared positions do: nothing is saved inside the circle when it's on.
+- It only records while the app is open on screen, as today. The preview points out big gaps, where the line is straight only because nothing was recorded.
+- Trips from before this ships have only the one-a-minute track; the preview says so.
+- For the review to settle: where it is stored, its size limit, how long it is kept, and battery use on a real iPhone.
+
 **Hide my home:** if the trip had it on, the line already starts and ends outside the circle. The route then starts a little way out, and the preview says: "Starts and ends outside your Hide my home circle, as the trip was shared." If it was off, the line goes all the way to the dock. That's fine, because it stays on the phone.
 
 **Storage:** about 15 KB per route, so 50 routes is about 750 KB. That is inside the 1.2 MB routes budget measured on RJ's iPhone (Dec 20).
 
-**Privacy:** nothing new is collected or sent; the track is already on the phone. `privacy.html` gets one sentence: "You can save a past trip's track as a route in My routes, on your device only." Share my setup already sends a route's check points only if you share it, as today.
+**Privacy:** nothing new is sent. The closer track is new data kept on the phone, so `privacy.html` says so in the same pull request, plus: "You can save a past trip's track as a route in My routes, on your device only." Share my setup already sends a route's check points only if you share it, as today.
 
 ### Options for the button
 
@@ -71,7 +77,7 @@ None of that is in Part 1.
 
 1. **Button:** answered Dec 23: **B, ask at the end of every trip.**
 2. **Clean-up:** answered Dec 23: **tidy the track** (drop stops and short loops). The original stays in My Trips.
-   - **2b. Added Dec 23, open: how closely the line follows the boat.** Live records a position about once a minute while moving (`recordEveryMs`, `beta/js/trip-events.js`), about 800 yards apart at 25 knots, and My Trips then keeps at most 400 by dropping every nth one. In the Intracoastal the straight lines between points can cut a bend or land. Options: a closer track kept on the phone only; leave it and say so on the preview; or record and send more often for everyone.
+   - **2b. Added and answered Dec 23: a closer track, kept on the phone only.** The question was how closely the line follows the boat.** Live records a position about once a minute while moving (`recordEveryMs`, `beta/js/trip-events.js`), about 800 yards apart at 25 knots, and My Trips then keeps at most 400 by dropping every nth one. In the Intracoastal the straight lines between points can cut a bend or land. Options: a closer track kept on the phone only; leave it and say so on the preview; or record and send more often for everyone.
 3. **Names:** use the nearest ready-made point's name within 1 nm, or always "Start" and "Finish" until you rename?
 4. **Just tracking trips** (fishing, short runs) too, or crossings only?
 5. **Part 2:** park it until after the App Store version, or ask Joey now?
