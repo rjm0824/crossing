@@ -21,7 +21,9 @@ There are two parts, and only the first is proposed for building now:
 
 ## Part 1: "Save as a route"
 
-**Where:** My Trips → a past trip → a new button, **Save as a route**, next to "View track".
+**Where (RJ, Dec 23: option B):** when a real trip ends, the Trip ended screen asks **"Save this run as a route?"** with **Save as a route** and **Not now**. It never asks after a practice run.
+
+**Proposed, for RJ to confirm:** the same **Save as a route** button also sits on each past trip in My Trips, next to "View track", so "Not now" isn't final and trips already saved can be used.
 
 **What happens:**
 1. The app takes the past trip's track. Bad fixes were already dropped when the trip was saved.
@@ -47,11 +49,11 @@ There are two parts, and only the first is proposed for building now:
 
 | Option | What it is | For | Against |
 |---|---|---|---|
-| **A. A button on each past trip (recommended)** | "Save as a route" in My Trips | You choose; no surprise routes | One tap more |
-| B. Ask at the end of every trip | "Save this run as a route?" on the Ended screen | You don't forget | Another question at the dock, every time, on every fishing trip |
+| A. A button on each past trip (Claude's recommendation) | "Save as a route" in My Trips | You choose; no surprise routes | One tap more |
+| **B. Ask at the end of every trip (RJ's choice, Dec 23)** | "Save this run as a route?" on the Ended screen | You don't forget | Another question at the dock, every time, on every fishing trip |
 | C. Save every trip automatically | Each real trip becomes a route | No taps | Fills My routes (50 max) with fishing runs |
 
-**Recommendation: A**, plus a one-line hint on the Ended screen for crossings only: "You can save this run as a route from My Trips."
+**Decided: B** (RJ, Dec 23, 2026).
 
 ## Part 2 (later, own design): sharing real trips with Crossing
 
@@ -67,7 +69,7 @@ None of that is in Part 1.
 
 ## Questions for RJ
 
-1. **Button:** A (a button on each past trip, plus the hint after a crossing), B or C?
+1. **Button:** answered Dec 23: **B, ask at the end of every trip.**
 2. **Clean-up:** drop stops and short loops as above, or keep the track exactly as run?
 3. **Names:** use the nearest ready-made point's name within 1 nm, or always "Start" and "Finish" until you rename?
 4. **Just tracking trips** (fishing, short runs) too, or crossings only?
