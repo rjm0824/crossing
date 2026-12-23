@@ -2,6 +2,84 @@
 
 Everything a new build session needs, pulled from the planning chats. Decisions here are RJ's unless marked as a recommendation. The Google project doc ("Crossing App — Project Doc (shared)") has the full dated history.
 
+## Start here: Dec 23, 2026 (routes built in beta; new session)
+
+**Read first:** `CLAUDE.md` (note: Opus 5.6 for everything since Dec 22),
+this section, then `docs/designs/routes.md` (revision 5, the routes design).
+The Google project doc ("Crossing App — Project Doc (shared)") has the dated
+history; its Dec 20 to 23 entries match this.
+
+**Where things stand (all merged by RJ, Dec 20 to 22; no PRs open).**
+- **Routes steps 1 to 6 (tasks 1-2) are in beta** (`/beta/`, Menu
+  `2026-12-21-r7`), PRs #101 to #107:
+  - step 1 (#101): one route model; GPX import; My routes (50 routes, 1,000
+    points each); the route line drawn as the curvy line, no dots;
+  - step 2 (#102): Live and Plan run any route, not just Abaco;
+  - step 3 (#103, tracker): the tracker keeps the route line (up to 300
+    points); confirmed live on the preview tracker (Cloudflare deployment
+    29669c12);
+  - step 4a/4b (#104, #105): the Where to sheet (saved, recent, draw, load a
+    file), the Captain-checked stamp, Share carries routes, the automatic
+    start tide from the nearest NOAA station;
+  - step 5 (#106): whole-route change mid-trip, starting at the boat after
+    the real track; a map spot within 10 nm gets one dashed "Direct line, not
+    a route" leg (farther: a plain destination); at most 5 changes a trip;
+    the family page draws the curvy line and "Route changed at [time]"; a
+    second device gets the route from the tracker; `privacy.html` updated;
+  - step 6 tasks 1-2 (#107): a test fails if a ready-made route has no
+    Captain-checked stamp; `docs/route-review/README.md`. Bimini stays hidden.
+- **next/** is still `2026-12-19-n3`. It catches up only after RJ's water
+  test (below), with `tools/promote-beta-to-next.sh` in a "next catches up" PR.
+- **Two design drafts wait on RJ's answers** (no code yet; each needs the
+  EGM review after):
+  - `docs/designs/real-trips-as-routes.md` (save a finished trip's real line
+    as a route; 5 questions);
+  - `docs/designs/leg-chaining.md` (trips in stops, e.g. Palm Beach → West
+    End → Green Turtle; 4 questions).
+- **Alfi's chart-built candidate routes** (other session, Dec 22): 12 so far
+  in Drive, Claude AI Shared > Route Review > Alfi candidates (route.gpx,
+  route.json, preview.png, notes.md each), queued from the "Route Queue"
+  sheet. Candidates only: RJ checks each on the Garmin and a chart first
+  (Open Loops, due Dec 30; start with wpb-to-westend-edge). Then they come
+  into the app the step 6 way (Captain-checked stamp).
+
+**Next session, in order (RJ, Dec 22):**
+1. **RJ's water test of beta** on a short Intracoastal run, in the next few
+   days: a real trip (practice runs never reach the tracker), the family
+   link on a second phone, Change destination › Another route, then a spot a
+   mile or two off. Then the "next catches up" PR.
+2. **RJ answers** the 6 Bimini questions (with a chart:
+   `docs/superpowers/plans/2026-12-21-routes-step6-bimini.md`) and the 9
+   draft questions. Then step 6 tasks 3-4 and the EGM reviews of both drafts.
+3. **Build "save a trip as a route"**, then leg chaining, each after its
+   review and RJ's OK.
+4. **Waiting outside the code:** Apple Developer approval for EMBER CREATIVE
+   AGENCY LLC (Enrollment ID D58AYKYD5L; the $99 needs RJ's OK) for the
+   iPhone app; the 3 licensing drafts in RJ's Gmail (Explorer Charts,
+   Waterway Guide, Garmin ActiveCaptain); testing whether the Garmin
+   GPSMAP 1242xsv puts its active route on the NMEA network before buying
+   a Wi-Fi gateway; Joey's legal review.
+
+**Decided this session (RJ):** routes come from captains' own plotter GPX
+(primary), Alfi's chart-built routes and our captains' real trips; licensed
+guidebook routes are backups. ActiveCaptain and other plotter makers: integrate
+as soon as licences allow. Web first for RJ's testing, the App Store app before
+Nick and other captains. Label "Captain-checked: [how], [date]". Trip name keeps
+real start and finish names even with Hide my home. Hide my home cuts the line
+only when its box is ticked. A later "Estimated route. Not for navigation."
+option can plug into the 10 nm direct leg.
+
+**Lessons from this session.**
+- Screen tests seed trips when the file loads, so a practice boat may already
+  be at the end of a short route: use `overdueTest: true` (stops halfway) or a
+  long route when a test needs the boat mid-route.
+- `pr-check` fails if beta changed but `beta/sw.js` VERSION didn't, and it
+  checks committed changes only: commit, then run it.
+- The preview tracker and GitHub Pages can't be reached from a cloud session;
+  RJ checks Cloudflare with a screenshot.
+- Open Loops rows move when other chats insert rows: re-read a row before
+  writing to it, and write only the cells you mean to change.
+
 ## Start here: Dec 19, 2026 (UX review built; next/ caught up; new session)
 
 **Read first:** `CLAUDE.md` (the crossing freeze is lifted), this section, and
