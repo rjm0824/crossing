@@ -63,7 +63,7 @@ There are two parts, and only the first is proposed for building now:
 
 ## Part 2 (later, own design): sharing real trips with Crossing
 
-**Parked (RJ, Dec 23, 2026)** until the rest of the features are built.
+**Parked (RJ, Dec 23, 2026)** until the rest of the features are built and Crossing has moved to the phone app.
 
 The idea: a captain opts in to send a finished crossing's cleaned route to Crossing, where it waits in `docs/route-review/` until RJ checks it. Then it can become a ready-made route stamped "Captain-checked: run on a real crossing, [date]", like Abaco.
 
@@ -89,7 +89,7 @@ None of that is in Part 1.
      - *Crossing* (a trip on a route): tidy stops and short loops, mark no spots.
      - One switch in the preview, "Keep loops and mark slow spots", starts on or off by trip type and can be flipped for the exceptions.
      - `capture()` in `beta/js/mytrips.js` does not save the trip type today, so it must start to. For older past trips the switch starts off.
-5. **Part 2:** answered Dec 23: **park all of it**, the question to Joey included, and pick it back up once the rest of the features are built.
+5. **Part 2:** answered Dec 23: **park all of it**, the question to Joey included, and pick it back up once the rest of the features are built and we have moved to the phone app.
 
 ## Build size (Part 1)
 
