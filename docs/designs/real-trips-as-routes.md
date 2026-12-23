@@ -70,7 +70,8 @@ None of that is in Part 1.
 ## Questions for RJ
 
 1. **Button:** answered Dec 23: **B, ask at the end of every trip.**
-2. **Clean-up:** drop stops and short loops as above, or keep the track exactly as run?
+2. **Clean-up:** answered Dec 23: **tidy the track** (drop stops and short loops). The original stays in My Trips.
+   - **2b. Added Dec 23, open: how closely the line follows the boat.** Live records a position about once a minute while moving (`recordEveryMs`, `beta/js/trip-events.js`), about 800 yards apart at 25 knots, and My Trips then keeps at most 400 by dropping every nth one. In the Intracoastal the straight lines between points can cut a bend or land. Options: a closer track kept on the phone only; leave it and say so on the preview; or record and send more often for everyone.
 3. **Names:** use the nearest ready-made point's name within 1 nm, or always "Start" and "Finish" until you rename?
 4. **Just tracking trips** (fishing, short runs) too, or crossings only?
 5. **Part 2:** park it until after the App Store version, or ask Joey now?
