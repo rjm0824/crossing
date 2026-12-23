@@ -23,7 +23,7 @@ A boat-crossing planner (South Florida to the Bahamas first) being turned into a
 - **Screens follow the mockups** in `docs/mockups/` (open `Main.dc.html` and `Onboarding.dc.html`). Use the frontend-design plugin for polish. Phone first (390 px wide), big tap targets, plain words.
 - **Test** at phone and iPad sizes before opening a PR, and say in the PR what you could not test (real iPhone, real GPS, real network).
 - **PR descriptions** in plain English: what changed, how RJ tests it in 5 minutes, how to undo.
-- **Model use:** Fable 5.2 for design and reviews only (it drains the weekly limit fast); Opus 5.6 for building (from Dec 22, 2026; was Opus 5.5); Sonnet 5.5 for small fixes.
+- **Model use:** Opus 5.6 for everything: design, reviews, building and small fixes (RJ, Dec 22, 2026; before that, Fable 5.2 for design and reviews, Opus 5.5 for building, Sonnet 5.5 for small fixes).
 - **One thread for now.** Don't split into parallel Claude Code Project threads until the MVP spec and tracker service exist.
 
 ## Tools in this repo (Nov 26)
