@@ -1,6 +1,6 @@
 # Real trips as routes (draft for RJ)
 
-Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** Nothing is built. RJ answered every question on Dec 23. Next: the fresh-reviewer review (`/egm:egm-review`), then a build plan.
+Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** Nothing is built. RJ answered every question on Dec 23. The fresh-reviewer review ran the same day (`real-trips-as-routes_review_report.md`): not ready for a build plan yet. Next: RJ's decisions D1 to D4 in that report, then a rewrite.
 
 Planning aid, not for navigation. The captain decides.
 
