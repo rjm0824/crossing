@@ -27,10 +27,10 @@ There are two parts, and only the first is proposed for building now:
 
 **What happens:**
 1. The app takes the past trip's track. Bad fixes were already dropped when the trip was saved.
-2. It cleans it up:
-   - removes points closer than about 20 yards to the previous one (time stopped at the fuel dock or the sandbar);
-   - removes any loop back on itself shorter than about 0.5 nm, for example circling while waiting for a bridge;
-   - thins it to at most 1,000 points.
+2. It cleans it up. The trip type sets how (RJ, Dec 23), and one switch in the preview, **"Keep loops and mark slow spots"**, overrides it:
+   - **Crossing (switch off):** removes points closer than about 20 yards to the previous one (time stopped at the fuel dock), and any loop back on itself shorter than about 0.5 nm, for example circling while waiting for a bridge. No spots are marked.
+   - **Just tracking (switch on):** keeps the loops, drops only points recorded while sitting still, and marks each place the boat stayed slow for about 15 minutes or more as a point ("Slow spot, 45 min") the captain can rename or remove.
+   - Either way it thins the line to at most 1,000 points. The original track stays in My Trips.
 3. It picks check points the same way as a loaded route file: the start and finish, then about every 15 nm, plus Gulf Stream ticks.
 4. It names the ends:
    - the start gets the trip's start name if the trip used a route (for example "Palm Beach Inlet");
@@ -82,7 +82,7 @@ None of that is in Part 1.
 4. **Just tracking trips and round trips:** answered Dec 23: **ask after every real trip, fishing days and round trips included.** RJ: "The benefit is not the beginning and end point, but the route itself is where they caught fish, etc."
    - So a route that starts and finishes in the same place must work: arrival, "nearer the start" and direction rules assume two different ends today. The review must settle this.
    - **4b. Fishing spots:** answered Dec 23: **mark slow spots automatically** (slow for about 15 minutes or more) as points the captain can rename or remove. A "Mark this spot" button on Live is a later feature with its own design. Proposed: spots are left out of what followers and Share my setup receive unless the captain includes them.
-   - **4c. Proposed Dec 23 from RJ's idea, waiting for his OK: the trip type sets the clean-up.**
+   - **4c. Answered Dec 23 (RJ's idea): the trip type sets the clean-up, with a switch to override it.**
      - *Just tracking* (a day out, no route in mind): keep the loops, mark slow spots, drop only the points recorded while sitting still.
      - *Crossing* (a trip on a route): tidy stops and short loops, mark no spots.
      - One switch in the preview, "Keep loops and mark slow spots", starts on or off by trip type and can be flipped for the exceptions.
