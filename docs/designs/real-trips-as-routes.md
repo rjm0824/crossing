@@ -35,7 +35,7 @@ There are two parts, and only the first is proposed for building now:
 4. It names the ends:
    - the start gets the trip's start name if the trip used a route (for example "Palm Beach Inlet");
    - otherwise "Start" and "Finish";
-   - **the nearest ready-made point within 1 nm** (for example "Green Turtle Cay") if there is one.
+   - **the nearest known point within 1 nm** (for example "Green Turtle Cay") if there is one: ready-made routes' points, then named points in the captain's own saved routes. It is a suggestion; the captain can change it in the preview (RJ, Dec 23).
 5. It shows the same preview as Where to: the map, distance, time at cruise speed, and the check points. The captain names it; the default is "[Start] to [Finish], [date]".
 6. **Save** adds it to My routes with `source: 'trip'`. Under it the sheet says **"Your route, from your trip on [date]. Not checked by Crossing."**
 
@@ -78,8 +78,8 @@ None of that is in Part 1.
 1. **Button:** answered Dec 23: **B, ask at the end of every trip.**
 2. **Clean-up:** answered Dec 23: **tidy the track** (drop stops and short loops). The original stays in My Trips.
    - **2b. Added and answered Dec 23: a closer track, kept on the phone only.** The question was how closely the line follows the boat.** Live records a position about once a minute while moving (`recordEveryMs`, `beta/js/trip-events.js`), about 800 yards apart at 25 knots, and My Trips then keeps at most 400 by dropping every nth one. In the Intracoastal the straight lines between points can cut a bend or land. Options: a closer track kept on the phone only; leave it and say so on the preview; or record and send more often for everyone.
-3. **Names:** use the nearest ready-made point's name within 1 nm, or always "Start" and "Finish" until you rename?
-4. **Just tracking trips** (fishing, short runs) too, or crossings only?
+3. **Names:** answered Dec 23: **suggest the nearest known name within 1 nm**, changeable in the preview.
+4. **Just tracking trips** (fishing, short runs) too, or crossings only? Open. Proposed Dec 23: ask after any trip that finished somewhere other than where it started, whatever its type; round trips keep the My Trips button only.
 5. **Part 2:** park it until after the App Store version, or ask Joey now?
 
 ## Build size (Part 1)
