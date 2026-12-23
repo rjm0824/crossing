@@ -23,7 +23,7 @@ There are two parts, and only the first is proposed for building now:
 
 **Where (RJ, Dec 23: option B):** when a real trip ends, the Trip ended screen asks **"Save this run as a route?"** with **Save as a route** and **Not now**. It never asks after a practice run.
 
-**Proposed, for RJ to confirm:** the same **Save as a route** button also sits on each past trip in My Trips, next to "View track", so "Not now" isn't final and trips already saved can be used.
+**Added by Claude, told to RJ Dec 23 (no objection so far):** the same **Save as a route** button also sits on each past trip in My Trips, next to "View track", so "Not now" isn't final and trips already saved can be used.
 
 **What happens:**
 1. The app takes the past trip's track. Bad fixes were already dropped when the trip was saved.
@@ -79,7 +79,7 @@ None of that is in Part 1.
 
 1. **Button:** answered Dec 23: **B, ask at the end of every trip.**
 2. **Clean-up:** answered Dec 23: **tidy the track** (drop stops and short loops). The original stays in My Trips.
-   - **2b. Added and answered Dec 23: a closer track, kept on the phone only.** The question was how closely the line follows the boat.** Live records a position about once a minute while moving (`recordEveryMs`, `beta/js/trip-events.js`), about 800 yards apart at 25 knots, and My Trips then keeps at most 400 by dropping every nth one. In the Intracoastal the straight lines between points can cut a bend or land. Options: a closer track kept on the phone only; leave it and say so on the preview; or record and send more often for everyone.
+   - **2b. Added and answered Dec 23: a closer track, kept on the phone only.** The question was how closely the line follows the boat. Live records a position about once a minute while moving (`recordEveryMs`, `beta/js/trip-events.js`), about 800 yards apart at 25 knots, and My Trips then keeps at most 400 by dropping every nth one. In the Intracoastal the straight lines between points can cut a bend or land. Options: a closer track kept on the phone only; leave it and say so on the preview; or record and send more often for everyone.
 3. **Names:** answered Dec 23: **suggest the nearest known name within 1 nm**, changeable in the preview.
 4. **Just tracking trips and round trips:** answered Dec 23: **ask after every real trip, fishing days and round trips included.** RJ: "The benefit is not the beginning and end point, but the route itself is where they caught fish, etc."
    - So a route that starts and finishes in the same place must work: arrival, "nearer the start" and direction rules assume two different ends today. The review must settle this.
