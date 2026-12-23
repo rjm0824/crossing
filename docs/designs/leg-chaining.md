@@ -45,7 +45,11 @@ Pick **From: Palm Beach**, **To: West End**, and the app joins Palm Beach → Me
 
 ## Questions for RJ
 
-1. **Places on the Abaco run:** where would you cut it? Memory Rock, Mangrove Cay or Great Sale, and the Whale Cay Passage for the trip home?
+1. **Places on the Abaco run:** answered Dec 23: **cut wherever a boat could turn off to another island or harbour**, not only at Memory Rock and Great Sale. RJ named Spanish Cay, Manjack Cay, Green Turtle, Guana Cay, Treasure Cay and Marsh Harbour, plus other stops along Great Abaco and Grand Bahama.
+   - **A cut** is a point on the checked line and needs no new check. **The turn-off** from that point to the island is a new leg, and it stays hidden until a captain has checked it.
+   - Candidate list, in order from Palm Beach (Claude's, from general knowledge; RJ to correct, positions to be set from a chart): Memory Rock (West End), Mangrove Cay, Great Sale Cay (also Grand Cay and Walker's Cay), Carters Cays, Fox Town, Allans-Pensacola Cay, Spanish Cay (also Cooperstown), Powell Cay, Manjack Cay, Green Turtle Cay; then past Whale Cay: Treasure Cay, Guana Cay, Marsh Harbour, Man-O-War Cay, Hope Town.
+   - Freeport and Lucaya are on the south side of Grand Bahama, off this line; they need their own route.
+   - Everything past Green Turtle needs a real track first: the Aug 14 track stops there, and the app only draws straight lines through Whale Cay today.
 2. **Stops:** should "Add a stop" be in the first version, or only From and To?
 3. **Stamp line:** is "Captain-checked legs: [oldest check date]" right for a joined route, or should it list each leg?
 4. **Order:** build this before or after "save a trip as a route" (`docs/designs/real-trips-as-routes.md`)? My suggestion is after: real trips are quicker to build and feed legs into this.
