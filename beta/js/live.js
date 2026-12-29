@@ -1593,7 +1593,7 @@
       if (res.data && res.data.status === 'underway' && adoptTrackerRoute(res.data)) return;
       var st = res.data && res.data.status;
       if (st !== 'arrived' && st !== 'stopped') return;
-      stopGps(); releaseAwake();
+      stopGps(); releaseAwake(); saveFine();
       trip.status = 'ended'; trip.endedHow = st; trip.endedAt = res.data.endedAt || svcNow(); trip.endedElsewhere = true;
       saveTrip(); Queue.clear();
       showEnded();

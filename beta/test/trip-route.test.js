@@ -82,6 +82,14 @@ test('nothing recorded gives an empty result, never an error', () => {
   assert.deepStrictEqual(A([]), { line: [], spots: [], gaps: [] });
   assert.strictEqual(A([[T0, T0, 26, -80]]).spots.length, 0);
 });
+test('covers: not when shared positions fall inside a hole in the closer track (two tabs)', () => {
+  const trail = Array.from({ length: 121 }, (_, m) => ({ t: T0 + m * MIN, lat: 26, lon: -80 }));
+  const full = run([{ kt: 25, min: 120 }]), hole = full.filter((x) => x[0] < T0 + 30 * MIN || x[0] > T0 + 90 * MIN);
+  assert.strictEqual(TR.covers(full, trail), true);
+  assert.strictEqual(TR.covers(hole, trail), false);
+  // A real lock: neither track has anything for that hour.
+  assert.strictEqual(TR.covers(hole, trail.filter((p) => p.t < T0 + 30 * MIN || p.t > T0 + 90 * MIN)), true);
+});
 test('covers: the whole run, not half of it', () => {
   const f = run([{ kt: 25, min: 60 }]), trail = [0, 20, 40, 60].map((m) => ({ t: T0 + m * MIN, lat: 26, lon: -80 }));
   assert.strictEqual(TR.covers(f, trail), true);

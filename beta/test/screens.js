@@ -6613,6 +6613,18 @@ SCENARIOS.push({ name: 'closer track: nothing inside Hide my home', size: 'phone
   await ctDrive(page, 8, [26.7801, -80.0401]);
   var f = await ctFixes(page);
   ok(f.length === 0, 'fixes kept near home: ' + f.length);
+  await ctDrive(page, 12, [26.80, -80.00]);      // out past the circle: readings do arrive, and are kept
+  ok((await ctFixes(page)).length > 0, 'nothing kept outside the circle either, so this proves nothing');
+} });
+SCENARIOS.push({ name: 'closer track: written down when the other device ends the trip', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': ktTrip({ continued: true }) } }, run: async function (page) {
+  await page.context().addInitScript(function () { var real = window.setInterval; window.setInterval = function (f, ms) { return real(f, ms === 60e3 ? 5000 : ms); }; });
+  await page.route(/workers\.dev\/v1\/read/, function (r) { return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ status: 'stopped', endedAt: Date.now(), items: [] }) }); });
+  await ctReady(page, [26.9, -79.4]);
+  await ctDrive(page, 12, [26.9, -79.4]);
+  await page.waitForSelector('#ended:not([hidden])', { timeout: 10000 });
+  var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:finetrack')).f.length; });
+  ok(n >= 8, 'fixes written down: ' + n);
 } });
 SCENARIOS.push({ name: 'closer track: a practice run keeps none', size: 'phone',
   opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': rsTrip({ routeId: 'abaco', gateOpened: true, startPoint: { lat: 26.77, lon: -77.33 } }) } }, run: async function (page) {

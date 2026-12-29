@@ -120,7 +120,13 @@ var TripRoute = (function () {
   // filled up part way: then the shared track, which has all of it, is the better line.
   function covers(fixes, trail) {
     if (!fixes || !fixes.length || !trail || !trail.length) return false;
-    return fixes[0][0] <= trail[0].t + 2 * MIN && fixes[fixes.length - 1][1] >= trail[trail.length - 1].t - 6 * MIN;
+    if (fixes[0][0] > trail[0].t + 2 * MIN || fixes[fixes.length - 1][1] < trail[trail.length - 1].t - 6 * MIN) return false;
+    // A hole the shared track can fill (Live open in two tabs, one writing over the other) is not a real gap.
+    for (var i = 1; i < fixes.length; i++) {
+      var from = fixes[i - 1][1], to = fixes[i][0];
+      if (to - from >= N.GAP_MS && trail.some(function (p) { return p.t > from + MIN && p.t < to - MIN; })) return false;
+    }
+    return true;
   }
 
   return { N: N, analyse: analyse, covers: covers };
