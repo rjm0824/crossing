@@ -6468,3 +6468,67 @@ SCENARIOS.push({ name: 'routes step 5: Abaco in the other direction mid-trip hea
   ok(names.indexOf('Green Turtle Cay') < 0 && names.indexOf('Guana Cay') < 0, 'nothing behind the boat: ' + names.join('|'));
   ok(pts[0].lon > -79.9 && pts[0].lon < -77.4, 'starts out on the crossing at the boat: ' + pts[0].lon);
 } });
+
+// ---- My Trips keeps the whole trip, and Hide my home holds after a change of plan (Dec 28) ----
+// A real trip (not practice) that started an hour ago, with three saved positions.
+function ktTrip(extra) {
+  var now = Date.now();
+  return rsTrip(Object.assign({ practice: false, boat: 'Test boat', startedAt: now - 3600e3, gateOpened: true,
+    startPoint: { lat: 26.77, lon: -77.33 }, routeId: 'abaco' }, extra || {}));
+}
+function ktTrail() {
+  var now = Date.now();
+  return [[26.90, -79.00, 50], [26.90, -79.20, 30], [26.90, -79.40, 10]].map(function (p) { return { lat: p[0], lon: p[1], t: now - p[2] * 60e3 }; });
+}
+function ktPast(page) { return page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:pasttrips') || '[]'); }); }
+async function ktStop(page) {
+  await page.evaluate(function () { document.getElementById('stopBtn').click(); });
+  await page.click('#stopYes');
+  await page.waitForSelector('#ended:not([hidden])');
+}
+SCENARIOS.push({ name: 'kept trips: Start a new trip straight after the end keeps the old one in My Trips', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': ktTrip(), 'cx:beta:trail': ktTrail() } }, run: async function (page) {
+  await ktStop(page);
+  await page.waitForSelector('#newBtn:not([hidden])', { timeout: 10000 });
+  await page.click('#newBtn');
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  var past = await ktPast(page);
+  ok(past.length === 1 && past[0].positions === 3, 'past trips: ' + JSON.stringify(past.map(function (p) { return p.positions; })));
+} });
+SCENARIOS.push({ name: 'kept trips: a resumed trip is saved whole, with its fuel and name kept', size: 'phone',
+  opts: { noTrip: true, waitFor: '#ended:not([hidden])', seed: { 'cx:beta:trip': ktTrip({ status: 'ended', endedHow: 'arrived', endedAt: Date.now() - 60e3 }), 'cx:beta:trail': ktTrail() } }, run: async function (page) {
+  var a = await ktPast(page);
+  ok(a.length === 1 && a[0].positions === 3, 'first save: ' + JSON.stringify(a.map(function (p) { return p.positions; })));
+  await page.evaluate(function () { MyTrips.updatePast(MyTrips.loadPast()[0].id, { fuelGal: 160, name: 'Home run' }); });
+  await page.click('#resumeBtn');
+  await page.waitForSelector('#live:not([hidden])');
+  await page.evaluate(function () {
+    var t = JSON.parse(localStorage.getItem('cx:beta:trail')); t.push({ lat: 26.90, lon: -79.60, t: Date.now() });
+    localStorage.setItem('cx:beta:trail', JSON.stringify(t));
+  });
+  await ktStop(page);
+  await page.reload(); await page.waitForSelector('#ended:not([hidden])'); await page.waitForTimeout(300);
+  var b = await ktPast(page);
+  ok(b.length === 1, 'one entry, got ' + b.length);
+  ok(b[0].positions === 4 && b[0].distanceNm > a[0].distanceNm && b[0].endedAt > a[0].endedAt, 'saved: ' + JSON.stringify([b[0].positions, b[0].distanceNm, a[0].distanceNm]));
+  ok(b[0].fuelGal === 160 && b[0].name === 'Home run', 'kept: ' + JSON.stringify([b[0].fuelGal, b[0].name]));
+} });
+// One place per run: the app records at most once a minute, so a second place in the same run would prove nothing.
+function ktHide(name, lat, lon, want, tripExtra) {
+  SCENARIOS.push({ name: 'kept private: ' + name, size: 'phone',
+    opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:homeport': { lat: 26.78, lon: -80.04 },
+      'cx:beta:trip': ktTrip(Object.assign({ hideStart: true, newDest: { name: 'Fort Pierce', lat: 27.47, lon: -80.29, idx: 0 }, endRule: { kind: 'dest', lat: 27.47, lon: -80.29, r: 0.2469 } }, tripExtra || {})) } }, run: async function (page) {
+    var ctx = page.context();
+    await ctx.grantPermissions(['geolocation'], { origin: new URL(page.url()).origin });
+    await ctx.setGeolocation({ latitude: lat, longitude: lon, accuracy: 10 });
+    await page.reload(); await page.waitForSelector('#live:not([hidden])'); await page.waitForTimeout(2500);
+    var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trail') || '[]').length; });
+    ok(want ? n > 0 : n === 0, 'positions recorded: ' + n + ', want ' + (want ? 'some' : 'none'));
+  } });
+}
+ktHide('destination changed far away, back at the dock: nothing is recorded', 26.7801, -80.0401, false);
+ktHide('destination changed far away, 2 nm off the dock: still recorded', 26.80, -80.00, true);
+ktHide('destination changed far away, at the dock with Hide my home off: recorded', 26.7801, -80.0401, true, { hideStart: false });
+// The same checks at iPad size (the helm iPad).
+SCENARIOS.filter(function (s) { return /^kept (trips|private):/.test(s.name) && s.size === 'phone'; })
+  .forEach(function (s) { SCENARIOS.push(Object.assign({}, s, { size: 'ipad' })); });

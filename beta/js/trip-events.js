@@ -69,6 +69,15 @@ var TripEvents = (function () {
     if (hideStart !== true) return true;
     return isNum(distFromHomeNm) && distFromHomeNm > (isNum(radiusNm) ? radiusNm : GATE_NM);
   }
+  // "Hide my home" on: is the boat inside the circle round the home port? Checked against the
+  // home port itself as well as where the trip ends, because the destination can be changed
+  // to somewhere far away and the boat can still go home (Dec 28).
+  function insideHiddenHome(r, trip, home, radiusNm, distNm) {
+    if (!r || !trip || trip.hideStart !== true) return false;
+    var end = trip.endRule && trip.endRule.kind === 'home' ? trip.endRule : null, rad = isNum(radiusNm) ? radiusNm : GATE_NM;
+    if (end && distNm(r, end) <= (isNum(end.r) ? end.r : GATE_NM)) return true;
+    return !!home && isNum(home.lat) && isNum(home.lon) && distNm(r, home) <= rad;
+  }
   function hidesTrail(items) {
     return (items || []).some(function (it) { return it && it.kind === 'waypoint' && it.label === HIDE_TRAIL; });
   }
@@ -258,7 +267,7 @@ var TripEvents = (function () {
     destRule: destRule, destRefused: destRefused, latestDest: latestDest, HOME_PORT_NM: HOME_PORT_NM,
     trackMayShare: trackMayShare, hidesTrail: hidesTrail, backByDefault: backByDefault,
     isMachine: isMachine, pauseState: pauseState, overdueShown: overdueShown,
-    arriveCheck: arriveCheck, door: door, doorText: doorText
+    insideHiddenHome: insideHiddenHome, arriveCheck: arriveCheck, door: door, doorText: doorText
   };
 })();
 if (typeof module !== 'undefined') module.exports = TripEvents;

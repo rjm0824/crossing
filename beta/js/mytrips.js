@@ -81,8 +81,8 @@ var MyTrips = (function () {
   // When a real trip ends, the Live screen still holds it ('cx:beta:trip') and
   // its trail of shared positions ('cx:beta:trail') until the next trip starts
   // or it is deleted. capture() copies a summary and a simplified track into
-  // 'cx:beta:pasttrips' (device only). live.js is not changed: this runs on
-  // pages that load this file, and every 30 s on the Live page. Practice runs
+  // 'cx:beta:pasttrips' (device only). live.js calls it the
+  // moment a trip ends; it also runs on pages that load this file, and every 30 s on Live. Practice runs
   // are skipped. A saved upcoming trip for the same day and direction lends
   // its name and followers, and is then cleared from Upcoming.
   var PKEY = 'cx:beta:pasttrips', PMAX = 30, TRACK_MAX = 400;
@@ -130,7 +130,15 @@ var MyTrips = (function () {
     if (!t || t.status !== 'ended' || t.practice || !isFinite(t.startedAt) || !isFinite(t.endedAt)) return false;
     var id = 'p' + Math.round(t.startedAt).toString(36);
     var past = loadPast();
-    if (past.some(function (p) { return p.id === id; })) return false;
+    var had = past.find(function (p) { return p.id === id; });
+    // Saved already. A later end means "Resume sharing" carried it on: save the whole trip
+    // over the short one, keeping what the captain added (name, followers, fuel).
+    if (had && !(t.endedAt > had.endedAt)) return false;
+    if (had) {
+      var w = summarize(trail);
+      return updatePast(id, { endedAt: t.endedAt, endedHow: String(t.endedHow || ''), routeId: t.routeId || null, routeCopy: t.routeCopy || null,
+        durationMin: Math.round((t.endedAt - t.startedAt) / 60e3), distanceNm: w.distanceNm, avgKt: w.avgKt, topKt: w.topKt, positions: w.positions, track: w.track });
+    }
     var home = t.dir === 'home', date = etDate(new Date(t.startedAt));
     var match = load().find(function (x) { return x.date === date && x.home === home; }) || null;
     var s = summarize(trail);
