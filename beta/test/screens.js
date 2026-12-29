@@ -6497,6 +6497,12 @@ SCENARIOS.push({ name: 'kept trips: Start a new trip straight after the end keep
 } });
 SCENARIOS.push({ name: 'kept trips: a resumed trip is saved whole, with its fuel and name kept', size: 'phone',
   opts: { noTrip: true, waitFor: '#ended:not([hidden])', seed: { 'cx:beta:trip': ktTrip({ status: 'ended', endedHow: 'arrived', endedAt: Date.now() - 60e3 }), 'cx:beta:trail': ktTrail() } }, run: async function (page) {
+  // Times are set again now: Resume is offered for 10 minutes only, and a full run of this file takes longer.
+  await page.evaluate(function () {
+    var t = JSON.parse(localStorage.getItem('cx:beta:trip')); t.endedAt = Date.now() - 60e3;
+    localStorage.removeItem('cx:beta:pasttrips'); localStorage.setItem('cx:beta:trip', JSON.stringify(t));
+  });
+  await page.reload(); await page.waitForSelector('#resumeBtn:not([hidden])');
   var a = await ktPast(page);
   ok(a.length === 1 && a[0].positions === 3, 'first save: ' + JSON.stringify(a.map(function (p) { return p.positions; })));
   await page.evaluate(function () { MyTrips.updatePast(MyTrips.loadPast()[0].id, { fuelGal: 160, name: 'Home run' }); });
