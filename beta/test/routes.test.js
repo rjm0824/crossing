@@ -481,3 +481,33 @@ test('draft routes are never offered', () => {
   assert.ok(offered.every(r => r.ready), JSON.stringify(offered.map(r => [r.id, r.ready])));
   assert.ok(!offered.some(r => r.id === 'ftl-bimini' || r.id === 'mia-bimini'), 'Bimini is not ready yet');
 });
+
+// ---- Three fixes (Dec 28): resumed trips saved whole; Hide my home whatever the destination ----
+test('a trip carried on with Resume sharing replaces its short copy, keeping name and fuel', () => {
+  const start = Date.now() - 3 * 3600e3, at = (min, lon) => ({ lat: 26.9, lon, t: start + min * 60e3 });
+  const first = JSON.parse(endedTrip({ startedAt: start, endedAt: start + 60 * 60e3 }));
+  const { MT, m } = loadMyTrips({ 'cx:beta:trip': JSON.stringify(first), 'cx:beta:trail': JSON.stringify([at(0, -79), at(30, -79.2)]) });
+  assert.strictEqual(MT.loadPast()[0].positions, 2);
+  MT.updatePast(MT.loadPast()[0].id, { fuelGal: 160, name: 'Home run' });
+  m['cx:beta:trail'] = JSON.stringify([at(0, -79), at(30, -79.2), at(80, -79.5)]);
+  assert.strictEqual(MT.capture(), false);                       // same end: nothing rewritten
+  m['cx:beta:trip'] = JSON.stringify(Object.assign({}, first, { status: 'underway', endedAt: null }));
+  assert.strictEqual(MT.capture(), false);                       // under way again: left alone
+  m['cx:beta:trip'] = JSON.stringify(Object.assign({}, first, { endedAt: start + 90 * 60e3, endedHow: 'stopped' }));
+  assert.strictEqual(MT.capture(), true);
+  const p = MT.loadPast();
+  assert.strictEqual(p.length, 1);
+  assert.deepStrictEqual([p[0].positions, p[0].durationMin, p[0].endedHow, p[0].fuelGal, p[0].name], [3, 90, 'stopped', 160, 'Home run']);
+});
+test('Hide my home hides the dock wherever the trip ends', () => {
+  const TE = require('../js/trip-events.js'), TM = require('../js/trip-math.js');
+  const home = { lat: 26.78, lon: -80.04 }, dock = { lat: 26.7801, lon: -80.0401 }, off = { lat: 26.8, lon: -80 };
+  const far = { hideStart: true, endRule: { kind: 'dest', lat: 27.47, lon: -80.29, r: 0.25 } };
+  const inside = (r, t, h) => TE.insideHiddenHome(r, t, h, 0.25, TM.distNm);
+  assert.strictEqual(inside(dock, far, home), true);
+  assert.strictEqual(inside(off, far, home), false);
+  assert.strictEqual(inside(dock, { hideStart: true, endRule: { kind: 'route' } }, home), true);
+  assert.strictEqual(inside(dock, { hideStart: true, endRule: { kind: 'home', lat: 26.78, lon: -80.04, r: 0.25 } }, null), true);
+  assert.strictEqual(inside(dock, Object.assign({}, far, { hideStart: false }), home), false);
+  assert.strictEqual(inside(dock, far, null), false);            // no home port set: nothing to hide
+});

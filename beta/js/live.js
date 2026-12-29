@@ -753,7 +753,8 @@
     // Never record inside the 500 yards round a home port (privacy page: followers
     // see the boat "to within about 500 yards" of where it is kept).
     // Only with "Hide my home" on (RJ, Dec 16): off, followers see the boat come all the way in.
-    if (trip.hideStart === true && trip.endRule && trip.endRule.kind === 'home' && TripMath.inEndZone(r, RULES, trip.endRule)) return;
+    // Wherever the trip ends: a destination changed far away must not uncover the dock (Dec 28).
+    if (TripEvents.insideHiddenHome(r, trip, homePort(), TripEvents.ydToNm(circle()), TripMath.distNm)) return;
     var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(BoatSpeed.smoothKt(readings, r.t));
     var now = svcNow();
     if (now - (trip.lastRecordT || 0) < every) return;
@@ -1643,6 +1644,9 @@
     tripScreen(false);
     show('practiceTag', !!trip.practice);
     Queue.start(trip.tripKey);      // anything still waiting goes when there is signal
+    // Into My Trips now, not at the next 30 s look: "Start a new trip" clears this one (Dec 28).
+    // (When the page opens on an ended trip, mytrips.js loads later and does it itself.)
+    try { if (typeof MyTrips !== 'undefined') MyTrips.capture(); } catch (e) {}
     renderEnded();
   }
   // The end time, with its date when it was not today (Batch 13: last week's trip read as today's).

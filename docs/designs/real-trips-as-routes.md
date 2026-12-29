@@ -1,82 +1,193 @@
-# Real trips as routes (draft for RJ)
+# Save a trip as a route
 
-Status: **draft, written overnight Dec 21, 2026 (Claude, midnight run).** Nothing is built. Next: RJ reads it and answers the questions at the end, then the fresh-reviewer review (`/egm:egm-review`), then a build plan.
+*   **Status:** Draft, revision 3 (rewritten after review round 1, then corrected after a second simplicity check). Nothing here is built yet, except the three fixes in build 1.
+*   **Date:** 2026-12-28
+*   **Decisions by:** RJ, Dec 23 and 28, 2026. The full record is in `real-trips-as-routes_review_report.md`.
+*   **Next:** RJ's OK, then the build plan.
 
 Planning aid, not for navigation. The captain decides.
 
 ## What this is
 
-After a real trip, the captain can turn the track the boat actually ran into a route with one tap, then use it next time from the Where to sheet. This is the "our captains' real trips" source RJ called a must (Dec 20). A run you've made is the best route you have, and it costs nothing to collect.
+After a real trip, the captain can turn the track the boat ran into a saved route, and use it again from the Where to sheet. RJ's reason, for fishing days too: "The benefit is not the beginning and end point, but the route itself is where they caught fish, etc."
 
-There are two parts, and only the first is proposed for building now:
+**Goals**
 
-1. **Save my trip as a route (on this phone only).** Nothing new leaves the phone.
-2. **Later: share a trip's route with Crossing (opt-in).** This would be a source of ready-made routes for other captains. It needs a privacy and legal review (Joey) and its own design.
+*   Save a crossing as a clean line to follow again.
+*   Save a day out with its loops and fishing spots.
+*   Keep all of it on the phone, and ask before any private part is sent.
 
-## What the app already has
+**Not in this design**
 
-- **My Trips keeps finished trips.** When a real trip ends (not a practice run), My Trips saves a summary and a simplified track of the positions that were shared, on the phone only (`beta/js/mytrips.js`, `capture()`): up to 400 points, 4 decimals (about 10 m). The past trip's "View track" button draws it.
-- **My routes stores routes** (`beta/js/my-routes.js`): up to 50 routes, each with a line of up to 1,000 points and up to 30 check points. It already makes check points from a loaded `.gpx` track (`RouteLine.pickCheckPoints`: named ends, then about every 15 nm, Gulf Stream ticks).
-- **Hide my home:** a trip with Hide my home on never recorded positions inside the circle round the start and the home port. So the saved track already starts and ends outside that circle.
+*   Sharing routes with other captains. Parked until the rest of the features are built and Crossing is a phone app.
+*   A "Mark this spot" button on Live. It comes later, with its own design.
+*   Recording while the phone is locked. That needs the phone app.
 
-## Part 1: "Save as a route"
+## Words used here
 
-**Where:** My Trips → a past trip → a new button, **Save as a route**, next to "View track".
+*   **Shared track:** the positions followers get, about one a minute. My Trips keeps up to 400 of them.
+*   **Closer track:** a new, more detailed track that stays on the phone.
+*   **Line:** the route's normal line. Live, Plan and followers use it, as for any route.
+*   **Looped line:** a second line with the loops kept, only on a one-way route whose captain kept them. Only the captain's own map draws it.
+*   **Check points:** a route's 2 to 30 named points, where the app checks weather.
+*   **Spot:** a place the boat stayed slow. Kept in its own list, never as a check point.
+*   **Round trip:** any route whose start and finish are within 1 nm of each other. The app works this out from the ends each time; it isn't a saved mark, so a copied or loaded route can't lose it.
+*   **Dock end:** a start or finish inside the captain's home port circle. With no home port set, the app can't tell, so both ends count.
 
-**What happens:**
-1. The app takes the past trip's track. Bad fixes were already dropped when the trip was saved.
-2. It cleans it up:
-   - removes points closer than about 20 yards to the previous one (time stopped at the fuel dock or the sandbar);
-   - removes any loop back on itself shorter than about 0.5 nm, for example circling while waiting for a bridge;
-   - thins it to at most 1,000 points.
-3. It picks check points the same way as a loaded route file: the start and finish, then about every 15 nm, plus Gulf Stream ticks.
-4. It names the ends:
-   - the start gets the trip's start name if the trip used a route (for example "Palm Beach Inlet");
-   - otherwise "Start" and "Finish";
-   - **the nearest ready-made point within 1 nm** (for example "Green Turtle Cay") if there is one.
-5. It shows the same preview as Where to: the map, distance, time at cruise speed, and the check points. The captain names it; the default is "[Start] to [Finish], [date]".
-6. **Save** adds it to My routes with `source: 'trip'`. Under it the sheet says **"Your route, from your trip on [date]. Not checked by Crossing."**
+## What the captain sees
 
-**Hide my home:** if the trip had it on, the line already starts and ends outside the circle. The route then starts a little way out, and the preview says: "Starts and ends outside your Hide my home circle, as the trip was shared." If it was off, the line goes all the way to the dock. That's fine, because it stays on the phone.
+### 1. The question
 
-**Storage:** about 15 KB per route, so 50 routes is about 750 KB. That is inside the 1.2 MB routes budget measured on RJ's iPhone (Dec 20).
+When a real trip ends, the Trip ended screen asks **"Save this run as a route?"** with **Save as a route** and **Not now**. It asks after every real trip, fishing days included, and never after a practice run.
 
-**Privacy:** nothing new is collected or sent; the track is already on the phone. `privacy.html` gets one sentence: "You can save a past trip's track as a route in My routes, on your device only." Share my setup already sends a route's check points only if you share it, as today.
+*   The same button is on each past trip in My Trips, so "Not now" isn't final. My Trips keeps the last 30 trips.
+*   Once a trip is saved as a route, the button reads "Saved as a route", so it can't be saved twice by accident. Deleting that route brings the button back.
+*   With fewer than two usable positions, there is no question and no button.
 
-### Options for the button
+### 2. The preview
 
-| Option | What it is | For | Against |
-|---|---|---|---|
-| **A. A button on each past trip (recommended)** | "Save as a route" in My Trips | You choose; no surprise routes | One tap more |
-| B. Ask at the end of every trip | "Save this run as a route?" on the Ended screen | You don't forget | Another question at the dock, every time, on every fishing trip |
-| C. Save every trip automatically | Each real trip becomes a route | No taps | Fills My routes (50 max) with fishing runs |
+A map with the line, the check points and any spots, plus the distance and the time at cruise speed. The "Planning aid, not for navigation" line shows here too.
 
-**Recommendation: A**, plus a one-line hint on the Ended screen for crossings only: "You can save this run as a route from My Trips."
+*   **Name:** starts as "[date] [Start] to [Finish]", for example "Aug 14 Palm Beach to Green Turtle". The date is first because names are cut at 30 characters. A round trip starts as "[date] day out".
+*   **Start and finish names:** the nearest known place within 1 nm, otherwise "Start" and "Finish". Known places are the points of ready-made routes, then named points in the captain's own routes. The app's own automatic names ("Mile 15", "Route changed here", "Start", "Finish") are skipped. Both can be changed.
+*   **One switch, "Keep loops and mark slow spots":** on for Just tracking, off for a Crossing. Flipping it redraws the map. Trips saved before this ships have no trip type, so it starts off.
+*   **Spots:** each can be renamed or removed.
+*   **Notes, only when true:**
+    *   "Nothing was recorded for [18 min] here, so the line is straight." The stretch is drawn dashed.
+    *   "Recorded about once a minute, so the line may cut corners."
+    *   "Starts and ends outside your Hide my home circle."
 
-## Part 2 (later, own design): sharing real trips with Crossing
+**Save** adds it to My routes as **"Your route, from your trip on [date]. Not checked by Crossing."** At 50 saved routes, or with storage full, the existing messages show and nothing is lost.
 
-The idea: a captain opts in to send a finished crossing's cleaned route to Crossing, where it waits in `docs/route-review/` until RJ checks it. Then it can become a ready-made route stamped "Captain-checked: run on a real crossing, [date]", like Abaco.
+### 3. Using it later
 
-This needs, before any design:
-- **Joey (legal):** consent wording, who owns a shared route, and whether we can use it in a paid version;
-- a clear opt-in that is off by default, with the start and end trimmed (always, whatever the Hide my home setting);
-- a way to remove a shared route later;
-- the tracker (or a separate inbox) to receive it, with an RJ-approved cost.
+| The route | How it runs |
+|---|---|
+| **Goes somewhere** (ends more than 1 nm apart) | As a Crossing, like any saved route. If loops were kept, the looped line and spots also show on the captain's own map |
+| **Round trip** | As Just tracking. The line, loops and spots show on the captain's own map only. Followers see the boat and "back by", with no planned line, miles left or arrival time |
 
-None of that is in Part 1.
+A round trip never uses the Crossing start and arrival rules. Those need two different ends: with one dock as both, the app could say "arrived" as the boat leaves.
 
-## Questions for RJ
+*   Picking a round trip on Live switches it to Just tracking, says so, and the trip remembers which route to draw.
+*   Picking one during a Crossing is refused: "This route starts and ends in the same place. Use it with Just tracking."
+*   The same check covers loaded and drawn round trips, which have this problem today.
+*   Just tracking needs a home port today, and that stays true here.
 
-1. **Button:** A (a button on each past trip, plus the hint after a crossing), B or C?
-2. **Clean-up:** drop stops and short loops as above, or keep the track exactly as run?
-3. **Names:** use the nearest ready-made point's name within 1 nm, or always "Start" and "Finish" until you rename?
-4. **Just tracking trips** (fishing, short runs) too, or crossings only?
-5. **Part 2:** park it until after the App Store version, or ask Joey now?
+"Change points" is hidden for these routes, because it would replace the real line with straight legs. Rename and Delete stay.
 
-## Build size (Part 1)
+### 4. The question before sending
 
-About one evening of building and one pull request in beta:
-- a pure function `tripToRoute(pastTrip, options)` with unit tests;
-- the button and preview, reusing the Where to preview;
-- screen tests at phone and iPad sizes and on a page that already ran and ended a trip;
-- `privacy.html`, the version bump and a fresh review.
+Two things send part of a route to other people: running it as a Crossing (or changing to it mid-trip), and Share my setup. Before either one, if a route made from a trip has spots or a dock end, the app asks:
+
+> **This route has 2 fishing spots and starts at your dock.**
+> Leave them out · Include them
+
+*   **Leave them out** is already picked. The question names only what the route has.
+*   **Left out:** no spots are sent, and the line and points near a dock end are cut (the home port circle, or 500 yards with no home port). The new first point is called "Start".
+*   **The answer lasts the whole trip.** A later route change uses the same cut, and a dock end that was left out isn't offered under Change destination.
+*   **Included:** spots go as named points, in route order, up to the 30-point limit. Followers' miles left may read a little high, because their page adds up the distance through every point.
+*   The looped line is never sent either way.
+*   With Hide my home on **and** a home port set, the dock is already cut from a Crossing, so the question covers spots only.
+
+**Files the captain makes** are theirs to share, so the app doesn't ask, but it says what is inside. Save a copy, the Plan page's GPX button and the float plan include the dock end. None of them includes spots or the looped line; a round trip's own line does show its loops. Back up my setup holds the route's check points, so its text changes to say that can include your dock.
+
+This covers the *planned* route. During a trip followers still see where the boat goes, and Hide my home still decides whether that includes the dock. Zigzags that never cross themselves also stay in the line, so a planned line can still hint at where someone fished.
+
+## How it works
+
+### The closer track
+
+*   **When:** real trips only, under exactly the same rule as shared positions. If Hide my home stops a position from being shared, it stops this too.
+*   **What:** a point when 10 seconds have passed and the boat has moved at least 20 yards. If it hasn't moved, the last point's "stayed until" time is updated instead. So a stop reads as a stop, and a gap means nothing was recorded.
+*   **Where:** its own saved item, `cx:beta:finetrack`, tied to the trip's id. It is held in memory and written about once a minute, and when the page is hidden. It never goes in the shared track or the send queue.
+*   **Limit:** 6,000 points, about 16 hours of steady running. Past that, every other point in the older half is dropped, so slow stretches there can still be found.
+*   **At trip end:** the app finds the stops and slow spots, thins the line to 1,000 points with `RouteLine.thin`, packs it, and keeps it with the past trip. Then it deletes the working copy. A resumed trip keeps adding to it, so the working copy is deleted only once Resume is no longer offered (10 minutes) or a new trip starts.
+*   **If storage is full:** the closer track is dropped first. It must never block a family update or the past trip itself.
+*   **Second device:** the closer track isn't handed over. The device that hands the trip on deletes its part; the one that ends the trip keeps what it recorded.
+*   **Delete:** deleting a past trip also deletes the working copy, and the trip can't come back. Today a deleted trip can reappear until a new one starts, because Live still holds it. Build 3 fixes that.
+
+A trip with no closer track (an older one, or one dropped for space) uses the shared track instead.
+
+### Cleaning the line
+
+1.  Drop bad fixes, as My Trips does today.
+2.  Drop points recorded while sitting still.
+3.  **One-way trip:** cut out every loop. That is the route's line. With the switch on, the version with loops is kept too, as the looped line.
+4.  **Round trip:** the line keeps its loops if the switch is on. If it is off, only loops under 0.5 nm around are cut. Cutting every loop could erase the whole day, because a boat often crosses its own track near the dock.
+5.  Thin to at most 1,000 points.
+
+A loop is cut only where the track crosses itself, joining the line at that crossing. So the line still runs only where the boat ran, and check points stay in order.
+
+### Slow spots
+
+*   **Slow** means under 4 knots, averaged over 5 minutes, for 15 minutes or more. A burst of up to 2 minutes, such as repositioning, doesn't break it.
+*   The spot goes **where the slow stretch began**, so a drift is marked where it started.
+*   Spots within 0.25 nm of each other become one, with their times added.
+*   None are marked inside the home port circle or within 500 yards of the start or finish.
+*   They are named "Slow spot, 45 min".
+
+Trolling is usually faster than 4 knots, so it isn't marked, but its loops stay on the map. Bridge waits and fuel docks do get marked, and the captain can remove them. Spots need times, so an older trip can't have any; the switch then only keeps loops.
+
+### Check points
+
+Picked from the route's line alone: the start, the finish, and 1 to 8 "Mile N" points between them, about every 15 nm on shorter runs, with Gulf Stream ticks. The ends are named afterwards. Spots stay out of this list, because one named point would switch off the "Mile N" points and leave gaps in the weather check.
+
+### What is saved
+
+| Where | Added |
+|---|---|
+| Past trip | trip type, closer line (packed), spots, gaps, the id of the route made from it |
+| Saved route | `source: 'trip'`, trip id and date, spots, gaps, and the looped line in its own field |
+
+The route's existing `line` field is what the app sends today, so it never holds a one-way route's loops. Only the captain's map reads the new field, and draws it as its own layer.
+
+**Size (estimates):** a closer line is about 6 KB, so 30 past trips add about 180 KB. The working copy can reach a few hundred KB on a very long day. RJ's iPhone measured about 5.2 million characters of space on Dec 20, for everything the app saves.
+
+**Not backed up:** Back up my setup carries only the check points of the route in use. The lines and spots are lost if the phone's data for the app is cleared. The preview's Save message says "Saved on this phone only."
+
+## Privacy
+
+Nothing new is sent on its own. In the same pull requests, `privacy.html` says:
+
+*   During a real trip, a closer track stays on your device and follows Hide my home. A shortened copy is kept with the past trip. Deleting the past trip deletes it.
+*   You can save a trip as a route, with spots where the boat was slow, on your device only. Before any of those spots or your dock are sent, the app asks.
+*   Weather checks send the route's check points to the weather service, as for any route. With Radar on, a few points along the line, rounded to about half a mile, go too. Spots and the looped line are not sent.
+
+Deleting a past trip does not delete a route made from it, and the delete button says so.
+
+## Other ways we looked at
+
+| Choice | Instead of | Why |
+|---|---|---|
+| Ask after every trip (RJ) | A button only, or saving every trip | You don't forget, and you still choose |
+| Closer track on the phone | Sending more often | Follows bends without more data or tracker load |
+| Round trips as Just tracking (RJ) | Teaching Crossing to run loops | Leaves the rules real crossings depend on alone |
+| Ask before sending (RJ) | Always private | You can share a spot when you want to |
+| Spots in their own list | Spots as check points | Can't be sent by accident, and keeps the weather points |
+
+## Risks and limits
+
+*   **Screen off means no recording**, as today. Long gaps are drawn dashed.
+*   **Battery and memory** haven't been measured on a real iPhone. RJ checks both on the water with build 3, before build 4 relies on it.
+*   **It isn't a checked route.** Depth, tide and markers change. The label says so.
+*   **The numbers are first guesses:** 10 seconds, 20 yards, 0.5 nm, 15 minutes. (Under 4 knots is RJ's.) They sit together in one place in the code, so they are easy to change after a real day.
+
+## Building it
+
+Each step is its own pull request in `beta/`, tested at 390 px and iPad size, and on a page that already ran and ended a trip.
+
+1.  **Three fixes.** Whole trips in My Trips, and the Hide my home gap. Built: pull request 110 in this repo.
+2.  **This design and the build plan.** Documents only.
+3.  **Closer track.** Recording, trip type, spots found at trip end, `privacy.html`. The only visible change is a better line in "View track".
+4.  **Save as a route.** The question, the button, the preview, running one-way routes, the ask before sending, and the corrected Back up wording. The ask ships here, not later, so no route with spots can be sent without it.
+5.  **Run round trips.** The line and spots on the captain's map in Just tracking. Build 4 already refuses to run a round trip as a Crossing, so until this ships one can be saved and viewed only.
+
+Leg chaining is build 6, with its own design.
+
+## Open questions
+
+None block the build plan. These are Claude's choices for RJ to change if they look wrong:
+
+1.  A round trip means the ends are within 1 nm.
+2.  A one-way route's loops are never sent to followers, even when spots are included.
+3.  Slow stretches near the start, the finish and home aren't marked.
