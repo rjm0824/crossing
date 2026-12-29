@@ -17,7 +17,7 @@
 - Each part is one pull request, opened only on RJ's OK. Part B starts after RJ has checked Part A on the water (battery and memory).
 - Each part: bump `?v=` on changed files, `beta/sw.js` `VERSION` = `beta/version.json`, new files into `sw.js` `FILES`, run `/pr-check`, test at 390 px and iPad size and on a page that already ran and ended a trip.
 - Practice runs never record a closer track and never get the question.
-- Numbers, all in `TripRoute.N`: 10 s, 20 yd, 6,000 working points, 1,000 packed points, slow under 4 kt over 5 min for 15 min, burst 2 min, merge 0.25 nm, small loop 0.5 nm, round trip 1 nm, name within 1 nm, 500 yd at the ends, gap 3 min, sitting still 50 yd for 5 min. The last two are this plan's choices; the rest are from the spec.
+- Numbers, all in `TripRoute.N`: 10 s, 20 yd, 6,000 working points, 1,000 packed points, slow under 4 kt over 5 min for 15 min, burst 2 min, merge 0.25 nm, small loop 0.5 nm, round trip 1 nm, name within 1 nm, 500 yd at the ends, gap 7 min (a still boat may only be asked for a position every 5 min), sitting still 50 yd for 5 min. The last two are this plan's choices; the rest are from the spec.
 - A saved route's `line` never holds a one-way route's loops. Loops go only in `loops`.
 - Exact copy: "Save this run as a route?" · "Save as a route" · "Not now" · "Saved as a route" · "Keep loops and mark slow spots" · "Saved on this phone only." · "Leave them out" · "Include them" · "Your route, from your trip on [date]. Not checked by Crossing." · "This route starts and ends in the same place. Use it with Just tracking."
 
@@ -78,7 +78,7 @@
 - [ ] **Step 1: Failing unit tests:**
   - `add: under 10 s is ignored; after 10 s and 20 yd adds a fix; after 10 s without 20 yd moves u of the last fix`.
   - `add writes at most once a minute; flush writes now`.
-  - `6,001st fix: every other one of the older half goes, u carried onto the fix kept, no gap over 3 min appears`.
+  - `6,001st fix: every other one of the older half goes, u carried onto the fix kept, no gap over 7 min appears`.
   - `flush returns false when the phone refuses the write, and never throws`.
   - `tidy clears when there is no trip, another trip, or this one ended over 10 min ago; keeps it while underway or ended 9 min ago`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** `fine-track.js`. In `maybeRecord`, call `add` straight after the two existing `return` checks (gate and Hide my home) and before the once-a-minute check, skipping practice runs and `trip.fineOff`. If a write fails: `clear()`, `trip.fineOff = true`, save the trip, carry on. `flush` when the page is hidden and in `endTrip` before `showEnded`. `clear` in `newBtn` (after a final `MyTrips.capture()`) and in `finishHandover`.
