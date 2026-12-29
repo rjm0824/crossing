@@ -77,6 +77,10 @@ Default names over 30 characters lose the date (put the date first); My Trips ke
 ## Decisions for RJ
 
 *   **D1.** What happens when you use a route that starts and ends at the same dock?
+    **Answered (RJ): run it as Just tracking.** The saved line and fishing spots
+    show on the captain's own map only. Followers see the boat and "back by", as
+    on any tracked trip; no miles left or arrival time along the loop. The
+    Crossing start and arrival rules don't change.
 *   **D2.** What do followers and friends get from a route made from your trip (fishing spots, loops, the dock end)?
 *   **D3.** What speed counts as "slow" for a fishing spot?
 *   **D4.** Fix the two My Trips bugs and the Hide my home gap first, as their own small pull request?
