@@ -1,9 +1,9 @@
 # Save a trip as a route
 
-*   **Status:** Draft, revision 3 (rewritten after review round 1, then corrected after a second simplicity check). Nothing here is built yet, except the three fixes in build 1.
+*   **Status:** Approved by RJ, Dec 28 (revision 3; rewritten after review round 1, then corrected after a second simplicity check). Nothing here is built yet, except the three fixes in build 1.
 *   **Date:** 2026-12-28
 *   **Decisions by:** RJ, Dec 23 and 28, 2026. The full record is in `real-trips-as-routes_review_report.md`.
-*   **Next:** RJ's OK, then the build plan.
+*   **Build plan:** `docs/superpowers/plans/2026-12-28-save-a-trip-as-a-route.md`.
 
 Planning aid, not for navigation. The captain decides.
 
