@@ -5,8 +5,8 @@
 *   **Method:** `/egm:egm-review`, one consolidated report. Six fresh reviewers:
     zoom-out, inventive catalyst, comprehension (saw only the draft), design
     critic, structural, style. All six finished.
-*   **Not run yet:** the second zoom-out (Stage 8) waits until the draft is
-    rewritten, because nothing has changed for it to check. Implementation
+*   **Second zoom-out (Stage 8):** run Dec 28 on the rewrite; see the end of
+    this report. **Not run yet:** implementation
     readiness (Stage 9) needs a build plan, which comes next.
 *   **Result:** the idea is sound and mostly reuses parts we have. The draft is
     **not ready for a build plan**: round trips, what leaves the phone, and the
@@ -111,3 +111,23 @@ Default names over 30 characters lose the date (put the date first); My Trips ke
 | T10 | zoom-out N3, catalyst nit 2, design M1, structural M5, style M2 |
 | T11 | zoom-out M6, catalyst nit 5, comprehension 8, structural M6, style M8 |
 | T12 | comprehension 6 and 9, design M8, structural B1, M1, M2 and M3, style M3 and M5 |
+
+
+## Second zoom-out on the rewrite (Dec 28)
+
+One fresh reviewer: 2 blockers, 7 majors, 1 nit. The main claims were read again
+in the code; nothing was run. All are answered in revision 3 of the design, which
+has not been reviewed again.
+
+| Finding | Answer in the design |
+| --- | --- |
+| Cutting every loop could erase a round trip | Round trips keep their loops; only one-way lines are fully cut |
+| Hide my home doesn't cut the dock with no home port set | The dock question is asked in that case |
+| The existing `line` field is what gets sent | It never holds a one-way route's loops; the looped line has its own field |
+| A saved "round trip" mark can be lost, and there is no way in from Just tracking | Worked out from the ends every time; picking one switches to Just tracking |
+| Back up, Save a copy, Plan's GPX and the float plan also carry the dock end | Listed; Back up wording corrected in build 4 |
+| "Leave out" wasn't remembered for later changes | The answer lasts the whole trip |
+| Radar also sends rounded points along the line | Privacy wording corrected |
+| Hand-over leaves a closer track behind; a deleted past trip can come back | Both cleaned up in build 3 |
+| Included spots change followers' miles left; two loop rules | Mismatch stated; one-way routes use one rule |
+| Wrong reason given for cutting loops | Corrected |
