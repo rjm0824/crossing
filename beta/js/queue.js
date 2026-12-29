@@ -113,7 +113,17 @@ var Queue = (typeof window === 'undefined') ? null : (function () {
     set: function (name, value) {
       mem[name] = value;
       try { localStorage.setItem(PREFIX + name, JSON.stringify(value)); return true; }
-      catch (e) { saveFailed = true; emit(); return false; }
+      catch (e) {
+        // No room: the closer track (fine-track.js) gives way first, so it can never hold up a family update.
+        try {
+          if (localStorage.getItem(PREFIX + 'finetrack') !== null) {
+            localStorage.removeItem(PREFIX + 'finetrack');
+            localStorage.setItem(PREFIX + name, JSON.stringify(value));
+            return true;
+          }
+        } catch (e2) {}
+        saveFailed = true; emit(); return false;
+      }
     },
     remove: function (name) {
       delete mem[name];

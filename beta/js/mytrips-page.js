@@ -236,7 +236,7 @@
         fuelMsg,
         mapBox,
         h('div', { class: 'track', style: 'margin-top:10px' }, [
-          p.track && p.track.length > 1 ? h('button', { type: 'button', class: 'btn', text: 'View track', onclick: function (e) { toggleMap(p, mapBox, e.currentTarget); } }) : null,
+          MyTrips.lineOf(p).length > 1 ? h('button', { type: 'button', class: 'btn', text: 'View track', onclick: function (e) { toggleMap(p, mapBox, e.currentTarget); } }) : null,
           h('button', { type: 'button', class: 'btn', text: 'Duplicate as new', onclick: function () { openForm(null, p); } }),
           del
         ])
@@ -251,11 +251,11 @@
     // No + and \u2212 (RJ, app-wide): pinch to zoom; the same Satellite and
     // Whole route buttons as the other maps (tripmap.js).
     var map = L.map(box, { zoomControl: false, attributionControl: true });
-    var chart = addChartLayers(map);
-    var line = L.polyline(p.track, { color: '#5cc8ff', weight: 3 }).addTo(map);
+    var chart = addChartLayers(map), pts = MyTrips.lineOf(p);
+    var line = L.polyline(pts, { color: '#5cc8ff', weight: 3 }).addTo(map);
     chart.addButton('Whole route', function () { map.fitBounds(line.getBounds(), { padding: [16, 16], animate: false }); });
-    L.circleMarker(p.track[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#2fbf71', fillOpacity: 1 }).addTo(map).bindTooltip('First shared position');
-    L.circleMarker(p.track[p.track.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#f2b33d', fillOpacity: 1 }).addTo(map).bindTooltip('Last position');
+    L.circleMarker(pts[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#2fbf71', fillOpacity: 1 }).addTo(map).bindTooltip('First shared position');
+    L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#f2b33d', fillOpacity: 1 }).addTo(map).bindTooltip('Last position');
     map.fitBounds(line.getBounds(), { padding: [16, 16] });
     box._map = map;
   }

@@ -10,6 +10,8 @@
 //  * then opens beta/index.html#captain with a made-up forecast, tides and no warnings
 //    (Open-Meteo, NOAA and api.weather.gov are answered here) and checks the Plan order (F5).
 //    ONLY_LIVE=1 skips the Plan checks.
+//  * SHARD=1/4 (then 2/4, 3/4, 4/4, side by side) runs a quarter of everything; the four
+//    together are a full run.
 // To add checks (e.g. hand-over in Task 2.4): push { name, sizes, run } onto CHECKS.
 // `sizes` lists size names from SIZES (or 'all'); `run(page, size, h)` throws to fail.
 'use strict';
@@ -516,6 +518,9 @@ var SHEET_ROWS = ['Send "All good" to family', 'I\'ve arrived', 'I\'m fine, add 
 
 // ---- Checks ----
 var ALL = Object.keys(SIZES);
+// One page opened is one unit; each unit belongs to exactly one shard.
+var SHARD = (process.env.SHARD || '1/1').split('/').map(Number), unit = 0;
+function mine() { return unit++ % SHARD[1] === SHARD[0] - 1; }
 var CHECKS = [
   { name: 'thumb bar: exactly Stop sharing and Copy tracking link, equal width', sizes: ALL, run: async function (page) {
     var b = await visibleButtons(page, '#thumbBar button');
@@ -5636,6 +5641,7 @@ SCENARIOS.push({ name: 'B12b Setup: Describe your boat puts the type on the chip
 async function runPlan(browser, base, report, shot) {
   for (var sizeName of (process.env.ONLY ? [] : ['phone', 'ipad'])) {
     for (var trip of ['fresh', 'ended']) {
+      if (!mine()) continue;
       var h = await openPlan(browser, base, sizeName, { trip: trip });
       var s = SIZES[sizeName], tag = 'plan-' + trip + '-' + sizeName + '-' + s.w + 'x' + s.h;
       if (SHOTS) await h.page.screenshot({ path: path.join(SHOTS, tag + '-full.png'), fullPage: true });
@@ -5656,6 +5662,7 @@ async function runPlan(browser, base, report, shot) {
   }
   for (var sc of PLAN_SCENARIOS) {
     if (process.env.ONLY && sc.name.indexOf(process.env.ONLY) < 0) continue;
+    if (!mine()) continue;
     var hh = await openPlan(browser, base, sc.size, sc.opts);
     try { await sc.run(hh); report(true, sc.name, sc.size); }
     catch (e) { report(false, sc.name, sc.size, e.message.split('\n')[0]); }
@@ -5825,6 +5832,7 @@ async function main() {
   async function shot(page, file) { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, file + '.png'), fullPage: false }); }
   try {
     for (var sizeName of (process.env.ONLY ? [] : Object.keys(SIZES))) {
+      if (!mine()) continue;
       var h = await openLive(browser, base, sizeName);
       var page = h.page;
       var s = SIZES[sizeName], tag = sizeName + '-' + s.w + 'x' + s.h;
@@ -5860,6 +5868,7 @@ async function main() {
     }
     for (var sc of SCENARIOS) {
       if (process.env.ONLY && sc.name.indexOf(process.env.ONLY) < 0) continue;
+      if (!mine()) continue;
       var hh;
       try { hh = await openLive(browser, base, sc.size, sc.opts); }
       catch (e) { report(false, sc.name, sc.size, 'page did not open: ' + e.message.split('\n')[0]); continue; }
@@ -6537,4 +6546,180 @@ ktHide('destination changed far away, 2 nm off the dock: still recorded', 26.80,
 ktHide('destination changed far away, at the dock with Hide my home off: recorded', 26.7801, -80.0401, true, { hideStart: false });
 // The same checks at iPad size (the helm iPad).
 SCENARIOS.filter(function (s) { return /^kept (trips|private):/.test(s.name) && s.size === 'phone'; })
+  .forEach(function (s) { SCENARIOS.push(Object.assign({}, s, { size: 'ipad' })); });
+
+// ---- The closer track (save a trip as a route, build 3): kept on the phone, never sent ----
+// Fixes come quickly here: the 10 s and 20 yards are turned down so a check takes seconds.
+function ctDrive(page, n, from, everyMs) {
+  var ctx = page.context(), i = 0;
+  return (async function () {
+    for (; i < n; i++) {
+      await ctx.setGeolocation({ latitude: from[0], longitude: from[1] + i * 0.00005, accuracy: 5 });
+      await page.waitForTimeout(everyMs || 250);
+    }
+  })();
+}
+async function ctReady(page, from) {
+  await page.context().grantPermissions(['geolocation'], { origin: new URL(page.url()).origin });
+  await page.context().setGeolocation({ latitude: from[0], longitude: from[1], accuracy: 5 });
+  await page.reload(); await page.waitForSelector('#live:not([hidden])');
+  await page.evaluate(function () { TripRoute.N.EVERY_MS = 100; TripRoute.N.MOVE_NM = 0.0005; });
+}
+function ctFixes(page) { return page.evaluate(function () { FineTrack.flush(); var d = JSON.parse(localStorage.getItem('cx:beta:finetrack') || 'null'); return d ? d.f : []; }); }
+function ctBodies(page) {
+  var all = [];
+  page.on('request', function (r) { var b = r.postData(); if (b) all.push(b); });
+  return all;
+}
+// A closer track of an hour's run that matches ktTrail: west along 26.90 N, 20 minutes slow half way.
+function ctFine(startedAt, lateMin) {
+  var f = [], now = Date.now(), t = now - 55 * 60e3, lon = -78.92;
+  while (t < now - 5e3) {
+    var min = (t - (now - 55 * 60e3)) / 60e3, slow = min >= 20 && min < 40;
+    lon -= (slow ? 2 : 22) * 10 / 3600 / 60 / 0.892; t += 10e3;
+    if (!lateMin || min >= lateMin) f.push([t, t, 26.9 + (Math.round(min) % 2) * 0.0004, Math.round(lon * 1e5) / 1e5]);
+  }
+  return { s: startedAt, f: f };
+}
+// An ended trip, as it is just after the end, with nothing in My Trips yet.
+async function ctEnd(page, fine, tripExtra) {
+  await page.evaluate(function (a) {
+    ['cx:beta:pasttrips', 'cx:beta:pastgone'].forEach(function (k) { localStorage.removeItem(k); });
+    localStorage.setItem('cx:beta:trip', JSON.stringify(a.trip)); localStorage.setItem('cx:beta:trail', JSON.stringify(a.trail));
+    if (a.fine) localStorage.setItem('cx:beta:finetrack', JSON.stringify(a.fine)); else localStorage.removeItem('cx:beta:finetrack');
+  }, { trip: ktTrip(Object.assign({ status: 'ended', endedHow: 'stopped', endedAt: Date.now() - 1000 }, tripExtra || {})), trail: ktTrail(), fine: fine });
+}
+var CT_OPTS = { noTrip: true, file: 'mytrips.html', waitFor: '#newBtn' };
+SCENARIOS.push({ name: 'closer track: recorded on the phone, never sent', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': ktTrip() } }, run: async function (page) {
+  var sent = ctBodies(page);
+  await ctReady(page, [26.9, -79.4]);
+  await ctDrive(page, 16, [26.9, -79.4]);
+  var f = await ctFixes(page);
+  ok(f.length >= 8, 'fixes kept: ' + f.length);
+  await ktStop(page); await page.waitForTimeout(500);
+  var pos = 0; sent.forEach(function (b) { pos += (b.match(/"kind":"pos"/g) || []).length; });
+  ok(pos <= 2, 'positions sent: ' + pos);
+  ok(!/finetrack|"f":\[\[/.test(sent.join('')), 'the closer track is in a request');
+  var past = await ktPast(page);
+  ok(past.length === 1 && past[0].type === 'crossing', 'past: ' + JSON.stringify(past.map(function (p) { return p.type; })));
+  await page.waitForSelector('#newBtn:not([hidden])', { timeout: 10000 }); await page.click('#newBtn');
+  await page.waitForSelector('#ready:not([hidden])', { timeout: 10000 });
+  ok(await page.evaluate(function () { return localStorage.getItem('cx:beta:finetrack'); }) === null, 'the working copy is still there after Start a new trip');
+} });
+SCENARIOS.push({ name: 'closer track: nothing inside Hide my home', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:homeport': { lat: 26.78, lon: -80.04 }, 'cx:beta:trip': ktTrip({ hideStart: true, endRule: { kind: 'home', lat: 26.78, lon: -80.04, r: 0.2469 } }) } }, run: async function (page) {
+  await ctReady(page, [26.7801, -80.0401]);
+  await ctDrive(page, 8, [26.7801, -80.0401]);
+  var f = await ctFixes(page);
+  ok(f.length === 0, 'fixes kept near home: ' + f.length);
+  await ctDrive(page, 12, [26.80, -80.00]);      // out past the circle: readings do arrive, and are kept
+  ok((await ctFixes(page)).length > 0, 'nothing kept outside the circle either, so this proves nothing');
+} });
+SCENARIOS.push({ name: 'closer track: written down when the other device ends the trip', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': ktTrip({ continued: true }) } }, run: async function (page) {
+  await page.context().addInitScript(function () { var real = window.setInterval; window.setInterval = function (f, ms) { return real(f, ms === 60e3 ? 5000 : ms); }; });
+  await page.route(/workers\.dev\/v1\/read/, function (r) { return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ status: 'stopped', endedAt: Date.now(), items: [] }) }); });
+  await ctReady(page, [26.9, -79.4]);
+  await ctDrive(page, 12, [26.9, -79.4]);
+  await page.waitForSelector('#ended:not([hidden])', { timeout: 10000 });
+  var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:finetrack')).f.length; });
+  ok(n >= 8, 'fixes written down: ' + n);
+} });
+SCENARIOS.push({ name: 'closer track: a practice run keeps none', size: 'phone',
+  opts: { noTrip: true, query: '?practice=1', waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': rsTrip({ routeId: 'abaco', gateOpened: true, startPoint: { lat: 26.77, lon: -77.33 } }) } }, run: async function (page) {
+  await page.waitForTimeout(12000);
+  var n = await page.evaluate(function () { return JSON.parse(localStorage.getItem('cx:beta:trail') || '[]').length; });
+  ok(n > 0, 'the practice boat never moved, so this proves nothing');
+  ok((await ctFixes(page)).length === 0, 'a practice run was kept');
+} });
+SCENARIOS.push({ name: 'closer track: storage full stops it quietly and sharing goes on', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': ktTrip() } }, run: async function (page) {
+  await page.context().addInitScript(function () {
+    var real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'cx:beta:finetrack') throw new Error('QuotaExceededError'); return real.call(this, k, v); };
+  });
+  await ctReady(page, [26.9, -79.4]);
+  await ctDrive(page, 6, [26.9, -79.4]);
+  var r = await page.evaluate(function () { return { off: JSON.parse(localStorage.getItem('cx:beta:trip')).fineOff, trail: JSON.parse(localStorage.getItem('cx:beta:trail') || '[]').length }; });
+  ok(r.off === true && r.trail > 0, JSON.stringify(r));
+} });
+SCENARIOS.push({ name: 'closer track: gives way when a family update has no room', size: 'phone',
+  opts: { noTrip: true, waitFor: '#live:not([hidden])', seed: { 'cx:beta:trip': ktTrip() } }, run: async function (page) {
+  var r = await page.evaluate(function () {
+    localStorage.setItem('cx:beta:finetrack', JSON.stringify({ s: 1, f: [[1, 1, 26, -80]] }));
+    var real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (localStorage.getItem('cx:beta:finetrack')) throw new Error('QuotaExceededError'); return real.call(this, k, v); };
+    Queue.store.set('probe', { a: 1 });
+    return { probe: localStorage.getItem('cx:beta:probe'), fine: localStorage.getItem('cx:beta:finetrack') };
+  });
+  ok(r.probe === '{"a":1}' && r.fine === null, JSON.stringify(r));
+} });
+SCENARIOS.push({ name: 'closer track: a past trip keeps its type, closer line and slow spot, and View track draws it', size: 'phone', opts: CT_OPTS, run: async function (page) {
+  var fine = ctFine(Date.now() - 3600e3), s = fine.s;
+  await ctEnd(page, fine, { startedAt: s, type: 'track', hideStart: true });
+  await page.reload(); await page.waitForSelector('.pasttrip');
+  var p = (await ktPast(page))[0];
+  ok(p.type === 'track' && p.hideStart === true && typeof p.fine === 'string', JSON.stringify([p.type, p.hideStart, typeof p.fine]));
+  ok(p.spots.length === 1 && /^Slow spot, (19|20|21) min$/.test(p.spots[0].name), 'spots: ' + JSON.stringify(p.spots));
+  ok(p.positions === 3 && p.track.length === 3, 'the shared track is kept too');
+  var n = await page.evaluate(function () { return MyTrips.lineOf(MyTrips.loadPast()[0]).length; });
+  ok(n > 20, 'closer line points: ' + n);
+  await page.click('.pasttrip button:has-text("View track")');
+  await page.waitForSelector('.pmap .leaflet-overlay-pane path', { state: 'attached' });
+  var drawn = await page.evaluate(function () { var m = document.querySelector('.pmap')._map, k = 0; m.eachLayer(function (l) { if (l.getLatLngs) k = Math.max(k, l.getLatLngs().length); }); return k; });
+  ok(drawn === n, 'drawn ' + drawn + ' of ' + n);
+} });
+SCENARIOS.push({ name: 'closer track: half a run recorded uses the shared track', size: 'phone', opts: CT_OPTS, run: async function (page) {
+  var fine = ctFine(Date.now() - 3600e3, 25);
+  await ctEnd(page, fine, { startedAt: fine.s });
+  await page.reload(); await page.waitForSelector('.pasttrip');
+  var p = (await ktPast(page))[0];
+  ok(p.fine === null && p.spots.length === 0, JSON.stringify([p.fine, p.spots]));
+  ok(await page.evaluate(function () { return MyTrips.lineOf(MyTrips.loadPast()[0]).length; }) === 3, 'line is not the shared track');
+} });
+SCENARIOS.push({ name: 'closer track: no room for it, the past trip still saves', size: 'phone', opts: CT_OPTS, run: async function (page) {
+  var fine = ctFine(Date.now() - 3600e3);
+  await ctEnd(page, fine, { startedAt: fine.s });
+  await page.context().addInitScript(function () {
+    var real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'cx:beta:pasttrips' && /"fine":"/.test(v)) throw new Error('QuotaExceededError'); return real.call(this, k, v); };
+  });
+  await page.reload(); await page.waitForSelector('.pasttrip');
+  var p = (await ktPast(page))[0];
+  ok(p.fine === null && p.positions === 3, JSON.stringify([p.fine, p.positions]));
+} });
+SCENARIOS.push({ name: 'closer track: filled in when another page saved the trip first', size: 'phone', opts: CT_OPTS, run: async function (page) {
+  var fine = ctFine(Date.now() - 3600e3);
+  await ctEnd(page, null, { startedAt: fine.s });
+  await page.reload(); await page.waitForSelector('.pasttrip');
+  ok((await ktPast(page))[0].fine === null, 'should start without one');
+  await page.evaluate(function (f) { localStorage.setItem('cx:beta:finetrack', JSON.stringify(f)); MyTrips.updatePast(MyTrips.loadPast()[0].id, { fuelGal: 80 }); }, fine);
+  await page.reload(); await page.waitForSelector('.pasttrip');
+  var p = (await ktPast(page))[0];
+  ok(typeof p.fine === 'string' && p.fuelGal === 80, JSON.stringify([typeof p.fine, p.fuelGal]));
+} });
+SCENARIOS.push({ name: 'closer track: a resumed trip gets a line for the whole run', size: 'phone', opts: CT_OPTS, run: async function (page) {
+  var fine = ctFine(Date.now() - 3600e3), part = { s: fine.s, f: fine.f.slice(0, 200) };
+  await ctEnd(page, part, { startedAt: fine.s, endedAt: Date.now() - 20 * 60e3 });
+  await page.evaluate(function () { var t = JSON.parse(localStorage.getItem('cx:beta:trail')); localStorage.setItem('cx:beta:trail', JSON.stringify(t.slice(0, 2))); });
+  await page.evaluate(function () { MyTrips.capture(); });
+  var a = (await ktPast(page))[0];
+  await page.evaluate(function (x) { localStorage.setItem('cx:beta:trip', x.trip); localStorage.setItem('cx:beta:trail', x.trail); localStorage.setItem('cx:beta:finetrack', x.fine); MyTrips.capture(); },
+    { trip: JSON.stringify(ktTrip({ status: 'ended', endedHow: 'arrived', endedAt: Date.now(), startedAt: fine.s })), trail: JSON.stringify(ktTrail()), fine: JSON.stringify(fine) });
+  var b = (await ktPast(page))[0];
+  ok(typeof a.fine === 'string' && typeof b.fine === 'string' && b.fine.length > a.fine.length, JSON.stringify([a.fine && a.fine.length, b.fine && b.fine.length]));
+} });
+SCENARIOS.push({ name: 'closer track: a deleted past trip stays deleted, with its closer track', size: 'phone', opts: CT_OPTS, run: async function (page) {
+  var fine = ctFine(Date.now() - 3600e3);
+  await ctEnd(page, fine, { startedAt: fine.s });
+  await page.reload(); await page.waitForSelector('.pasttrip');
+  await page.click('.pasttrip button:text-is("Delete")'); await page.click('.pasttrip button:has-text("Tap again")');
+  ok(await page.evaluate(function () { return localStorage.getItem('cx:beta:finetrack'); }) === null, 'the working copy is still there');
+  await page.reload(); await page.waitForTimeout(500);
+  ok((await ktPast(page)).length === 0, 'it came back on My Trips');
+  await page.goto(page.url().replace('mytrips.html', 'live.html')); await page.waitForSelector('#ended:not([hidden])'); await page.waitForTimeout(500);
+  ok((await ktPast(page)).length === 0, 'it came back on Live');
+} });
+SCENARIOS.filter(function (s) { return /^closer track:/.test(s.name) && s.size === 'phone'; })
   .forEach(function (s) { SCENARIOS.push(Object.assign({}, s, { size: 'ipad' })); });

@@ -85,7 +85,9 @@ var MyTrips = (function () {
   // moment a trip ends; it also runs on pages that load this file, and every 30 s on Live. Practice runs
   // are skipped. A saved upcoming trip for the same day and direction lends
   // its name and followers, and is then cleared from Upcoming.
-  var PKEY = 'cx:beta:pasttrips', PMAX = 30, TRACK_MAX = 400;
+  // Since build 3 a past trip also has: type ('track' or 'crossing'), hideStart, and from the
+  // closer track, when the phone has all of it: fine (packed line), spots and gaps. Device only.
+  var PKEY = 'cx:beta:pasttrips', GONE_KEY = 'cx:beta:pastgone', PMAX = 30, TRACK_MAX = 400;
   function loadPast() {
     var v = null;
     try { v = JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch (e) {}
@@ -124,31 +126,70 @@ var MyTrips = (function () {
     return { distanceNm: Math.round(dist * 10) / 10, avgKt: span > 0 ? Math.round(dist / span * 10) / 10 : null,
       topKt: top ? Math.round(top * 10) / 10 : null, track: track, positions: pts.length };
   }
+  function pastId(startedAt) { return 'p' + Math.round(startedAt).toString(36); }
+  function readKey(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  // From the closer track (fine-track.js), when this phone recorded the whole run: a packed
+  // line, the places the boat stayed slow and the stretches with nothing recorded.
+  var NO_FINE = { fine: null, spots: [], gaps: [] };
+  function closer(t, trail) {
+    if (typeof FineTrack === 'undefined' || typeof TripRoute === 'undefined' || t.fineOff) return NO_FINE;
+    try {
+      var fixes = FineTrack.load(t.startedAt);
+      if (!TripRoute.covers(fixes, trail)) return NO_FINE;
+      var h = readKey('cx:beta:homeport'), yd = readKey('cx:beta:circleYd');
+      var a = TripRoute.analyse(fixes, { home: h && isFinite(h.lat) && isFinite(h.lon) ? { lat: h.lat, lon: h.lon, nm: ([250, 500, 1000].indexOf(yd) !== -1 ? yd : 500) / 2025.37 } : null });
+      return a.line.length > 1 ? { fine: RouteLine.encode(a.line), spots: a.spots, gaps: a.gaps } : NO_FINE;
+    } catch (e) { return NO_FINE; }
+  }
+  // Saves a past trip's fields; with no room, again without the closer line, which goes first.
+  function saveCloser(fields, saveIt) {
+    if (saveIt(fields)) return true;
+    if (typeof FineTrack !== 'undefined') FineTrack.clear();
+    return saveIt(Object.assign({}, fields, NO_FINE));
+  }
   function capture() {
-    var t = null, trail = null;
-    try { t = JSON.parse(localStorage.getItem('cx:beta:trip') || 'null'); trail = JSON.parse(localStorage.getItem('cx:beta:trail') || 'null'); } catch (e) { return false; }
+    var t = readKey('cx:beta:trip'), done = captureTrip(t);
+    if (typeof FineTrack !== 'undefined') FineTrack.tidy(t, Date.now() + (t && t.clockOffsetMs || 0));
+    return done;
+  }
+  function captureTrip(t) {
+    var trail = readKey('cx:beta:trail');
     if (!t || t.status !== 'ended' || t.practice || !isFinite(t.startedAt) || !isFinite(t.endedAt)) return false;
-    var id = 'p' + Math.round(t.startedAt).toString(36);
+    var id = pastId(t.startedAt), gone = readKey(GONE_KEY);
+    // Deleted in My Trips while Live still held it: it stays deleted, unless it was carried on after that.
+    if (gone && gone.id === id && !(t.endedAt > gone.endedAt)) return false;
     var past = loadPast();
     var had = past.find(function (p) { return p.id === id; });
+    var kind = { type: t.type === 'track' ? 'track' : 'crossing', hideStart: !!t.hideStart };
     // Saved already. A later end means "Resume sharing" carried it on: save the whole trip
     // over the short one, keeping what the captain added (name, followers, fuel).
-    if (had && !(t.endedAt > had.endedAt)) return false;
+    if (had && !(t.endedAt > had.endedAt)) {
+      // Saved first by a page that can't read the closer track: fill that in.
+      if (had.fine !== null) return false;
+      var c = closer(t, trail);
+      return c.fine ? updatePast(id, c) : false;
+    }
     if (had) {
       var w = summarize(trail);
-      return updatePast(id, { endedAt: t.endedAt, endedHow: String(t.endedHow || ''), routeId: t.routeId || null, routeCopy: t.routeCopy || null,
-        durationMin: Math.round((t.endedAt - t.startedAt) / 60e3), distanceNm: w.distanceNm, avgKt: w.avgKt, topKt: w.topKt, positions: w.positions, track: w.track });
+      return saveCloser(Object.assign({ endedAt: t.endedAt, endedHow: String(t.endedHow || ''), routeId: t.routeId || null, routeCopy: t.routeCopy || null,
+        durationMin: Math.round((t.endedAt - t.startedAt) / 60e3), distanceNm: w.distanceNm, avgKt: w.avgKt, topKt: w.topKt, positions: w.positions, track: w.track }, kind, closer(t, trail)),
+      function (f) { return updatePast(id, f); });
     }
     var home = t.dir === 'home', date = etDate(new Date(t.startedAt));
     var match = load().find(function (x) { return x.date === date && x.home === home; }) || null;
     var s = summarize(trail);
-    past.unshift({ id: id, startedAt: t.startedAt, endedAt: t.endedAt, endedHow: String(t.endedHow || ''), home: home,
+    var one = Object.assign({ id: id, startedAt: t.startedAt, endedAt: t.endedAt, endedHow: String(t.endedHow || ''), home: home,
       route: match ? match.route : 'abaco', routeId: t.routeId || null, routeCopy: t.routeCopy || null, name: match ? match.name : '', followers: match ? match.followers : [],
       durationMin: Math.round((t.endedAt - t.startedAt) / 60e3), distanceNm: s.distanceNm, avgKt: s.avgKt, topKt: s.topKt,
-      positions: s.positions, track: s.track, fuelGal: null });
-    if (!savePast(past)) return false;
+      positions: s.positions, track: s.track, fuelGal: null }, kind, closer(t, trail));
+    if (!saveCloser(one, function (f) { return savePast([f].concat(past)); })) return false;
     if (match) remove(match.id);
     return true;
+  }
+  // The line to draw or save: the closer one when there is one, else the shared positions.
+  function lineOf(p) {
+    if (p && typeof p.fine === 'string' && typeof RouteLine !== 'undefined') { var l = RouteLine.decode(p.fine); if (l.length > 1) return l; }
+    return (p && p.track) || [];
   }
   function updatePast(id, fields) {
     var past = loadPast(), p = past.find(function (x) { return x.id === id; });
@@ -156,7 +197,15 @@ var MyTrips = (function () {
     Object.keys(fields).forEach(function (k) { p[k] = fields[k]; });
     return savePast(past);
   }
-  function removePast(id) { return savePast(loadPast().filter(function (x) { return x.id !== id; })); }
+  function removePast(id) {
+    var past = loadPast(), p = past.find(function (x) { return x.id === id; }), t = readKey('cx:beta:trip');
+    if (!savePast(past.filter(function (x) { return x.id !== id; }))) return false;
+    if (p && t && t.status === 'ended' && pastId(t.startedAt) === id) {
+      try { localStorage.setItem(GONE_KEY, JSON.stringify({ id: id, endedAt: p.endedAt })); } catch (e) {}
+      if (typeof FineTrack !== 'undefined') FineTrack.clear();
+    }
+    return true;
+  }
 
   // Copy an ended trip now, and every 30 s on the Live page (it can end there).
   try { capture(); } catch (e) {}
@@ -168,5 +217,5 @@ var MyTrips = (function () {
   return { KEY: KEY, FULL_DAYS: FULL_DAYS, OUTLOOK_DAYS: OUTLOOK_DAYS, load: load, upsert: upsert, remove: remove, get: get,
     daysOut: daysOut, addDays: addDays, stage: stage, forecastOpens: forecastOpens, upcoming: upcoming, earlier: earlier,
     next: next, route: route, fmtDate: fmtDate, planHref: planHref, today: today,
-    PKEY: PKEY, loadPast: loadPast, capture: capture, summarize: summarize, updatePast: updatePast, removePast: removePast };
+    PKEY: PKEY, loadPast: loadPast, capture: capture, summarize: summarize, updatePast: updatePast, removePast: removePast, lineOf: lineOf };
 })();
