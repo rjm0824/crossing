@@ -755,6 +755,7 @@
     // Only with "Hide my home" on (RJ, Dec 16): off, followers see the boat come all the way in.
     // Wherever the trip ends: a destination changed far away must not uncover the dock (Dec 28).
     if (TripEvents.insideHiddenHome(r, trip, homePort(), TripEvents.ydToNm(circle()), TripMath.distNm)) return;
+    keepFine(r);
     var every = trip.practice ? PRACTICE_RECORD_MS : TripEvents.recordEveryMs(BoatSpeed.smoothKt(readings, r.t));
     var now = svcNow();
     if (now - (trip.lastRecordT || 0) < every) return;
@@ -768,6 +769,13 @@
     store.set('trail', trail.slice(-3000));
     Queue.enqueue(item);
   }
+
+  // The closer track (build 3): on this phone only, under the same rule as the shared
+  // positions above. No room for it: it stops for this trip, and sharing goes on.
+  function fineOn() { return typeof FineTrack !== 'undefined' && !!trip && !trip.practice && !trip.fineOff; }
+  function fineStop() { FineTrack.clear(); trip.fineOff = true; saveTrip(); }
+  function keepFine(r) { if (fineOn() && !FineTrack.add(trip.startedAt, r, svcNow())) fineStop(); }
+  function saveFine() { if (fineOn() && !FineTrack.flush()) fineStop(); }
 
   // Arrival: two good readings at least 5 seconds apart in the zone, after the gate has opened once.
   function checkArrival(r) {
@@ -1515,7 +1523,7 @@
     })();
   }
   function finishHandover() {
-    store.remove('trip'); store.remove('trail'); Queue.clear();
+    store.remove('trip'); store.remove('trail'); Queue.clear(); if (typeof FineTrack !== 'undefined') FineTrack.clear();
     // The page was showing the old trip's route: open fresh on the route chosen now.
     if (routeStale()) { location.reload(); return; }
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false; movingNow = false;
@@ -1631,6 +1639,7 @@
     saveTrip();
     stopGps();
     releaseAwake();
+    saveFine();
     Queue.enqueue({ id: trip.endId, t: now, kind: 'ended', value: how },
       how === 'arrived' ? 'Trip ended, arrived' : 'Sharing stopped');
     showEnded();
@@ -1729,7 +1738,7 @@
     if (trip && trip.status === 'ended' && !trip.deleted && !trip.practice && trip.endedAt && svcNow() - trip.endedAt < 2 * HOUR) {
       store.set('prevTrip', { tripKey: trip.tripKey, endedAt: trip.endedAt });
     }
-    store.remove('trip'); store.remove('trail'); Queue.clear();
+    store.remove('trip'); store.remove('trail'); Queue.clear(); if (typeof FineTrack !== 'undefined') FineTrack.clear();
     // The page was showing the old trip's route: open fresh on the route chosen now (review I3).
     if (routeStale()) { location.reload(); return; }
     trip = null; cur = null; readings = []; lastGood = null; arriveFirst = null; gateOpenNow = false; movingNow = false;
@@ -1819,7 +1828,7 @@
     Queue.enqueue({ id: QueueRules.eventId(), t: now, kind: 'waypoint', label: TripEvents.BACK });
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') { sendPaused(); return; }
+    if (document.visibilityState === 'hidden') { sendPaused(); if (underway()) saveFine(); return; }
     if (document.visibilityState === 'visible') { sendBack(); var g = Date.now() - lastTick; lastTick = Date.now(); resumed(g); render(); }
   });
   setInterval(function () {
