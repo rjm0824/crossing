@@ -93,6 +93,7 @@ Default names over 30 characters lose the date (put the date first); My Trips ke
     **Answered (RJ): under 4 knots**, for about 15 minutes or more. On a drift the
     spot goes where the drift started (Claude's detail, told to RJ).
 *   **D4.** Fix the two My Trips bugs and the Hide my home gap first, as their own small pull request?
+    **Answered (RJ): yes, fix first**, as their own small pull request in beta.
 
 ## Traceability
 
