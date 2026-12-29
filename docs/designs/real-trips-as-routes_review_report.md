@@ -82,6 +82,13 @@ Default names over 30 characters lose the date (put the date first); My Trips ke
     on any tracked trip; no miles left or arrival time along the loop. The
     Crossing start and arrival rules don't change.
 *   **D2.** What do followers and friends get from a route made from your trip (fishing spots, loops, the dock end)?
+    **Answered (RJ): ask each time.** Before a route made from a trip is sent
+    (starting a Crossing on it, or Share my setup), the app asks whether to
+    include the fishing spots and the dock end. It asks only when the route has
+    either. Claude's detail, told to RJ: "Leave out" is the preset, so a quick
+    tap never shares them; left out means the spots go, small loops are smoothed
+    from the planned line, and points near the dock are cut from Share my setup.
+    Hide my home still decides whether followers see the dock during a trip.
 *   **D3.** What speed counts as "slow" for a fishing spot?
 *   **D4.** Fix the two My Trips bugs and the Hide my home gap first, as their own small pull request?
 
