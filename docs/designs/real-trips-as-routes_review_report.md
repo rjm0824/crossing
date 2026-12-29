@@ -90,6 +90,8 @@ Default names over 30 characters lose the date (put the date first); My Trips ke
     from the planned line, and points near the dock are cut from Share my setup.
     Hide my home still decides whether followers see the dock during a trip.
 *   **D3.** What speed counts as "slow" for a fishing spot?
+    **Answered (RJ): under 4 knots**, for about 15 minutes or more. On a drift the
+    spot goes where the drift started (Claude's detail, told to RJ).
 *   **D4.** Fix the two My Trips bugs and the Hide my home gap first, as their own small pull request?
 
 ## Traceability
