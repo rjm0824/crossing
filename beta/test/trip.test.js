@@ -1853,7 +1853,12 @@
     eq(TM.pointLevel(pv({ wave: null }), LIM, false).level, -1, 'seas missing, light wind');
     eq(TM.pointLevel(pv({ wave: undefined }), LIM, false).level, -1, 'seas not in the answer at all');
     eq(TM.pointLevel(pv({ wind: null }), LIM, true).level, -1, 'wind missing: the north-wind rule can\'t be checked');
-    eq(TM.pointLevel(pv({ wave: null, wind: 20, dir: 10 }), LIM, true).level, -1, 'seas missing, north wind');
+    eq(TM.pointLevel(pv({ dir: null }), LIM, false).level, -1, 'a wind with no direction');
+    eq(TM.pointLevel(pv({ wave: 3.5, wind: null }), LIM, false).level, -1, 'crossable seas, wind missing');
+  });
+  check('pointLevel: a missing number never hides a limit already passed', function () {
+    eq(TM.pointLevel(pv({ wave: null, wind: 20, dir: 10 }), LIM, true).level, 2, 'seas missing, north wind over the limit');
+    eq(TM.pointLevel(pv({ wave: 7, wind: null }), LIM, false).level, 2, '7 ft seas, wind missing');
   });
   check('pointLevel: 0.0 ft seas and 0 kt wind are a real forecast, not a missing one', function () {
     eq(TM.pointLevel(pv({ wave: 0 }), LIM, false).level, 0, '0.0 ft');
@@ -1884,7 +1889,9 @@
     r = run([null, null], [8, 8]); eq(r.level, -1, 'seas missing everywhere'); eq(r.gap, 'seas');
     r = run([1, 1], [8, null]); eq(r.level, -1, 'wind missing at one point'); eq(r.gap, 'wind');
     r = run([1, null], [8, null]); eq(r.level, -1, 'both missing at one point'); eq(r.gap, undefined, 'the old words');
-    r = run([null, 1], [8, null]); eq(r.level, -1, 'seas at one, wind at the other'); eq(r.gap, undefined);
+    r = run([null, 1], [8, null]); eq(r.level, -1, 'seas at one, wind at the other'); eq(r.gap, 'seas and wind');
+    r = run([7, 1], [8, null]); eq(r.level, 2, '7 ft seas known, wind missing later: still NO-GO'); eq(r.gap, 'wind');
+    r = run([7, null], [8, null]); eq(r.level, -1, 'nothing at all at a point: No data, as before'); eq(r.gap, undefined);
     r = run([0, 0], [8, 8]); eq(r.level, 0, '0.0 ft'); eq(r.worstWave, 0); eq(r.gap, undefined);
     // What the call on the Plan page says, with stand-in page parts.
     var els = {};
@@ -1895,6 +1902,8 @@
     var c = call(run([1, null], [8, 8]));
     ok(/No data/.test(c) && /The seas forecast is missing/.test(c) && !/badge (go|maybe|no)"/.test(c), 'seas missing: ' + c);
     c = call(run([1, 1], [8, null])); ok(/No data/.test(c) && /The wind forecast is missing/.test(c), 'wind missing: ' + c);
+    c = call(run([7, 1], [8, null])); ok(/badge no"/.test(c) && /worst seas 7\.0 ft/.test(c) && /wind forecast is missing/.test(c), 'known 7 ft: ' + c);
+    eq(vm.runInContext('fuelFor', ctx)(run([5, 5], [8, null]), { fuel: function () { return { lo: 100, hi: 100 }; }, tankGal: 200 }, 10).seaPct, 15, 'fuel still counts the known seas');
     c = call(run([1, null], [8, null])); ok(/No data/.test(c) && /doesn't cover this time/.test(c), 'both missing: ' + c);
     c = call(run([0, 0], [8, 8])); ok(/badge go"/.test(c) && /worst seas 0\.0 ft/.test(c), '0.0 ft: ' + c);
   });

@@ -78,12 +78,13 @@ function scoreRun(dep){
     });
     if(pWhy)flags.push(pWhy);   // Batch 8: the period flag comes after this point's other flags
   });
-  const missing=rows.some(r=>r.level<0);
-  const out={dep,rows,flags:[...new Set(flags)],worstWave,level:missing?-1:level};
-  // gap: what No data is for, when only the seas or only the wind is missing somewhere on the run.
-  const gone=rows.filter(r=>r.level<0);
-  if(missing&&gone.every(r=>r.v.wave==null&&r.v.wind!=null))out.gap='seas';
-  else if(missing&&gone.every(r=>r.v.wind==null&&r.v.wave!=null))out.gap='wind';
+  // A missing forecast is never a GO (RJ, Jan 2, 2027): one point with a gap makes the run No data, unless
+  // what is known is already over a limit, which stays NO-GO. A point with nothing at all is always No data.
+  // gap: what is missing, for the words: 'seas', 'wind' or 'seas and wind' (at different points).
+  const gaps=rows.map(r=>TripMath.missingPart(r.v)),none=gaps.includes('both'),seasGap=gaps.includes('seas'),windGap=gaps.includes('wind');
+  const out={dep,rows,flags:[...new Set(flags)],worstWave,level:none||((seasGap||windGap)&&level<2)?-1:level};
+  if(!none&&(seasGap||windGap))out.gap=seasGap&&windGap?'seas and wind':seasGap?'seas':'wind';
+  out.noSeas=rows.every(r=>r.v.wave==null);   // no seas number anywhere: the page shows a dash, never 0.0 ft
   if(pOpts.on&&level>base&&periodWhy){out.periodWhy=periodWhy;out.periodMore=periodN-1;}   // Batch 8: the period rule lowered the call; periodMore = other points with short seas
   return out;
 }

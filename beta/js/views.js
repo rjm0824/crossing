@@ -179,8 +179,8 @@
   function rowHtml(r, L) {
     var v = fcInfo && typeof FC !== 'undefined' && FC && FC.route[r.i] ? at(FC.route[r.i], hourKey(new Date(r.t))) : null;
     var lv = v ? RouteWeather.levelOf(v, r, L) : { lv: -1 };
-    // Only the seas or only the wind is missing: no call for this point, but show the one there is.
-    var part = !!v && (v.wave == null) !== (v.wind == null);
+    // Only part of the forecast is missing: no call for this point, but show what there is.
+    var part = !!v && ['seas', 'wind'].indexOf(TripMath.missingPart(v)) >= 0;
     var top = '<div class="rwTop"><span class="rwName">' + esc(r.name) + '</span>' +
       (lv.lv >= 0 ? '<span class="lv ' + RouteWeather.LV[lv.lv] + '">' + RouteWeather.WORD[lv.lv] + '</span>' : part ? '<span class="lv na">No data</span>' : '') + '</div>';
     var when = '<div class="rwSmall">Pass about ' + time(r.t) + ' · ' + (r.nm < 10 ? Math.round(r.nm * 10) / 10 : Math.round(r.nm)) + ' nm ahead</div>';
