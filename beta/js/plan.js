@@ -224,9 +224,16 @@ function whaleCall(wv){
   const gone=wv.wave==null&&wv.swell==null?'seas and swell':wv.wave==null?'seas forecast':wv.swell==null?'swell forecast':wv.swell>=4&&wv.sdir==null?'swell direction':'';
   return {state:gone?'none':'ok',missing:gone};
 }
+// The hour for the Inside water lines: when this run passes Whale Cay. Crossing home that is its own point near
+// the start, not the arrival at Palm Beach hours later (RJ, Jan 2, 2027). Crossing over ends at Green Turtle, just
+// before the passage, so the arrival there. 2 PM with no run.
+function insideTime(o){
+  if(!o||!o.rows)return etTime(DAY,14);
+  return (o.rows.find(r=>r.wp&&r.wp.id==='whale')||o.rows[o.rows.length-1]).t;
+}
 function renderInside(o){
   if(!RT.abaco)return;   // Sea of Abaco and Whale Cay: the Abaco route only
-  const when=o?o.rows[o.rows.length-1].t:etTime(DAY,14);
+  const when=insideTime(o);
   const k=hourKey(when), iv=at(FC.inside,k), wv=at(FC.whale,k);
   const wc=whaleCall(wv),rage=wc.state==='rage';
   $('inside').innerHTML=`
@@ -339,8 +346,7 @@ let GODAY=null;
 function planFacts(o){
   const x={nm:FC?RT.totalNm:null,ready:GODAY,inside:null};   // the Fuel and arrival table needs the forecast too
   if(FC&&RT.abaco&&FC.inside&&FC.whale){
-    const when=o&&o.rows?o.rows[o.rows.length-1].t:etTime(DAY,14);
-    const k=hourKey(when),iv=at(FC.inside,k),wv=at(FC.whale,k);
+    const k=hourKey(insideTime(o)),iv=at(FC.inside,k),wv=at(FC.whale,k);
     x.inside={wind:iv.wind,dir:iv.dir==null?'':dirName(iv.dir),whale:whaleCall(wv).state};
   }
   return x;
