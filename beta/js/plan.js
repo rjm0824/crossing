@@ -92,12 +92,12 @@ renderInside(o);renderTFF(o);};
   const first=chosen||best||TripMath.bestDep(opts,true);
   cur=first;draw();
   if(first)select(first);
-  else{clearTiles();$('call').innerHTML='<div class="badge na">No data</div><div class="why">The forecast doesn\'t reach this day yet.</div>';$('flags').innerHTML='';renderLegs(null);drawLegs(null);renderInside(null);renderTFF(null);}
+  else{clearTiles();const g=opts.find(o=>o.gap);$('call').innerHTML=`<div class="badge na">No data</div><div class="why">${g?`The ${g.gap} forecast is missing for this day.`:`The forecast doesn't reach this day yet.`}</div>`;$('flags').innerHTML='';renderLegs(null);drawLegs(null);renderInside(null);renderTFF(null);}
 }
 function showCall(o,isBest){
   const t=o.rows,arr=t[t.length-1].t;
   const lead=o.actual?'Left at':o.captain?'Captain\'s departure':isBest?'Best departure':'Departure';
-  if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>The forecast doesn't cover this time.</div>`;$('flags').innerHTML='';return;}
+  if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>${o.gap?`The ${o.gap} forecast is missing for part of this run.`:`The forecast doesn't cover this time.`}</div>`;$('flags').innerHTML='';return;}
   const txt=o.level===0?(o.dark?'Go, but arrives after dark':'Looks like a go'):o.level===1?'Crossable, not comfortable':'Not today';
   $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}${o.periodWhy?`<span class="pwhy">Lowered one step: ${esc(WavePeriod.callLine(o.periodWhy,o.periodMore))}.</span>`:''}</div>`;
   $('flags').innerHTML=o.flags.map(f=>`<li>${esc(f)}</li>`).join('')||'<li>No wind-against-Stream, storm or gust flags.</li>';

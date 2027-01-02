@@ -179,11 +179,13 @@
   function rowHtml(r, L) {
     var v = fcInfo && typeof FC !== 'undefined' && FC && FC.route[r.i] ? at(FC.route[r.i], hourKey(new Date(r.t))) : null;
     var lv = v ? RouteWeather.levelOf(v, r, L) : { lv: -1 };
+    // Only the seas or only the wind is missing: no call for this point, but show the one there is.
+    var part = !!v && (v.wave == null) !== (v.wind == null);
     var top = '<div class="rwTop"><span class="rwName">' + esc(r.name) + '</span>' +
-      (lv.lv >= 0 ? '<span class="lv ' + RouteWeather.LV[lv.lv] + '">' + RouteWeather.WORD[lv.lv] + '</span>' : '') + '</div>';
+      (lv.lv >= 0 ? '<span class="lv ' + RouteWeather.LV[lv.lv] + '">' + RouteWeather.WORD[lv.lv] + '</span>' : part ? '<span class="lv na">No data</span>' : '') + '</div>';
     var when = '<div class="rwSmall">Pass about ' + time(r.t) + ' · ' + (r.nm < 10 ? Math.round(r.nm * 10) / 10 : Math.round(r.nm)) + ' nm ahead</div>';
     var wx;
-    if (lv.lv < 0) wx = '<div class="rwSmall">' + (fcInfo ? 'No forecast for that hour.' : 'No forecast yet.') + '</div>';
+    if (lv.lv < 0 && !part) wx = '<div class="rwSmall">' + (fcInfo ? 'No forecast for that hour.' : 'No forecast yet.') + '</div>';
     else {
       var seas = v.wave == null ? 'Seas –' : 'Seas ' + v.wave.toFixed(1) + ' ft' + (v.per == null ? '' : ', ' + Math.round(v.per) + ' s');
       var wind = v.wind == null ? 'Wind –' : 'Wind ' + Math.round(v.wind) + ' kt ' + dirName(v.dir) + (v.gust == null ? '' : ', gusts ' + Math.round(v.gust));

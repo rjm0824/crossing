@@ -1847,9 +1847,56 @@
     var r = TM.pointLevel(pv({ rain: 60 }), LIM, false);
     eq(r.level, 0, 'rain 60%'); ok(r.why.indexOf('rain') >= 0, 'rain is still noted');
   });
-  check('pointLevel: no seas and no wind data is -1 (no data)', function () {
-    eq(TM.pointLevel(pv({ wave: null, wind: null }), LIM, false).level, -1);
-    eq(TM.pointLevel(pv({ wave: null }), LIM, false).level, 0, 'wind alone is enough');
+  // RJ, Jan 2, 2027: wind alone used to be enough for a GO. A missing forecast is never a GO.
+  check('pointLevel: missing seas or missing wind is -1 (no data), whatever the other one says', function () {
+    eq(TM.pointLevel(pv({ wave: null, wind: null }), LIM, false).level, -1, 'both missing');
+    eq(TM.pointLevel(pv({ wave: null }), LIM, false).level, -1, 'seas missing, light wind');
+    eq(TM.pointLevel(pv({ wave: undefined }), LIM, false).level, -1, 'seas not in the answer at all');
+    eq(TM.pointLevel(pv({ wind: null }), LIM, true).level, -1, 'wind missing: the north-wind rule can\'t be checked');
+    eq(TM.pointLevel(pv({ wave: null, wind: 20, dir: 10 }), LIM, true).level, -1, 'seas missing, north wind');
+  });
+  check('pointLevel: 0.0 ft seas and 0 kt wind are a real forecast, not a missing one', function () {
+    eq(TM.pointLevel(pv({ wave: 0 }), LIM, false).level, 0, '0.0 ft');
+    eq(TM.pointLevel(pv({ wind: 0 }), LIM, true).level, 0, '0 kt');
+    eq(TM.pointLevel(pv({ wave: 0, wind: 0 }), LIM, false).level, 0, 'flat calm');
+  });
+  // The whole run on the Plan page: one point with a gap is enough for No data. Node only (loads the page's scripts).
+  if (inNode) check('scoreRun: seas or wind missing at one point makes the whole run No data and says which; 0.0 ft still scores', function () {
+    var vm = require('vm'), fs = require('fs'), path = require('path');
+    var ctx = vm.createContext({ location: { search: '', hash: '' }, URLSearchParams: URLSearchParams, Intl: Intl, Date: Date, Math: Math,
+      JSON: JSON, console: console, localStorage: { getItem: function () { return null; }, setItem: function () {} } });
+    ['settings.js', 'helpers.js', 'trip-math.js', 'period.js', 'forecast.js'].forEach(function (f) {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+    });
+    ctx.MY = { cruiseKt: 26, seasFt: 4, windKt: 15, noNorth: true, windRule: false };
+    ctx.RT = { wp: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], cum: [0, 0] };
+    var dep = new Date(Date.UTC(2027, 0, 4, 15, 0)), key = vm.runInContext('hourKey', ctx)(dep);
+    function run(waves, winds) {
+      ctx.__r = waves.map(function (w, i) {
+        var pt = { m: { hourly: { wave_height: [w] } }, w: { hourly: { wind_speed_10m: [winds[i]], wind_direction_10m: [120] } }, mi: {}, wi: {} };
+        pt.mi[key] = 0; pt.wi[key] = 0; return pt;
+      });
+      vm.runInContext('FC = { route: __r }', ctx);
+      return vm.runInContext('scoreRun', ctx)(dep);
+    }
+    var r = run([1, 1], [8, 8]); eq(r.level, 0, 'full forecast'); eq(r.gap, undefined, 'no gap');
+    r = run([1, null], [8, 8]); eq(r.level, -1, 'seas missing at one point'); eq(r.gap, 'seas');
+    r = run([null, null], [8, 8]); eq(r.level, -1, 'seas missing everywhere'); eq(r.gap, 'seas');
+    r = run([1, 1], [8, null]); eq(r.level, -1, 'wind missing at one point'); eq(r.gap, 'wind');
+    r = run([1, null], [8, null]); eq(r.level, -1, 'both missing at one point'); eq(r.gap, undefined, 'the old words');
+    r = run([null, 1], [8, null]); eq(r.level, -1, 'seas at one, wind at the other'); eq(r.gap, undefined);
+    r = run([0, 0], [8, 8]); eq(r.level, 0, '0.0 ft'); eq(r.worstWave, 0); eq(r.gap, undefined);
+    // What the call on the Plan page says, with stand-in page parts.
+    var els = {};
+    ctx.document = { getElementById: function (id) { return els[id] || (els[id] = { innerHTML: '', textContent: '' }); }, addEventListener: function () {} };
+    ctx.esc = String; ctx.RT.dest = 'B'; ctx.RT.totalNm = 0;
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'plan.js'), 'utf8'), ctx, { filename: 'plan.js' });
+    function call(o) { vm.runInContext('showCall', ctx)(o, false); return els.call.innerHTML; }
+    var c = call(run([1, null], [8, 8]));
+    ok(/No data/.test(c) && /The seas forecast is missing/.test(c) && !/badge (go|maybe|no)"/.test(c), 'seas missing: ' + c);
+    c = call(run([1, 1], [8, null])); ok(/No data/.test(c) && /The wind forecast is missing/.test(c), 'wind missing: ' + c);
+    c = call(run([1, null], [8, null])); ok(/No data/.test(c) && /doesn't cover this time/.test(c), 'both missing: ' + c);
+    c = call(run([0, 0], [8, 8])); ok(/badge go"/.test(c) && /worst seas 0\.0 ft/.test(c), '0.0 ft: ' + c);
   });
   check('legLevels: one level per leg, the worse of its two ends; missing data is none', function () {
     var rows = [0, 0, 2, 1, 1, -1, 0].map(function (l) { return { level: l }; });

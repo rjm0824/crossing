@@ -279,7 +279,8 @@ var TripMath = (function () {
   // v: the forecast at the hour the boat passes the point (wave ft, wind kt, gust kt, rain %, code);
   // my: the captain's limits {seasFt, windKt, noNorth, windRule}; northInStream: a Gulf Stream point
   // (or the inlet) with the wind from the north. level: 0 within the limits, 1 crossable not
-  // comfortable, 2 over a limit, -1 no seas and no wind data. why: what raised it, for the flag lines.
+  // comfortable, 2 over a limit, -1 the seas or the wind forecast is missing, so there is no call (RJ,
+  // Jan 2, 2027; 0.0 ft is a real forecast, not a missing one). why: what raised it, for the flag lines.
   function pointLevel(v, my, northInStream) {
     var level = 0, why = [];
     var up = function (l, k) { if (l > level) level = l; if (k) why.push(k); };
@@ -294,7 +295,7 @@ var TripMath = (function () {
     if (v.code != null && v.code >= 95) up(1, 'storm');
     else if (v.rain != null && v.rain >= 60) why.push('rain');
     if (v.gust != null && v.gust >= 25) up(1, 'gust');
-    return { level: v.wave == null && v.wind == null ? -1 : level, why: why };
+    return { level: v.wave == null || v.wind == null ? -1 : level, why: why };
   }
   // The route coloured by leg: for each leg between two route points, the worse of its two ends
   // ('go', 'maybe', 'no'), or 'none' when either end has no forecast. points: the scored rows.

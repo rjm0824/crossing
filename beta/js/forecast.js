@@ -80,6 +80,10 @@ function scoreRun(dep){
   });
   const missing=rows.some(r=>r.level<0);
   const out={dep,rows,flags:[...new Set(flags)],worstWave,level:missing?-1:level};
+  // gap: what No data is for, when only the seas or only the wind is missing somewhere on the run.
+  const gone=rows.filter(r=>r.level<0);
+  if(missing&&gone.every(r=>r.v.wave==null&&r.v.wind!=null))out.gap='seas';
+  else if(missing&&gone.every(r=>r.v.wind==null&&r.v.wave!=null))out.gap='wind';
   if(pOpts.on&&level>base&&periodWhy){out.periodWhy=periodWhy;out.periodMore=periodN-1;}   // Batch 8: the period rule lowered the call; periodMore = other points with short seas
   return out;
 }
