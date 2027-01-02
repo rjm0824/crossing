@@ -1108,6 +1108,38 @@
     r = page(3, 5, 45); ok(/color:var\(--no\)">Possible rage/.test(r.full), 'rage: ' + r.full);
     eq(r.line, '8 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay: possible rage');
   });
+  // Crossing home passes Whale Cay near the start: its lines use that hour, not the arrival at Palm Beach. Node only.
+  if (inNode) check('Inside water: crossing home uses the hour you pass Whale Cay, crossing over the arrival at Green Turtle', function () {
+    var vm = require('vm'), fs = require('fs'), path = require('path');
+    // badHour: true for the Eastern hours when the 8 ft northeast swell and the 20 kt wind are there; calm the rest of the day.
+    function plan(search, badHour) {
+      var els = {}, ctx = vm.createContext({ location: { search: search, hash: '' }, URLSearchParams: URLSearchParams, Intl: Intl, Date: Date, Math: Math, JSON: JSON, console: console, esc: String,
+        localStorage: { getItem: function () { return null; }, setItem: function () {} },
+        document: { getElementById: function (id) { return els[id] || (els[id] = { innerHTML: '', textContent: '' }); }, addEventListener: function () {} } });
+      ['settings.js', 'helpers.js', 'trip-math.js', 'period.js', 'forecast.js', 'plan.js'].forEach(function (f) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+      });
+      ctx.MY = PMY; ctx.__bad = badHour;
+      vm.runInContext('var RT = { abaco: true, wp: WP, cum: cum, totalNm: TOTAL_NM };' +
+        'function __pt(storm) { var p = { m: { hourly: { wave_height: [], swell_wave_height: [], swell_wave_direction: [] } }, w: { hourly: { wind_speed_10m: [], wind_direction_10m: [] } }, mi: {}, wi: {} };' +
+        ' for (var h = 0; h < 24; h++) { var k = hourKey(etTime("2027-01-04", h)), b = storm && __bad(h); p.mi[k] = p.wi[k] = h;' +
+        '  p.m.hourly.wave_height[h] = 2; p.m.hourly.swell_wave_height[h] = b ? 8 : 1; p.m.hourly.swell_wave_direction[h] = 45; p.w.hourly.wind_speed_10m[h] = b ? 20 : 8; p.w.hourly.wind_direction_10m[h] = 90; } return p; }' +
+        'FC = { route: WP.map(function () { return __pt(false); }), inside: __pt(true), whale: __pt(true) }; DAY = "2027-01-04";' +
+        'var __o = scoreRun(etTime(DAY, 7)); renderInside(__o); renderSummaries(__o);', ctx);
+      return { full: els.inside.innerHTML, line: els.sumInside.textContent, rows: vm.runInContext('__o.rows.map(function (r) { return { id: r.wp.id, h: +etParts(r.t).hour }; })', ctx) };
+    }
+    var morning = function (h) { return h < 10; }, afternoon = function (h) { return h >= 11; };
+    var r = plan('?trip=home', morning), last = r.rows[r.rows.length - 1];
+    eq(r.rows[1].id + ' ' + r.rows[1].h, 'whale 7', 'Whale Cay is passed soon after 7 AM'); ok(last.id === 'inlet' && last.h >= 12, 'Palm Beach after noon: ' + last.h);
+    ok(/Possible rage/.test(r.full) && /Wind inside at 7:/.test(r.full) && /20 kt/.test(r.full), 'home, rage in the morning only: ' + r.full);
+    eq(r.line, '20 kt E \u00b7 chop 3+ ft, sloppy \u00b7 Whale Cay: possible rage');
+    r = plan('?trip=home', afternoon);
+    ok(/Looks passable/.test(r.full), 'home, rage only after you have passed it: ' + r.full);
+    eq(r.line, '8 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay looks passable');
+    r = plan('', afternoon); last = r.rows[r.rows.length - 1];
+    ok(last.id === 'gtc' && last.h >= 12 && /Possible rage/.test(r.full), 'over, rage at the arrival hour, as before: ' + r.full);
+    r = plan('', morning); ok(/Looks passable/.test(r.full), 'over, rage gone by the arrival, as before: ' + r.full);
+  });
 
   // ---- Plan page: departure times (F5, F7, Dec 17) ----
   var MORNING = [5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11];
