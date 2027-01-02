@@ -461,7 +461,7 @@ async function main() {
         h = await p.open(browser, base, scheme);
         if (p.prep) await p.prep(h.page);
         await expand(h.page, !p.only);
-        await h.page.addScriptTag({ path: AXE });
+        await h.page.evaluate(fs.readFileSync(AXE, 'utf8'));
         var r = await axeRun(h.page, p.only);
         var small = await smallText(h.page, p.only);
         var own = await ownCheck(h.page, r.unsure.map(function (u) { return u.target; }));

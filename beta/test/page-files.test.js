@@ -47,3 +47,31 @@ test('the saved copy for no signal includes the map library', function () {
     assert.ok(sw.indexOf("'" + f + "'") !== -1, 'sw.js does not list ' + f);
   });
 });
+
+// Each page tells the browser to run only script files from this site: nothing
+// from elsewhere, and nothing typed into the page. The two test pages are not part
+// of the app and carry their own script, so they are left out.
+var TEST_PAGES = ['tracker-test.html', 'trip-test.html'];
+var LIMIT = "script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'";
+test('every app page limits scripts to this site, before any script loads', function () {
+  PAGES.filter(function (p) { return TEST_PAGES.indexOf(p) === -1; }).forEach(function (p) {
+    var html = read(p), at = html.indexOf('<meta http-equiv="Content-Security-Policy" content="' + LIMIT + '">');
+    assert.ok(at !== -1, p + ' has no script limit');
+    assert.ok(at < html.indexOf('<script'), p + ' loads a script before the limit');
+  });
+});
+
+test('nothing in the app needs what the limit blocks', function () {
+  PAGES.filter(function (p) { return TEST_PAGES.indexOf(p) === -1; }).forEach(function (p) {
+    var html = read(p);
+    assert.ok(!/<script(?![^>]*\bsrc=)/.test(html), p + ' has a script typed into the page');
+    assert.ok(!/<[^>]+\son[a-z]+\s*=/.test(html), p + ' has a tap handler typed into the page');
+    assert.ok(!/href="javascript:/.test(html), p + ' has a javascript: link');
+  });
+  SCRIPTS.forEach(function (f) {
+    var js = read('js/' + f);
+    assert.ok(!/\son(click|change|input|submit|load|error|toggle|focus|blur|key\w+|touch\w+|pointer\w+)=\\?["']/.test(js), 'js/' + f + ' writes a tap handler into a page');
+    if (f !== 'tide-stations.js') assert.ok(!/\beval\(|new Function\(/.test(js), 'js/' + f + ' runs text as code');
+    assert.ok(!/set(Timeout|Interval)\(\s*["']/.test(js), 'js/' + f + ' runs text as code');
+  });
+});
