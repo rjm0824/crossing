@@ -612,7 +612,7 @@
   // crosshair is on the spot, then "Add point here". A tap on the map moves
   // it there too. (A tap alone did not register on RJ's iPad, Nov 25.)
   // The map library loads only here, so the rest of Setup works with no signal.
-  var LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min';
+  var LEAFLET = 'lib/leaflet-1.9.4/leaflet';   // our own copy (beta/lib)
   function loadLeaflet() {
     if (window.L) return Promise.resolve();
     if (st.leafletLoading) return st.leafletLoading;
