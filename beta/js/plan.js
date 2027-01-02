@@ -216,17 +216,24 @@ function renderLegs(o){
 }
 function chop(w){if(w==null)return '–';if(w<10)return 'under 1 ft';if(w<15)return '1–2 ft';if(w<20)return '2–3 ft';return '3+ ft, sloppy';}
 // A possible rage at Whale Cay: big seas, or a big swell from the north to east-southeast.
-function whaleRage(wv){return wv.wave!=null&&(wv.wave>=5||(wv.swell>=4&&wv.sdir!=null&&wv.sdir>=0&&wv.sdir<=110));}
+// A missing forecast never reads as passable (RJ, Jan 2, 2027). state: 'rage', 'ok', or 'none' (No data) with
+// what is missing. A rage that shows in what is known stays a rage; 0.0 ft is a real forecast. The swell's
+// direction only matters from 4 ft up.
+function whaleCall(wv){
+  if(wv.wave>=5||(wv.swell>=4&&wv.sdir!=null&&wv.sdir>=0&&wv.sdir<=110))return {state:'rage',missing:''};
+  const gone=wv.wave==null&&wv.swell==null?'seas and swell':wv.wave==null?'seas forecast':wv.swell==null?'swell forecast':wv.swell>=4&&wv.sdir==null?'swell direction':'';
+  return {state:gone?'none':'ok',missing:gone};
+}
 function renderInside(o){
   if(!RT.abaco)return;   // Sea of Abaco and Whale Cay: the Abaco route only
   const when=o?o.rows[o.rows.length-1].t:etTime(DAY,14);
   const k=hourKey(when), iv=at(FC.inside,k), wv=at(FC.whale,k);
-  const rage=whaleRage(wv);
+  const wc=whaleCall(wv),rage=wc.state==='rage';
   $('inside').innerHTML=`
     <div><span>Wind inside at ${fmtT(when)}</span><b>${iv.wind==null?'–':Math.round(iv.wind)+' kt '+dirName(iv.dir)}</b></div>
     <div><span>Estimated chop inside</span><b>${chop(iv.wind)}</b></div>
-    <div><span>Whale Cay passage (outside)</span><b style="color:${rage?'var(--no)':'inherit'}">${wv.wave==null?'–':wv.wave.toFixed(1)+' ft'}${wv.swell!=null?' · swell '+wv.swell.toFixed(1)+' ft '+dirName(wv.sdir):''}</b></div>
-    <div><span>Whale Cay call</span><b style="color:${rage?'var(--no)':'var(--go)'}">${wv.wave==null?'–':rage?'Possible rage: wait or go inside':'Looks passable'}</b></div>`;
+    <div><span>Whale Cay passage (outside)</span><b style="color:${rage?'var(--no)':'inherit'}">${wv.wave==null?'–':wv.wave.toFixed(1)+' ft'}${wv.swell!=null?' · swell '+wv.swell.toFixed(1)+' ft'+(wv.sdir==null?'':' '+dirName(wv.sdir)):wv.wave!=null?' · swell –':''}</b></div>
+    <div><span>Whale Cay call</span><b style="color:${rage?'var(--no)':wc.state==='ok'?'var(--go)':'inherit'}">${rage?'Possible rage: wait or go inside':wc.state==='ok'?'Looks passable':`No data: ${wc.missing} missing`}</b></div>`;
 }
 async function renderTFF(o){
   LASTSEL=o;
@@ -308,15 +315,16 @@ function fuelFor(o,my,dist){
   return {lo:Math.round(fu.lo*(1+seaPct/100)),hi:Math.round(fu.hi*(1+seaPct/100)),seaPct,estimate:!!fu.estimate,tank:my.tankGal};
 }
 // planSummaries(o, my, x): o = the chosen run (or null), my = readMySetup(), x = plain facts
-// from the page: {nm, ready:{done,total}, inside:{wind, dir, whaleWave, rage}}. Pure: no page reads.
+// from the page: {nm, ready:{done,total}, inside:{wind, dir, whale}} (whale: whaleCall's state). Pure: no page reads.
 function planSummaries(o,my,x){
   x=x||{};
   const out={getReady:'',inside:'Forecast not loaded',fuel:'Forecast not loaded',sources:'NWS, NHC, Windy, buoys \u00b7 route file (GPX)'};
   if(x.ready&&x.ready.total)out.getReady=x.ready.done+' of '+x.ready.total+' done';
   const iv=x.inside;
-  if(iv&&iv.wind!=null){
-    const parts=[Math.round(iv.wind)+' kt'+(iv.dir?' '+iv.dir:''),'chop '+chop(iv.wind)];
-    if(iv.whaleWave!=null)parts.push(iv.rage?'Whale Cay: possible rage':'Whale Cay looks passable');
+  const wcay=iv&&{rage:'Whale Cay: possible rage',ok:'Whale Cay looks passable',none:'Whale Cay: no data'}[iv.whale];
+  if(iv&&(iv.wind!=null||iv.whale==='rage'||iv.whale==='ok')){
+    const parts=iv.wind==null?['No wind data']:[Math.round(iv.wind)+' kt'+(iv.dir?' '+iv.dir:''),'chop '+chop(iv.wind)];
+    if(wcay)parts.push(wcay);
     out.inside=parts.join(' \u00b7 ');
   }
   if(x.nm&&my&&my.fuel&&my.cruiseKt){
@@ -333,7 +341,7 @@ function planFacts(o){
   if(FC&&RT.abaco&&FC.inside&&FC.whale){
     const when=o&&o.rows?o.rows[o.rows.length-1].t:etTime(DAY,14);
     const k=hourKey(when),iv=at(FC.inside,k),wv=at(FC.whale,k);
-    x.inside={wind:iv.wind,dir:iv.dir==null?'':dirName(iv.dir),whaleWave:wv.wave,rage:whaleRage(wv)};
+    x.inside={wind:iv.wind,dir:iv.dir==null?'':dirName(iv.dir),whale:whaleCall(wv).state};
   }
   return x;
 }
@@ -341,4 +349,4 @@ function renderSummaries(o){
   const s=planSummaries(o,MY,planFacts(o));
   $('sumReady').textContent=s.getReady;$('sumInside').textContent=s.inside;$('sumFuel').textContent=s.fuel;$('sumSources').textContent=s.sources;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={planSummaries,fuelFor,runTime};
+if(typeof module!=='undefined'&&module.exports)module.exports={planSummaries,fuelFor,runTime,whaleCall};
