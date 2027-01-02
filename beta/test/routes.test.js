@@ -511,3 +511,77 @@ test('Hide my home hides the dock wherever the trip ends', () => {
   assert.strictEqual(inside(dock, Object.assign({}, far, { hideStart: false }), home), false);
   assert.strictEqual(inside(dock, far, null), false);            // no home port set: nothing to hide
 });
+
+// ---- The family message: Live's "Send link to family" and the Family tab's "Share again" ----
+// Both real scripts run on the same saved trip, so the two can't drift apart again.
+const jsFile = f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8');
+function pageFor(trip, page) {
+  const els = {}, shared = [];
+  const el = id => els[id] || (els[id] = { style: {}, setAttribute() {}, textContent: '', hidden: false });
+  const ctx = { document: { getElementById: el }, URLSearchParams, Intl, console, module: undefined,
+    localStorage: { getItem: k => (k === 'cx:beta:trip' ? JSON.stringify(trip) : null), setItem() {} },
+    location: { search: trip.dir === 'home' ? '?trip=home' : '', hash: '', origin: 'https://x.test', pathname: '/beta/' + page, replace() { throw new Error('redirected'); } },
+    navigator: { share: o => { shared.push(o.text); return Promise.resolve(); } } };
+  vm.createContext(ctx);
+  ['settings.js', 'helpers.js', 'boat-speed.js'].forEach(f => vm.runInContext(jsFile(f), ctx));
+  return { ctx, els, shared };
+}
+function shareAgain(trip) {
+  const p = pageFor(trip, 'family-tab.html');
+  vm.runInContext(jsFile('familytab.js'), p.ctx);
+  p.els.famShare.onclick();
+  return { text: p.shared[0], route: p.els.famRoute.textContent };
+}
+function liveMessage(trip, route) {
+  const src = jsFile('live.js'), fn = src.match(/\n  function familyText\(\) \{[\s\S]*?\n  \}\n/)[0];
+  const p = pageFor(trip, 'live.html');
+  Object.assign(p.ctx, { trip, LiveRoute: LV, ROUTE: route, MIN: 60e3, HOUR: 3600e3 });
+  vm.runInContext("var DIR = HOME ? 'home' : 'over';" +
+    "var LR = LiveRoute.forRoute(ROUTE, ROUTE && ROUTE.asRun ? 'over' : DIR, { WP: WP, TRACK: TRACK, DEST: DEST, DIRS: { over: { name: 'o', arrive: {} }, home: { name: 'h', arrive: {} } } });" +
+    'var RULES = { points: LR.points };' +
+    src.match(/\n  function tz\(ms\).*\n/)[0] + src.match(/\n  function since\(tr\).*\n/)[0] +
+    src.match(/\n  function familyLink\(\) \{[\s\S]*?\n  \}\n/)[0] +
+    "function svcNow() { return Date.now(); } function boatName() { return 'My boat'; }" + fn, p.ctx);
+  return vm.runInContext('familyText()', p.ctx);
+}
+const T0 = Date.now() - 20 * 60e3;
+const clock = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const famTrip = o => Object.assign({ tripKey: 'trip-key-1', familyKey: 'family-key-1', dir: 'over', status: 'underway', type: 'crossing', boat: 'Sea Breeze',
+  startedAt: T0, leftAt: T0, plannedArrival: T0 + 6 * 3600e3, overdueAt: T0 + 7.5 * 3600e3, routeId: 'abaco' }, o);
+const BIMINI = { id: 'r9', name: 'Bimini run', points: [
+  { id: 'a', name: 'Government Cut', lat: 25.7617, lon: -80.1300, stream: false }, { id: 'b', name: 'Alice Town', lat: 25.7270, lon: -79.3000, stream: false }] };
+const onRoute = (dir, o) => famTrip(Object.assign({ dir, routeId: 'r9', routeCopy: LV.copyOf(LV.forRoute(BIMINI, dir, ABACO)) }, o));
+const rest = t => 'You can follow the boat live here, no app needed: https://x.test/beta/family.html#k=family-key-1\n' +
+  "If you haven't heard from me by " + clock(t.overdueAt) + ', check the link first, then give me a call.';
+
+test('family message: Abaco stays word for word, both ways, on both screens', () => {
+  const over = famTrip(), home = famTrip({ dir: 'home' }), old = famTrip({ leftAt: null }); delete old.routeId;   // a trip from before routes
+  const at = t => ' on Sea Breeze at ' + clock(T0) + ', aiming for ' + t + ' around ' + clock(over.plannedArrival) + '. ' + rest(over);
+  const want = [[over, 'Heading to Abaco! Left Palm Beach Inlet' + at('Green Turtle Cay')],
+    [home, 'Heading home! Left Guana Cay' + at('Palm Beach Inlet')],
+    [old, 'Heading to Abaco! Leaving Palm Beach Inlet' + at('Green Turtle Cay')]];
+  want.forEach(([t, text]) => { assert.strictEqual(shareAgain(t).text, text); assert.strictEqual(liveMessage(t, null), text); });
+});
+test('family message: another route names its own start and finish, both ways, the same on both screens', () => {
+  const over = onRoute('over'), home = onRoute('home');
+  const a = shareAgain(over), b = shareAgain(home);
+  assert.ok(a.text.startsWith('Heading to Alice Town! Left Government Cut on Sea Breeze at ' + clock(T0) + ', aiming for Alice Town around '), a.text);
+  assert.ok(b.text.startsWith('Heading home! Left Alice Town on Sea Breeze at ' + clock(T0) + ', aiming for Government Cut around '), b.text);
+  assert.strictEqual(a.route, 'Government Cut \u2192 Alice Town'); assert.strictEqual(b.route, 'Alice Town \u2192 Government Cut');
+  assert.strictEqual(a.text, liveMessage(over, BIMINI)); assert.strictEqual(b.text, liveMessage(home, BIMINI));
+  // Live run from the trip's own copy (the route was deleted from My routes).
+  assert.strictEqual(a.text, liveMessage(over, LV.fromCopy(over.routeCopy))); assert.strictEqual(b.text, liveMessage(home, LV.fromCopy(home.routeCopy)));
+});
+test('family message: Just tracking names no place, the same on both screens', () => {
+  const t = famTrip({ type: 'track' }); delete t.routeId;
+  const s = shareAgain(t);
+  assert.strictEqual(s.text, 'Out on Sea Breeze from ' + clock(T0) + ', back by ' + clock(t.plannedArrival) + '. ' + rest(t));
+  assert.strictEqual(s.text, liveMessage(t, null)); assert.strictEqual(s.route, 'Just tracking');
+});
+test('family message: a route this device does not have is never called Abaco on the Family tab', () => {
+  [[{ routeId: undefined, routeOther: true }, 'Route from the other device'], [{ routeId: 'r9' }, "This trip's route is no longer saved"]].forEach(([o, label]) => {
+    const s = shareAgain(famTrip(o));
+    assert.ok(!/Abaco|Palm Beach|Green Turtle|undefined/.test(s.text), s.text); assert.strictEqual(s.route, label);
+    assert.ok(s.text.startsWith('On the way! Left on Sea Breeze at ' + clock(T0) + ', aiming to arrive around '), s.text);
+  });
+});
