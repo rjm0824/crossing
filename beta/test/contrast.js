@@ -5,7 +5,7 @@
 //   npm i --prefix /some/scratch/axe axe-core
 // then:
 //   AXE=/some/scratch/axe/node_modules/axe-core/axe.min.js \
-//   LEAFLET_DIR=/path/to/leaflet/dist SHOTS=/some/folder node beta/test/contrast.js
+//   SHOTS=/some/folder node beta/test/contrast.js
 //
 // What it does, for every page below, once in each look (Light, Dark and Night, chosen in Menu;
 // the phone set to light for Light and to dark for the others):

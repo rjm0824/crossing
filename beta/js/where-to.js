@@ -11,7 +11,8 @@ var WhereToSheet = (function () {
   'use strict';
   var W = WhereTo, esc = W.esc;
   var AID = 'Planning aid, not for navigation.';
-  var LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min';
+  // Our own copy (beta/lib), found from this script's address so the test page one folder down works too.
+  var LEAFLET = new URL('../lib/leaflet-1.9.4/leaflet', document.currentScript.src).href;
   var dlg = null, opts = null, opener = null, query = '', map = null, leafletLoading = null;
 
   function $(id) { return document.getElementById(id); }

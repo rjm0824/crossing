@@ -1,8 +1,7 @@
 // Screen checks for the Live page during a trip (local only, not run by GitHub Actions).
-// Run:  LEAFLET_DIR=/path/to/leaflet/dist SHOTS=/some/folder node beta/test/screens.js
+// Run:  SHOTS=/some/folder node beta/test/screens.js
 //  * serves this repo on a free port and opens beta/live.html in Playwright Chromium;
-//  * Leaflet comes from LEAFLET_DIR when set (otherwise it is blocked and the map stays blank);
-//    map tiles, radar, the tracker and address search are always blocked;
+//  * Leaflet is the app's own copy in beta/lib/ (Jan 2, 2027); map tiles, radar, the tracker and address search are always blocked;
 //  * seeds a practice trip that is under way (saved under cx:beta: only);
 //  * prints PASS or FAIL for each check and exits 1 on any FAIL;
 //  * saves screenshots to SHOTS when set;
@@ -32,7 +31,6 @@ function loadPlaywright() {
 var chromium = loadPlaywright().chromium;
 
 var ROOT = path.resolve(__dirname, '..', '..');
-var LEAFLET_DIR = process.env.LEAFLET_DIR || '';
 var SHOTS = process.env.SHOTS || '';
 
 // ---- Sizes ----
@@ -261,11 +259,6 @@ async function openLive(browser, base, sizeName, opts) {
       if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return fj(fakeForecast(url));
       if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return fj({ features: [] });
       if (/^https:\/\/api\.tidesandcurrents\.noaa\.gov\//.test(url)) return fj(fakeTides(url));
-    }
-    var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
-    if (m && LEAFLET_DIR) {
-      var file = path.join(LEAFLET_DIR, m[1].replace('.min', ''));
-      return route.fulfill({ path: file, contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     }
     // A stand-in tracker with good signal: every update is "stored" (nothing leaves this computer).
     if (/workers\.dev\/v1\/add/.test(url) && !(opts && opts.noSignal)) {
@@ -2352,8 +2345,6 @@ async function openPlan(browser, base, sizeName, opts) {
     var url = route.request().url();
     if (url.indexOf(base) === 0) return route.continue();
     var sm = stubMap(route, url, opts, radarLog); if (sm) return sm;
-    var m = /cdnjs\.cloudflare\.com\/.*\/(leaflet\.min\.(js|css))(\?|$)/.exec(url);
-    if (m && LEAFLET_DIR) return route.fulfill({ path: path.join(LEAFLET_DIR, m[1].replace('.min', '')), contentType: m[2] === 'js' ? 'text/javascript' : 'text/css' });
     var json = function (o) { return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) }); };
     if (/^https:\/\/(marine-api|api)\.open-meteo\.com\//.test(url)) return state.fail ? route.abort() : json(fakeForecast(url, opts.waveAdd, opts.pointWave, opts.wavePeriod));
     if (/^https:\/\/api\.weather\.gov\/alerts/.test(url)) return json({ features: opts.alerts || [] });
@@ -2475,16 +2466,12 @@ var PLAN_CHECKS = [
     ok(!(await page.$('#radarBtn')) && !(await page.$('#radarTime')), 'the old Radar on / Radar time row under the map is still there');
     var bar = await rect(page, '#mapwrap .rbar');
     ok(!bar || !bar.shown, 'the radar bar shows while Radar is off');
-    if (LEAFLET_DIR) {
-      var rb = await page.$eval('#map .tm-radar', function (b) { return b.getAttribute('aria-pressed'); }).catch(function () { return null; });
-      ok(rb === 'false', 'Radar button on the map is not there and off: ' + rb);
-    }
+    var rb = await page.$eval('#map .tm-radar', function (b) { return b.getAttribute('aria-pressed'); }).catch(function () { return null; });
+    ok(rb === 'false', 'Radar button on the map is not there and off: ' + rb);
     ok(!(await page.$('#fullBtn')), 'the old Full screen button under the map is still there');
     ok(!(await page.$('#fitBtn')), 'the old Fit route button is still there');
-    if (LEAFLET_DIR) {
-      var w = await page.locator(mapBtn('#map', 'Whole route')).boundingBox();
-      ok(w && w.y >= m.top && w.y + w.height <= m.bottom, 'Whole route not inside the map');
-    }
+    var w = await page.locator(mapBtn('#map', 'Whole route')).boundingBox();
+    ok(w && w.y >= m.top && w.y + w.height <= m.bottom, 'Whole route not inside the map');
   } },
   { name: 'Tides: open under the map, each chart with a text line of highs and lows', run: async function (page) {
     var r = await page.evaluate(function () {
@@ -5824,7 +5811,6 @@ async function main() {
   var browser = await chromium.launch();
   var fails = 0, passes = 0;
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-  if (!LEAFLET_DIR) console.log('(LEAFLET_DIR not set: Leaflet is blocked, the map stays blank)');
   function report(okv, name, size, err) {
     if (okv) passes++; else fails++;
     console.log((okv ? 'PASS ' : 'FAIL ') + name + ' [' + size + ']' + (err ? ': ' + err : ''));
