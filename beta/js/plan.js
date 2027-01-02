@@ -84,7 +84,7 @@ renderInside(o);renderTFF(o);};
     list.forEach(o=>{const d=document.createElement('button');d.type='button';d._o=o;
       d.className='dep '+(o.level<0?'':LV[o.level])+(o===cur?' sel':'');d.setAttribute('aria-pressed',o===cur?'true':'false');
       const tag=o.extra?(o.actual?'LEFT':'YOUR TIME'):o===best?'★ BEST':'';
-      d.innerHTML=`<b>${fmtT(o.dep)}</b>${o.level<0?'no data':(o.worstWave.toFixed(1)+' ft max')}${tag?'<span class="star">'+tag+'</span>':''}${o.dark?'<span class="darktag">arrives after dark</span>':''}`;
+      d.innerHTML=`<b>${fmtT(o.dep)}</b>${o.level<0?'no data':seasTxt(o)+' max'}${tag?'<span class="star">'+tag+'</span>':''}${o.dark?'<span class="darktag">arrives after dark</span>':''}`;
       d.onclick=()=>select(o,true);deps.appendChild(d);});
     showAllBtn('depsAll',DEPS_ALL,opts.length>short.length?opts.length:null,'times',()=>{DEPS_ALL=!DEPS_ALL;draw();});
   };
@@ -92,14 +92,16 @@ renderInside(o);renderTFF(o);};
   const first=chosen||best||TripMath.bestDep(opts,true);
   cur=first;draw();
   if(first)select(first);
-  else{clearTiles();$('call').innerHTML='<div class="badge na">No data</div><div class="why">The forecast doesn\'t reach this day yet.</div>';$('flags').innerHTML='';renderLegs(null);drawLegs(null);renderInside(null);renderTFF(null);}
+  else{clearTiles();const g=opts.find(o=>o.gap);$('call').innerHTML=`<div class="badge na">No data</div><div class="why">${g?`The ${g.gap} forecast is missing for part of this day's runs.`:`The forecast doesn't reach this day yet.`}</div>`;$('flags').innerHTML='';renderLegs(null);drawLegs(null);renderInside(null);renderTFF(null);}
 }
+const seasTxt=o=>o.noSeas?'– ft':o.worstWave.toFixed(1)+' ft';   // no seas forecast: a dash, never 0.0 ft
+const gapTxt=o=>`The ${o.gap} forecast is missing for part of this run.`;
 function showCall(o,isBest){
   const t=o.rows,arr=t[t.length-1].t;
   const lead=o.actual?'Left at':o.captain?'Captain\'s departure':isBest?'Best departure':'Departure';
-  if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>The forecast doesn't cover this time.</div>`;$('flags').innerHTML='';return;}
+  if(o.level<0){clearTiles();$('call').innerHTML=`<div class="badge na">No data</div><div class="why"><b>${lead} ${fmtT(o.dep)}</b>${o.gap?gapTxt(o):`The forecast doesn't cover this time.`}</div>`;$('flags').innerHTML='';return;}
   const txt=o.level===0?(o.dark?'Go, but arrives after dark':'Looks like a go'):o.level===1?'Crossable, not comfortable':'Not today';
-  $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${o.worstWave.toFixed(1)} ft · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}${o.periodWhy?`<span class="pwhy">Lowered one step: ${esc(WavePeriod.callLine(o.periodWhy,o.periodMore))}.</span>`:''}</div>`;
+  $('call').innerHTML=`<div class="badge ${LV[o.level]}">${LVTXT[o.level]}</div><div class="why"><b>${txt}</b>${lead} <b style="display:inline;font-size:inherit">${fmtT(o.dep)}</b> · worst seas ${seasTxt(o)} · ${esc(RT.dest)} about ${fmtT(arr)}${o.dark?`<span class="afterdark">Arrives after dark (sunset ${fmtT(new Date(o.sunsetMs))}).</span>`:''}${o.periodWhy?`<span class="pwhy">Lowered one step: ${esc(WavePeriod.callLine(o.periodWhy,o.periodMore))}.</span>`:''}${o.gap?`<span class="pwhy">${gapTxt(o)}</span>`:''}</div>`;
   $('flags').innerHTML=o.flags.map(f=>`<li>${esc(f)}</li>`).join('')||'<li>No wind-against-Stream, storm or gust flags.</li>';
   renderTiles(o,arr);
 }
@@ -168,6 +170,8 @@ function bestOfDay(d){
 }
 // Why a day has no best time.
 function dayNote(d){
+  const g=dayOptions(d).opts;
+  if(g.some(x=>x.gap)&&!g.some(x=>x.level>=0))return 'No data: part of the forecast is missing';
   if(d!==etDate(new Date()))return 'No forecast for that day yet';
   const o=dayOptions(d).opts;
   return !o.length?'Today\u2019s departures have passed':o.some(x=>x.dark)?'Today\u2019s times left all arrive after dark':'No forecast for today\u2019s times';
@@ -183,7 +187,7 @@ function renderBest(){
     const b=document.createElement('button');b.type='button';
     b.className='bestday'+(x.d===DAY?' on':'');b.setAttribute('aria-pressed',x.d===DAY?'true':'false');
     b.innerHTML=`<b>${fmtDay(etTime(x.d,12))}</b>`+(x.o
-      ?`<span class="lv ${LV[x.o.level]}">${WORD[x.o.level]}</span><small>${fmtT(x.o.dep)} · ${x.o.worstWave.toFixed(1)} ft max${top===x?'<em>★ Best day</em>':''}</small>`
+      ?`<span class="lv ${LV[x.o.level]}">${WORD[x.o.level]}</span><small>${fmtT(x.o.dep)} · ${seasTxt(x.o)} max${top===x?'<em>★ Best day</em>':''}</small>`
       :`<small>${dayNote(x.d)}</small>`);
     b.onclick=()=>{DAY=x.d;try{localStorage.setItem('cx:beta:crossDay',x.d)}catch(e){};render();const sc=document.getElementById('scroller');if(sc)sc.scrollTop=0;window.scrollTo(0,0);};
     box.appendChild(b);
@@ -272,7 +276,7 @@ async function renderTFF(o){
     <div><span>Distance (${esc(RT.orig)} → ${esc(RT.dest)})</span><b>${Math.round(dist)} nm</b></div>
     <div><span>Run time at ${MY.cruiseKt} kt</span><b>${runTime(hrs)}</b></div>
     <div><span>Arrive ${esc(RT.dest)}</span><b>${arr?fmtT(arr):'–'}</b></div>
-    <div style="grid-column:1/-1"><span>Fuel needed (${tank} gal tank${fu.estimate?', estimated burn':''})</span><b>${fuelLo}–${fuelHi} gal of ${tank} · ${tank-fuelHi<0?'more than your tank':'reserve left '+(tank-fuelHi)+'–'+(tank-fuelLo)+' gal'}</b><span style="margin-top:2px">${seaPct?'Includes +'+seaPct+'% for the forecast seas (worst '+o.worstWave.toFixed(1)+' ft)':o&&o.level>=0?'No allowance added: forecast seas under 2 ft':'Before any allowance for the seas'}</span></div>
+    <div style="grid-column:1/-1"><span>Fuel needed (${tank} gal tank${fu.estimate?', estimated burn':''})</span><b>${fuelLo}–${fuelHi} gal of ${tank} · ${tank-fuelHi<0?'more than your tank':'reserve left '+(tank-fuelHi)+'–'+(tank-fuelLo)+' gal'}</b><span style="margin-top:2px">${seaPct?'Includes +'+seaPct+'% for the forecast seas (worst '+o.worstWave.toFixed(1)+' ft)':o&&o.level>=0&&!o.gap?'No allowance added: forecast seas under 2 ft':'Before any allowance for the seas'}</span></div>
     <div><span>Sunrise / first light</span><b>${sunrise?fmtT(sunrise)+' / ~'+fmtT(new Date(sunrise.getTime()-25*60e3)):'–'}</b></div>
     ${RT.abaco&&tideTxt?`<div><span>Palm Beach tides</span><b style="font-size:14px">${tideTxt}</b></div>`:''}
     <div style="grid-column:1/-1"><span>${RT.abaco?'Green Turtle':esc(RT.dest)} tide (model, rough)</span><b style="font-size:14px">${gt}</b></div>`;
@@ -298,7 +302,7 @@ function runTime(hrs){const m=Math.round(hrs*60);return Math.floor(m/60)+' h '+(
 // Fuel for the run (row 13): the boat's figures, plus a fixed allowance for the worst
 // forecast seas (RJ, Nov 26): under 2 ft 0%, 2 to 3 ft +5%, 3 to 4 ft +10%, over 4 ft +15%.
 function fuelFor(o,my,dist){
-  const ww=o&&o.level>=0?Math.round(o.worstWave*10)/10:null;   // the band follows the number shown (one decimal)
+  const ww=o&&(o.level>=0||o.gap)?Math.round(o.worstWave*10)/10:null;   // the band follows the number shown (one decimal)
   const seaPct=ww==null?0:ww<2?0:ww<3?5:ww<=4?10:15;
   const fu=my.fuel(dist);
   return {lo:Math.round(fu.lo*(1+seaPct/100)),hi:Math.round(fu.hi*(1+seaPct/100)),seaPct,estimate:!!fu.estimate,tank:my.tankGal};
