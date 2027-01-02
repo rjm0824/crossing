@@ -13,7 +13,7 @@
 // checks that every beta page, script and style is listed below.
 // Undo: delete this file. The phone drops the saved copy the next time it
 // checks with signal (the browser removes a worker whose file is gone).
-var VERSION = '2027-01-02-s2';
+var VERSION = '2027-01-02-ft1';
 var CACHE = 'cx-beta-app-' + VERSION;
 var FILES = [
   'lib/leaflet-1.9.4/leaflet.css', 'lib/leaflet-1.9.4/leaflet.js',

@@ -21,11 +21,20 @@
   function show(id, on) { $(id).hidden = !on; }
   function say(id, s) { $(id).textContent = s; }
   function result(s, kind) { var el = $('famResult'); el.textContent = s; el.className = 'result' + (kind ? ' ' + kind : ''); }
-  // The trip's start and finish (routes step 2): from the trip's own route copy, else Abaco.
-  function routeText() {
+  // The trip's start and finish (routes step 2): from the trip's own route copy. A trip
+  // with no copy is Abaco, unless it says it ran another route: then null, and no place
+  // is named, so a follower is never told the wrong one.
+  function tripRoute() {
     var pts = trip.routeCopy && Array.isArray(trip.routeCopy.points) ? trip.routeCopy.points : null;
-    if (pts && pts.length >= 2) return pts[0].name + ' \u2192 ' + pts[pts.length - 1].name;
-    return WP[0].name + ' \u2192 ' + DEST;
+    if (pts && pts.length >= 2) return { abaco: false, from: pts[0].name, to: pts[pts.length - 1].name };
+    if (trip.routeOther || (trip.routeId && trip.routeId !== 'abaco')) return null;
+    return { abaco: true, from: WP[0].name, to: DEST };
+  }
+  function routeText() {
+    if (trip.type === 'track') return 'Just tracking';
+    var r = tripRoute();
+    if (!r) return trip.routeOther ? 'Route from the other device' : 'This trip\'s route is no longer saved';   // Live's words
+    return r.from + ' \u2192 ' + r.to;
   }
   function familyLink() {
     return location.origin + location.pathname.replace(/[^/]*$/, '') + 'family.html#k=' + key;
@@ -39,9 +48,10 @@
         'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
         'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
     }
-    return (HOME ? 'Heading home! ' : 'Heading to Abaco! ') +
-      (trip.leftAt ? 'Left ' : 'Leaving ') + WP[0].name + ' on ' + boat + ' at ' + tz(trip.leftAt || trip.startedAt) +
-      ', aiming for ' + DEST + ' around ' + tz(BoatSpeed.arrivalFor(trip, Date.now()).ms) + '. ' +
+    var r = tripRoute();
+    return (HOME ? 'Heading home! ' : !r ? 'On the way! ' : r.abaco ? 'Heading to Abaco! ' : 'Heading to ' + r.to + '! ') +
+      (trip.leftAt ? 'Left ' : 'Leaving ') + (r ? r.from + ' ' : '') + 'on ' + boat + ' at ' + tz(trip.leftAt || trip.startedAt) +
+      ', aiming ' + (r ? 'for ' + r.to : 'to arrive') + ' around ' + tz(BoatSpeed.arrivalFor(trip, Date.now()).ms) + '. ' +
       'You can follow the boat live here, no app needed: ' + familyLink() + '\n' +
       'If you haven\'t heard from me by ' + tz(trip.overdueAt) + ', check the link first, then give me a call.';
   }
