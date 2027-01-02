@@ -1032,7 +1032,7 @@
   // ---- Plan page: More detail one-line summaries (F5, Dec 17) ----
   // A boat that burns 30 to 36 gal an hour at 26 kt, with a 300 gal tank.
   var PMY = { cruiseKt: 26, tankGal: 300, fuel: function (d) { var h = d / 26; return { lo: Math.round(30 * h), hi: Math.round(36 * h) }; } };
-  var PX = { nm: 153, ready: { done: 0, total: 11 }, inside: { wind: 5.2, dir: 'E', whaleWave: 1.0, rage: false } };
+  var PX = { nm: 153, ready: { done: 0, total: 11 }, inside: { wind: 5.2, dir: 'E', whale: 'ok' } };
   check('planSummaries: the four More detail lines for a calm run', function () {
     if (!PL) return;
     var s = PL.planSummaries({ level: 0, worstWave: 1.0 }, PMY, PX);
@@ -1054,10 +1054,59 @@
     eq(s.fuel, '153 nm \u00b7 5 h 53 min \u00b7 reserve 88\u2013123 gal', 'fuel before any allowance');
     eq(s.getReady, '');
     eq(PL.planSummaries(null, PMY, { nm: 153, inside: { wind: null } }).inside, 'Forecast not loaded');
-    eq(PL.planSummaries({ level: 0, worstWave: 1 }, PMY, { nm: 153, inside: { wind: 18, dir: 'NE', whaleWave: 6, rage: true } }).inside,
+    eq(PL.planSummaries({ level: 0, worstWave: 1 }, PMY, { nm: 153, inside: { wind: 18, dir: 'NE', whale: 'rage' } }).inside,
       '18 kt NE \u00b7 chop 2\u20133 ft \u00b7 Whale Cay: possible rage');
-    eq(PL.planSummaries({ level: 0, worstWave: 1 }, PMY, { nm: 153, inside: { wind: 8, dir: 'E', whaleWave: null } }).inside, '8 kt E \u00b7 chop under 1 ft');
+    eq(PL.planSummaries({ level: 0, worstWave: 1 }, PMY, { nm: 153, inside: { wind: 8, dir: 'E', whale: 'none' } }).inside, '8 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay: no data');
+    eq(PL.planSummaries(null, PMY, { nm: 153, inside: { wind: null, whale: 'rage' } }).inside, 'No wind data \u00b7 Whale Cay: possible rage', 'a known rage shows without the wind');
+    eq(PL.planSummaries(null, PMY, { nm: 153, inside: { wind: null, whale: 'none' } }).inside, 'Forecast not loaded');
     eq(PL.planSummaries(null, PMY, null).fuel, 'Forecast not loaded');
+  });
+  // ---- Whale Cay (RJ, Jan 2, 2027): a missing forecast never reads as passable ----
+  check('whaleCall: passable only with the seas and the swell known; a known rage stays a rage; 0.0 ft is real', function () {
+    if (!PL) return;
+    function w(wave, swell, sdir, state, missing, what) { var c = PL.whaleCall({ wave: wave, swell: swell, sdir: sdir }); eq(c.state, state, what); eq(c.missing, missing, what + ', missing'); }
+    w(3, 2, 45, 'ok', '', 'small seas and swell');
+    w(0, 0, 45, 'ok', '', 'flat calm');
+    w(3, 2, null, 'ok', '', 'swell under 4 ft: its direction does not matter');
+    w(3, 6, 250, 'ok', '', 'a big swell from the southwest, as before');
+    w(3, null, null, 'none', 'swell forecast', 'swell missing');
+    w(3, undefined, undefined, 'none', 'swell forecast', 'swell not in the answer at all');
+    w(3, 4, null, 'none', 'swell direction', '4 ft swell, direction missing');
+    w(null, 2, 45, 'none', 'seas forecast', 'seas missing');
+    w(null, null, null, 'none', 'seas and swell', 'nothing');
+    w(3, 4, 45, 'rage', '', '4 ft northeast swell');
+    w(5, null, null, 'rage', '', '5 ft seas, swell missing');
+    w(null, 8, 45, 'rage', '', '8 ft northeast swell, seas missing');
+  });
+  // What the page shows: the two Whale Cay lines under Inside water, and the folded line. Node only.
+  if (inNode) check('Inside water: the Whale Cay lines and the folded line say No data when the swell is missing', function () {
+    var vm = require('vm'), fs = require('fs'), path = require('path'), els = {};
+    var ctx = vm.createContext({ location: { search: '', hash: '' }, URLSearchParams: URLSearchParams, Intl: Intl, Date: Date, Math: Math, JSON: JSON, console: console, esc: String,
+      localStorage: { getItem: function () { return null; }, setItem: function () {} },
+      document: { getElementById: function (id) { return els[id] || (els[id] = { innerHTML: '', textContent: '' }); }, addEventListener: function () {} } });
+    ['settings.js', 'helpers.js', 'trip-math.js', 'period.js', 'forecast.js', 'plan.js'].forEach(function (f) {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+    });
+    ctx.RT = { abaco: true, wp: [], cum: [], totalNm: 153 }; ctx.MY = PMY;
+    var t = new Date(Date.UTC(2027, 0, 4, 18, 0)), key = vm.runInContext('hourKey', ctx)(t);
+    function page(wave, swell, sdir) {
+      function pt() {
+        var p = { m: { hourly: { wave_height: [wave], swell_wave_height: [swell], swell_wave_direction: [sdir] } }, w: { hourly: { wind_speed_10m: [8], wind_direction_10m: [90] } }, mi: {}, wi: {} };
+        p.mi[key] = 0; p.wi[key] = 0; return p;
+      }
+      ctx.__i = pt(); ctx.__w = pt(); vm.runInContext('FC = { route: [], inside: __i, whale: __w }', ctx);
+      var o = { level: 0, worstWave: 1, rows: [{ t: t, v: {} }] };
+      vm.runInContext('renderInside', ctx)(o); vm.runInContext('renderSummaries', ctx)(o);
+      return { full: els.inside.innerHTML, line: els.sumInside.textContent };
+    }
+    var r = page(3, null, null);
+    ok(/3\.0 ft \u00b7 swell \u2013</.test(r.full), 'the missing swell shows as a dash: ' + r.full);
+    ok(/No data: swell forecast missing/.test(r.full) && !/passable/.test(r.full) && !/color:var\(--go\)/.test(r.full), 'swell missing: ' + r.full);
+    eq(r.line, '8 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay: no data');
+    r = page(3, 1, 90); ok(/swell 1\.0 ft E</.test(r.full) && /color:var\(--go\)">Looks passable/.test(r.full), 'full forecast: ' + r.full);
+    eq(r.line, '8 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay looks passable');
+    r = page(3, 5, 45); ok(/color:var\(--no\)">Possible rage/.test(r.full), 'rage: ' + r.full);
+    eq(r.line, '8 kt E \u00b7 chop under 1 ft \u00b7 Whale Cay: possible rage');
   });
 
   // ---- Plan page: departure times (F5, F7, Dec 17) ----
